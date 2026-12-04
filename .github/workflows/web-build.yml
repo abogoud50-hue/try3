@@ -21,8 +21,14 @@ jobs:
         with:
           channel: stable
 
-      - run: flutter pub get
-      - run: flutter build web --release
+      - name: Configure Web
+        run: flutter create . --platforms web
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Web
+        run: flutter build web --release
 
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -35,4 +41,3 @@ jobs:
       name: github-pages
     steps:
       - uses: actions/deploy-pages@v4
-      
