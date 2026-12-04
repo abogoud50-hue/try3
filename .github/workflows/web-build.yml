@@ -1,9 +1,10 @@
 
-name: Build and Deploy Web
+name: MARAM Web Build and Deploy
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,33 +12,58 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: maram-web-deploy
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+    steps:
+      - name: Checkout Latest Project
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Show Project Version
+        run: |
+          echo "Building MARAM from:"
+          git log -1 --oneline
+          echo "Project files:"
+          ls -la
+          test -f pubspec.yaml
+          test -f lib/main.dart
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
 
-      - name: Configure Web
+      - name: Configure Flutter Web
         run: flutter create . --platforms web
 
-      - name: Install dependencies
+      - name: Clean Project
+        run: flutter clean
+
+      - name: Install Dependencies
         run: flutter pub get
 
-      - name: Build Web
+      - name: Build MARAM Web
         run: flutter build web --release --base-href /try3/
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Upload Web Build
+        uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+
     environment:
       name: github-pages
+
     steps:
-      - uses: actions/deploy-pages@v4
+      - name: Deploy MARAM
+        uses: actions/deploy-pages@v4
