@@ -1,164 +1,38 @@
--- 1. Profiles
-CREATE TABLE IF NOT EXISTS public.profiles (
-    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    name TEXT NOT NULL DEFAULT 'مستخدم',
-    handle TEXT NOT NULL UNIQUE,
-    bio TEXT NOT NULL DEFAULT '',
-    color_value BIGINT NOT NULL DEFAULT 4285152752,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
 
--- 2. Posts
-CREATE TABLE IF NOT EXISTS public.posts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    author_id UUID NOT NULL DEFAULT auth.uid()
-        REFERENCES public.profiles(id) ON DELETE CASCADE,
-    text TEXT NOT NULL CHECK (char_length(text) BETWEEN 1 AND 280),
-    image_url TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+name: Build and Deploy Web
 
--- 3. Likes
-CREATE TABLE IF NOT EXISTS public.likes (
-    post_id UUID NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL DEFAULT auth.uid()
-        REFERENCES public.profiles(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (post_id, user_id)
-);
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
-ALTER TABLE public.likes
-ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+permissions:
+  contents: read
+  pages: write
+  id-token: write
 
--- 4. New user function
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $function$
-DECLARE
-    h TEXT;
-BEGIN
-    h := LOWER(
-        COALESCE(
-            NULLIF(NEW.raw_user_meta_data->>'handle', ''),
-            SPLIT_PART(NEW.email, '@', 1)
-        )
-    );
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-    IF EXISTS (
-        SELECT 1 FROM public.profiles WHERE handle = h
-    ) THEN
-        h := h || FLOOR(RANDOM() * 1000)::INT::TEXT;
-    END IF;
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
 
-    INSERT INTO public.profiles (id, name, handle, color_value)
-    VALUES (
-        NEW.id,
-        COALESCE(NULLIF(NEW.raw_user_meta_data->>'name', ''), 'مستخدم'),
-        h,
-        COALESCE(
-            NULLIF(NEW.raw_user_meta_data->>'color', '')::BIGINT,
-            4285152752
-        )
-    );
+      - run: flutter pub get
+      - run: flutter build web --release
 
-    RETURN NEW;
-END;
-$function$;
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
 
--- 5. User creation trigger
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-
-CREATE TRIGGER on_auth_user_created
-AFTER INSERT ON auth.users
-FOR EACH ROW
-EXECUTE FUNCTION public.handle_new_user();
-
--- 6. Posts feed
-CREATE OR REPLACE VIEW public.posts_feed
-WITH (security_invoker = true)
-AS
-SELECT
-    p.id,
-    p.text,
-    p.image_url,
-    p.created_at,
-    pr.id AS author_id,
-    pr.name AS author_name,
-    pr.handle AS author_handle,
-    pr.color_value AS author_color,
-    (
-        SELECT COUNT(*)
-        FROM public.likes l
-        WHERE l.post_id = p.id
-    )::INT AS like_count,
-    0 AS comment_count,
-    EXISTS (
-        SELECT 1
-        FROM public.likes l
-        WHERE l.post_id = p.id
-        AND l.user_id = auth.uid()
-    ) AS liked_by_me
-FROM public.posts p
-JOIN public.profiles pr ON pr.id = p.author_id;
-
-GRANT SELECT ON public.posts_feed TO authenticated;
-
--- 7. Enable RLS
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.likes ENABLE ROW LEVEL SECURITY;
-
--- 8. Profiles policies
-DROP POLICY IF EXISTS "profiles read" ON public.profiles;
-CREATE POLICY "profiles read"
-ON public.profiles
-FOR SELECT TO authenticated
-USING (true);
-
-DROP POLICY IF EXISTS "profiles update own" ON public.profiles;
-CREATE POLICY "profiles update own"
-ON public.profiles
-FOR UPDATE TO authenticated
-USING (id = auth.uid())
-WITH CHECK (id = auth.uid());
-
--- 9. Posts policies
-DROP POLICY IF EXISTS "posts read" ON public.posts;
-CREATE POLICY "posts read"
-ON public.posts
-FOR SELECT TO authenticated
-USING (true);
-
-DROP POLICY IF EXISTS "posts insert own" ON public.posts;
-CREATE POLICY "posts insert own"
-ON public.posts
-FOR INSERT TO authenticated
-WITH CHECK (author_id = auth.uid());
-
-DROP POLICY IF EXISTS "posts delete own" ON public.posts;
-CREATE POLICY "posts delete own"
-ON public.posts
-FOR DELETE TO authenticated
-USING (author_id = auth.uid());
-
--- 10. Likes policies
-DROP POLICY IF EXISTS "likes read" ON public.likes;
-CREATE POLICY "likes read"
-ON public.likes
-FOR SELECT TO authenticated
-USING (true);
-
-DROP POLICY IF EXISTS "likes insert own" ON public.likes;
-CREATE POLICY "likes insert own"
-ON public.likes
-FOR INSERT TO authenticated
-WITH CHECK (user_id = auth.uid());
-
-DROP POLICY IF EXISTS "likes delete own" ON public.likes;
-CREATE POLICY "likes delete own"
-ON public.likes
-FOR DELETE TO authenticated
-USING (user_id = auth.uid());
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
+      
