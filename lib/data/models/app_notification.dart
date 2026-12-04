@@ -1,0 +1,38 @@
+import 'app_user.dart';
+
+enum NotificationType { like, comment, follow, mention }
+
+NotificationType notificationTypeFrom(Object? v) => NotificationType.values
+    .firstWhere((t) => t.name == v, orElse: () => NotificationType.like);
+
+/// الجملة تبدأ بالفعل ثم الاسم: «علّق أحمد على منشورك».
+String notificationSentence(NotificationType t, String name) => switch (t) {
+      NotificationType.like => 'أعجب $name بمنشورك',
+      NotificationType.comment => 'علّق $name على منشورك',
+      NotificationType.follow => 'بدأ $name بمتابعتك',
+      NotificationType.mention => 'ذكرك $name في منشور',
+    };
+
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.user,
+    required this.type,
+    required this.text,
+    required this.createdAt,
+    this.isRead = false,
+    this.postId,
+    this.commentId,
+    this.preview,
+  });
+
+  final String id;
+  final AppUser user;
+  final NotificationType type;
+  final String text;
+  final DateTime createdAt;
+  final bool isRead;
+  final String? postId;
+  final String? commentId;
+  final String? preview;
+}

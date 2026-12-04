@@ -1,0 +1,68 @@
+{
+  "appName": "مرام",
+  "appNameEn": "MARAM",
+  "welcomeTitle": "مجتمعك.. ومرامك",
+  "welcomeSubtitle": "تواصل، شارك، وابنِ دائرتك بأسلوب عصري يشبهك.",
+  "startText": "ابدأ الآن",
+  "font": "",
+  "homeStyle": "list",
+  "primary": "#6a3df0",
+  "secondary": "#ff4f8b",
+  "background": "#faf7f2",
+  "text": "#17142b",
+  "bodySize": 14,
+  "titleSize": 22,
+  "sections": [
+    {
+      "id": "home",
+      "title": "الرئيسية",
+      "icon": "home",
+      "visible": true
+    },
+    {
+      "id": "explore",
+      "title": "استكشف",
+      "icon": "explore",
+      "visible": true
+    },
+    {
+      "id": "messages",
+      "title": "الرسائل",
+      "icon": "chat",
+      "visible": true
+    },
+    {
+      "id": "profile",
+      "title": "حسابي",
+      "icon": "person",
+      "visible": true
+    }
+  ],
+  "ui": {
+    "showFab": false,
+    "showStories": true,
+    "showComposer": true,
+    "composerImageBtn": false,
+    "composerWriteBtn": false,
+    "composerAvatarSeparate": false,
+    "postAvatar": true,
+    "postAvatarSeparate": false,
+    "postHandle": false,
+    "postTime": true,
+    "postMore": true,
+    "postLike": true,
+    "postComment": true,
+    "postShare": true,
+    "postSave": true,
+    "postBorder": false,
+    "postShadow": false,
+    "postRadius": 22,
+    "avatarFigure": true,
+    "avatarSkin": "#F5D0B5",
+    "avatarMaleHair": "#B5651D",
+    "avatarFemaleHair": "#D4A55A",
+    "avatarMaleBg": "#4C6FFF",
+    "avatarFemaleBg": "#E0457B",
+    "postFlat": true
+  }
+}

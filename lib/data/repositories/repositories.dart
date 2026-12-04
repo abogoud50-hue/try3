@@ -1,0 +1,83 @@
+import 'dart:typed_data';
+
+import '../models/chat_message.dart';
+import '../models/post_comment.dart';
+import '../models/story.dart';
+import '../models/app_notification.dart';
+import '../models/app_user.dart';
+import '../models/conversation.dart';
+import '../models/post.dart';
+import '../models/trending_topic.dart';
+
+/// عقود الوصول للبيانات. الواجهات تتعامل معها فقط؛
+/// وفي المرحلة القادمة نضيف تنفيذ Firebase ونبدّله في providers.dart.
+abstract class UserRepository {
+  AppUser get currentUser;
+  Future<List<AppUser>> suggestedUsers();
+}
+
+abstract class PostRepository {
+  Future<List<Post>> fetchFeed();
+  Future<Post> create(String text,
+      {String visibility = 'public', String? imageUrl});
+  Future<List<TrendingTopic>> trendingTopics();
+}
+
+abstract class ChatRepository {
+  Future<List<Conversation>> fetchConversations();
+}
+
+abstract class NotificationRepository {
+  Future<List<AppNotification>> fetchNotifications();
+}
+
+/// إعجاب / تعليق / رسائل / قراءة الإشعارات.
+abstract class SocialRepository {
+  Future<void> setLike(String postId, bool liked);
+  Future<List<PostComment>> comments(String postId);
+  Future<void> addComment(String postId, String text);
+  Future<List<ChatMessage>> thread(String otherId);
+  Future<void> sendMessage(String toId, String text);
+  Future<void> markThreadRead(String otherId);
+  Future<void> markNotificationsRead();
+  Future<Set<String>> followingIds();
+  Future<void> setFollow(String userId, bool follow);
+  Future<List<StoryGroup>> stories();
+  Future<void> addStory(String text);
+  Future<Post?> postById(String id);
+  Future<String?> uploadPostImage(Uint8List bytes, String mimeType);
+  Future<List<AppUser>> searchUsers(String query);
+}
+
+/// تنفيذ فارغ يُستخدم عند عدم ضبط Supabase.
+class NoopSocialRepository implements SocialRepository {
+  @override
+  Future<void> setLike(String postId, bool liked) async {}
+  @override
+  Future<List<PostComment>> comments(String postId) async => const [];
+  @override
+  Future<void> addComment(String postId, String text) async {}
+  @override
+  Future<List<ChatMessage>> thread(String otherId) async => const [];
+  @override
+  Future<void> sendMessage(String toId, String text) async {}
+  @override
+  Future<void> markThreadRead(String otherId) async {}
+  @override
+  Future<void> markNotificationsRead() async {}
+  @override
+  Future<Set<String>> followingIds() async => const {};
+  @override
+  Future<void> setFollow(String userId, bool follow) async {}
+  @override
+  Future<List<StoryGroup>> stories() async => const [];
+  @override
+  Future<void> addStory(String text) async {}
+  @override
+  Future<Post?> postById(String id) async => null;
+  @override
+  Future<String?> uploadPostImage(Uint8List bytes, String mimeType) async =>
+      null;
+  @override
+  Future<List<AppUser>> searchUsers(String query) async => const [];
+}

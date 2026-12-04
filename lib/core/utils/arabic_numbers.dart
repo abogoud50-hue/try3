@@ -1,0 +1,23 @@
+/// يحوّل الأرقام اللاتينية إلى أرقام عربية (٠١٢٣…).
+String toArabicDigits(Object value) {
+  const latin = '0123456789';
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  var s = value.toString();
+  for (var i = 0; i < latin.length; i++) {
+    s = s.replaceAll(latin[i], arabic[i]);
+  }
+  return s;
+}
+
+/// صيغة مختصرة للأعداد: ١٢٠٠ ← "١٫٢ ألف"، ١٥٠٠٠ ← "١٥ ألف".
+String compactCount(int n) {
+  if (n < 1000) return toArabicDigits(n);
+  if (n < 1000000) return '${_scaled(n / 1000)} ألف';
+  return '${_scaled(n / 1000000)} مليون';
+}
+
+String _scaled(double v) {
+  final text =
+      v >= 10 ? v.round().toString() : v.toStringAsFixed(1).replaceAll('.0', '');
+  return toArabicDigits(text).replaceAll('.', '٫');
+}
