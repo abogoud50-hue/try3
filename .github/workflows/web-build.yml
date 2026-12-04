@@ -50,7 +50,7 @@ jobs:
         run: flutter pub get
 
       - name: Build MARAM Web
-        run: flutter build web --release --base-href /try3/
+        run: flutter build web --release --base-href /try3/ --pwa-strategy=none
 
       - name: Upload Web Build
         uses: actions/upload-pages-artifact@v3
