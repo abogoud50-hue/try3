@@ -1,0 +1,35 @@
+name: Extract Project to Root
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          set -e
+          mkdir -p /tmp/project
+          unzip -q "try.zip" -d /tmp/project
+
+          SOURCE="/tmp/project"
+          while [ "$(find "$SOURCE" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find "$SOURCE" -mindepth 1 -maxdepth 1 -type d)" ]; do
+            SOURCE="$(find "$SOURCE" -mindepth 1 -maxdepth 1 -type d)"
+          done
+
+          rsync -a --exclude='.github/' "$SOURCE"/ ./
+          rm -f "try.zip"
+
+      - name: Commit project files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Extract project to root" || echo "No changes"
+          git push
