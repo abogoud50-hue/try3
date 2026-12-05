@@ -9,6 +9,7 @@ import '../../../../data/models/app_user.dart';
 import '../../../../data/models/story.dart';
 import '../../../../data/providers.dart';
 import 'story_viewer.dart';
+import '../../../../core/icons/app_icons.dart';
 
 class StoriesRow extends ConsumerWidget {
   const StoriesRow({super.key});
@@ -73,7 +74,7 @@ class StoriesRow extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.add_circle_outline_rounded),
+              leading: const AppIcon(Icons.add_circle_outline_rounded),
               title: const Text('إضافة قصة'),
               onTap: () {
                 Navigator.pop(sheetCtx);
@@ -82,7 +83,7 @@ class StoriesRow extends ConsumerWidget {
             ),
             if (mine != null)
               ListTile(
-                leading: const Icon(Icons.play_circle_outline_rounded),
+                leading: const AppIcon(Icons.play_circle_outline_rounded),
                 title: const Text('عرض قصتي'),
                 onTap: () {
                   Navigator.pop(sheetCtx);
@@ -153,7 +154,7 @@ class _StoryBubble extends StatelessWidget {
                         gradient: AppColors.brand,
                         border: Border.all(color: background, width: 2),
                       ),
-                      child: const Icon(Icons.add, size: 14, color: Colors.white),
+                      child: const AppIcon(Icons.add, size: 14, color: Colors.white),
                     ),
                   ),
               ],

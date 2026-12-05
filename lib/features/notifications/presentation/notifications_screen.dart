@@ -10,6 +10,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_notification.dart';
 import '../../../data/providers.dart';
 import '../../home/presentation/widgets/comments_sheet.dart';
+import '../../../core/icons/app_icons.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -125,7 +126,7 @@ class _NotificationTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: context.colors.surface, width: 2),
                 ),
-                child: Icon(_icon, size: 11, color: Colors.white),
+                child: AppIcon(_icon, size: 11, color: Colors.white),
               ),
             ),
           ],

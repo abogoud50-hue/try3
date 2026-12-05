@@ -12,6 +12,7 @@ import '../../../core/utils/name_rules.dart';
 import '../../../core/widgets/maram_logo.dart';
 import '../../../data/providers.dart';
 import 'legal_dialogs.dart';
+import '../../../core/icons/app_icons.dart';
 
 const _months = [
   'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
@@ -582,7 +583,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(Icons.warning_amber_rounded, size: 20, color: cs.error),
+        AppIcon(Icons.warning_amber_rounded, size: 20, color: cs.error),
         const SizedBox(width: 6),
         Flexible(
           child: Text(

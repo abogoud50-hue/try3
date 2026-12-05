@@ -10,6 +10,7 @@ import '../../../data/models/app_user.dart';
 import '../../../data/models/trending_topic.dart';
 import '../../../data/providers.dart';
 import '../../home/application/feed_notifier.dart';
+import '../../../core/icons/app_icons.dart';
 
 const _categories = [
   'للجميع',
@@ -63,7 +64,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 onSubmitted: (_) => showSoon(context, 'البحث'),
                 decoration: const InputDecoration(
                   hintText: 'ابحث عن أشخاص أو اهتمامات',
-                  prefixIcon: Icon(Icons.search_rounded),
+                  prefixIcon: AppIcon(Icons.search_rounded),
                 ),
               ),
             ),
@@ -107,7 +108,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
               subtitle: Text('${compactCount(trending[i].posts)} منشور'),
-              trailing: Icon(Icons.trending_up_rounded, color: context.muted),
+              trailing: AppIcon(Icons.trending_up_rounded, color: context.muted),
               onTap: () => showSoon(context, 'صفحة الوسم'),
             ),
           ),

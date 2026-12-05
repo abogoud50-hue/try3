@@ -10,6 +10,7 @@ import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/conversation.dart';
 import '../../../data/providers.dart';
+import '../../../core/icons/app_icons.dart';
 
 class MessagesScreen extends ConsumerWidget {
   const MessagesScreen({super.key});
@@ -24,7 +25,7 @@ class MessagesScreen extends ConsumerWidget {
         actions: [
           IconButton(
             onPressed: () => _newChat(context),
-            icon: const Icon(Icons.edit_square),
+            icon: const AppIcon(Icons.edit_square),
           ),
           const SizedBox(width: 8),
         ],

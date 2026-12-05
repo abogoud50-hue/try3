@@ -5,7 +5,7 @@
   "welcomeSubtitle": "تواصل، شارك، وابنِ دائرتك مع رفاق يشاركونك الهوايات.",
   "startText": "إنشاء حساب ",
   "font": "IBM Plex Sans Arabic",
-  "homeStyle": "grid",
+  "homeStyle": "list",
   "primary": "#38241f",
   "secondary": "#3c504a",
   "background": "#ffffff",
@@ -13,30 +13,10 @@
   "bodySize": 15,
   "titleSize": 22,
   "sections": [
-    {
-      "id": "home",
-      "title": "الرئيسية",
-      "icon": "home",
-      "visible": true
-    },
-    {
-      "id": "explore",
-      "title": "استكشاف",
-      "icon": "explore",
-      "visible": true
-    },
-    {
-      "id": "messages",
-      "title": "الرسائل",
-      "icon": "chat",
-      "visible": true
-    },
-    {
-      "id": "profile",
-      "title": "حسابي",
-      "icon": "person",
-      "visible": true
-    }
+    {"id": "home", "title": "الرئيسية", "icon": "home", "visible": true},
+    {"id": "explore", "title": "استكشاف", "icon": "explore", "visible": true},
+    {"id": "messages", "title": "الرسائل", "icon": "chat", "visible": true},
+    {"id": "profile", "title": "حسابي", "icon": "person", "visible": true}
   ],
   "ui": {
     "showFab": false,
@@ -46,7 +26,7 @@
     "composerWriteBtn": false,
     "composerAvatarSeparate": true,
     "postAvatar": true,
-    "postAvatarSeparate": true,
+    "postAvatarSeparate": false,
     "postHandle": false,
     "postTime": true,
     "postMore": true,
@@ -54,7 +34,7 @@
     "postComment": true,
     "postShare": true,
     "postSave": true,
-    "postBorder": false,
+    "postBorder": true,
     "postShadow": false,
     "postRadius": 40,
     "avatarFigure": false,
@@ -66,6 +46,16 @@
     "postFlat": false,
     "logoScale": 0.8114671962373028,
     "logoDx": -6.217232837419203,
-    "logoDy": -0.44749769745647683
+    "logoDy": -0.44749769745647683,
+    "topBarOrder": "search,theme,requests",
+    "topIconSize": 26,
+    "requestsIcon": "person_add",
+    "themeStyle": "pill",
+    "themeScale": 0.8971528270603241,
+    "sunColor": "#FFB300",
+    "dayTrack": "#4FC3F7",
+    "nightTrack": "#241F52",
+    "searchIcon": "search",
+    "postDivider": false
   }
 }

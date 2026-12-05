@@ -21,6 +21,7 @@ import 'edit_profile_screen.dart';
 import 'friend_requests_screen.dart';
 import 'privacy_screen.dart';
 import 'profile_widgets.dart';
+import '../../../core/icons/app_icons.dart';
 
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -169,9 +170,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           children: [
             for (final m in ThemeMode.values)
               ListTile(
-                leading: Icon(ThemeController.icon(m)),
+                leading: AppIcon(ThemeController.icon(m)),
                 title: Text(ThemeController.label(m)),
-                trailing: cur == m ? const Icon(Icons.check_rounded) : null,
+                trailing: cur == m ? const AppIcon(Icons.check_rounded) : null,
                 onTap: () {
                   ThemeController.set(m);
                   Navigator.pop(ctx);
@@ -382,7 +383,7 @@ class _SettingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon, color: context.colors.primary),
+        leading: AppIcon(icon, color: context.colors.primary),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         onTap: onTap,
       );

@@ -7,6 +7,7 @@ import '../../../core/config/supabase_config.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/maram_logo.dart';
 import '../../auth/presentation/legal_dialogs.dart';
+import '../../../core/icons/app_icons.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -50,7 +51,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         backgroundColor: const Color(0xFFB3261E),
         content: Row(
           children: [
-            const Icon(Icons.warning_amber_rounded, color: Colors.white),
+            const AppIcon(Icons.warning_amber_rounded, color: Colors.white),
             const SizedBox(width: 10),
             Expanded(child: Text(text)),
           ],

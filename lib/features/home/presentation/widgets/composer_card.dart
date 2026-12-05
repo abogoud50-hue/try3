@@ -6,6 +6,7 @@ import '../../../../core/theme/theme_x.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/providers.dart';
 import 'composer_sheet.dart';
+import '../../../../core/icons/app_icons.dart';
 
 class ComposerCard extends ConsumerWidget {
   const ComposerCard({super.key});
@@ -48,7 +49,7 @@ class ComposerCard extends ConsumerWidget {
                   if (sepWrite)
                     IconButton(
                       onPressed: () => showComposerSheet(context),
-                      icon: Icon(Icons.edit_rounded, color: cfg.primary),
+                      icon: AppIcon(Icons.edit_rounded, color: cfg.primary),
                     ),
                 ],
               ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_studio.dart';
 import '../theme/theme_controller.dart';
+import '../icons/app_icons.dart';
 
 /// زر تبديل المظهر (فاتح ☀️ / داكن 🌙) بحركة سلسة.
 /// كل مظهره (النمط، الحجم، ألوان الشمس والقمر والخلفية) يأتي من
@@ -86,7 +87,7 @@ class _ThemeToggleState extends State<ThemeToggle>
               final dark = _c.value > 0.5;
               return Transform.rotate(
                 angle: _c.value * math.pi,
-                child: Icon(
+                child: AppIcon(
                   dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
                   size: 26 * scale,
                   color: dark ? moon : sun,

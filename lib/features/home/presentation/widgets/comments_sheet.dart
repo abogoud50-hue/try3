@@ -10,6 +10,7 @@ import '../../../../data/models/post.dart';
 import '../../../../data/models/post_comment.dart';
 import '../../../../data/providers.dart';
 import '../../application/feed_notifier.dart';
+import '../../../../core/icons/app_icons.dart';
 
 Future<void> showCommentsSheet(
   BuildContext context,
@@ -186,7 +187,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                   ),
                   IconButton(
                     onPressed: _sending ? null : _send,
-                    icon: const Icon(Icons.send_rounded),
+                    icon: const AppIcon(Icons.send_rounded),
                   ),
                 ],
               ),

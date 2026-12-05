@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../data/providers.dart';
 import '../../home/presentation/widgets/composer_sheet.dart';
+import '../../../core/icons/app_icons.dart';
 
 const _kBranchIds = ['home', 'explore', 'messages', 'profile'];
 
@@ -62,7 +63,7 @@ class MainShell extends ConsumerWidget {
                 highlightElevation: 0,
                 shape: const CircleBorder(),
                 onPressed: () => showComposerSheet(context),
-                child: const Icon(Icons.edit_rounded, color: Colors.white),
+                child: const AppIcon(Icons.edit_rounded, color: Colors.white),
               ),
             )
           : null,
@@ -79,9 +80,9 @@ class MainShell extends ConsumerWidget {
                   ? Badge(
                       isLabelVisible: unread > 0,
                       label: Text(toArabicDigits(unread)),
-                      child: Icon(kIcons[s.icon] ?? Icons.star),
+                      child: AppIcon(kIcons[s.icon] ?? Icons.star),
                     )
-                  : Icon(kIcons[s.icon] ?? Icons.star),
+                  : AppIcon(kIcons[s.icon] ?? Icons.star),
               label: s.title,
             ),
         ],

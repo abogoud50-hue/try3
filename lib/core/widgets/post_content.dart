@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'open_profile.dart';
+import '../icons/app_icons.dart';
 
 final _mentionRe = RegExp(r'@[A-Za-z0-9]{3,20}');
 
@@ -80,10 +81,12 @@ double? imageAspect(String ratio) => switch (ratio) {
     };
 
 class PostImage extends StatelessWidget {
-  const PostImage(this.url, {super.key, this.ratio = 'auto'});
+  const PostImage(this.url,
+      {super.key, this.ratio = 'auto', this.radius = 16});
 
   final String url;
   final String ratio;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +118,7 @@ class PostImage extends StatelessWidget {
       child: GestureDetector(
         onTap: () => showImageViewer(context, url),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(radius),
           child: image,
         ),
       ),
@@ -144,7 +147,7 @@ void showImageViewer(BuildContext context, String url) {
             end: 12,
             child: IconButton(
               color: Colors.white,
-              icon: const Icon(Icons.close_rounded),
+              icon: const AppIcon(Icons.close_rounded),
               onPressed: () => Navigator.pop(ctx),
             ),
           ),

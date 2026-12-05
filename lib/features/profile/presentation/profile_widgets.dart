@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
+import '../../../core/icons/app_icons.dart';
 
 const kProfileMonths = [
   'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
@@ -46,7 +47,7 @@ class ProfileRoundButton extends StatelessWidget {
           child: SizedBox(
             width: 42,
             height: 42,
-            child: Icon(icon, color: Colors.white),
+            child: AppIcon(icon, color: Colors.white),
           ),
         ),
       );
@@ -62,7 +63,7 @@ class ProfileInfo extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 18, color: context.muted),
+          AppIcon(icon, size: 18, color: context.muted),
           const SizedBox(width: 5),
           Flexible(
             child: Text(text,
@@ -163,7 +164,7 @@ class ProfileTabsBar extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.article_outlined),
+                const AppIcon(Icons.article_outlined),
                 const SizedBox(width: 8),
                 Text(
                   'المنشورات',
@@ -174,14 +175,14 @@ class ProfileTabsBar extends StatelessWidget {
                         index == 0 ? context.colors.onSurface : context.muted,
                   ),
                 ),
-                const Icon(Icons.expand_more_rounded, size: 22),
+                const AppIcon(Icons.expand_more_rounded, size: 22),
               ],
             ),
             flex: 2,
           ),
-          tab(1, const Icon(Icons.mode_comment_outlined)),
-          tab(2, const Icon(Icons.repeat_rounded)),
-          tab(3, const Icon(Icons.video_library_outlined)),
+          tab(1, const AppIcon(Icons.mode_comment_outlined)),
+          tab(2, const AppIcon(Icons.repeat_rounded)),
+          tab(3, const AppIcon(Icons.video_library_outlined)),
         ],
       ),
     );

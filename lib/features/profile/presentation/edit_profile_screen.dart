@@ -12,6 +12,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
+import '../../../core/icons/app_icons.dart';
 
 const _maxImageBytes = 5 * 1024 * 1024;
 
@@ -262,7 +263,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                     shape: BoxShape.circle,
                                     color: Colors.black.withOpacity(0.38),
                                   ),
-                                  child: const Icon(Icons.photo_camera_outlined,
+                                  child: const AppIcon(Icons.photo_camera_outlined,
                                       color: Colors.white),
                                 ),
                               ],
@@ -318,7 +319,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         maxLength: 60,
                         decoration: const InputDecoration(
                           labelText: 'الموقع',
-                          prefixIcon: Icon(Icons.location_on_outlined),
+                          prefixIcon: AppIcon(Icons.location_on_outlined),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -387,7 +388,7 @@ class _OverlayButton extends StatelessWidget {
           child: SizedBox(
             width: 46,
             height: 46,
-            child: Icon(icon, color: Colors.white),
+            child: AppIcon(icon, color: Colors.white),
           ),
         ),
       );

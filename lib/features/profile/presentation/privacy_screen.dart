@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../data/providers.dart';
 import 'friend_requests_screen.dart';
+import '../../../core/icons/app_icons.dart';
 
 class PrivacyScreen extends ConsumerStatefulWidget {
   const PrivacyScreen({super.key});
@@ -86,12 +87,12 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
             segments: const [
               ButtonSegment(
                 value: 'public',
-                icon: Icon(Icons.public_rounded),
+                icon: AppIcon(Icons.public_rounded),
                 label: Text('الجميع'),
               ),
               ButtonSegment(
                 value: 'friends',
-                icon: Icon(Icons.group_rounded),
+                icon: AppIcon(Icons.group_rounded),
                 label: Text('الأصدقاء'),
               ),
             ],
@@ -138,9 +139,9 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                 ),
                 const Divider(height: 24),
                 ListTile(
-                  leading: const Icon(Icons.group_add_outlined),
+                  leading: const AppIcon(Icons.group_add_outlined),
                   title: const Text('طلبات الصداقة'),
-                  trailing: const Icon(Icons.chevron_left_rounded),
+                  trailing: const AppIcon(Icons.chevron_left_rounded),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(

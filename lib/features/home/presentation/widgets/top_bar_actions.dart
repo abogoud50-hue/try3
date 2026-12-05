@@ -8,6 +8,7 @@ import '../../../../core/utils/arabic_numbers.dart';
 import '../../../../core/widgets/theme_toggle.dart';
 import '../../../../data/providers.dart';
 import '../../../profile/presentation/friend_requests_screen.dart';
+import '../../../../core/icons/app_icons.dart';
 
 /// أزرار الشريط العلوي: الطلبات، المظهر، البحث، ثم الإشعارات.
 /// الترتيب والظهور والأيقونات والأحجام كلها من استوديو التخصيص
@@ -55,7 +56,7 @@ class TopBarActions extends ConsumerWidget {
               isLabelVisible:
                   cfg.flag('requestsBadge') && pendingRequests > 0,
               label: Text(toArabicDigits(pendingRequests)),
-              child: Icon(
+              child: AppIcon(
                 kRequestIcons[cfg.str('requestsIcon')] ??
                     Icons.people_outline_rounded,
                 size: size,
@@ -70,7 +71,7 @@ class TopBarActions extends ConsumerWidget {
           items.add(_button(
             tooltip: 'بحث',
             onPressed: () => context.push(AppRoutes.search),
-            icon: Icon(
+            icon: AppIcon(
               kSearchIcons[cfg.str('searchIcon')] ?? Icons.search_rounded,
               size: size,
             ),
@@ -84,7 +85,7 @@ class TopBarActions extends ConsumerWidget {
       icon: Badge(
         isLabelVisible: unread > 0,
         label: Text(toArabicDigits(unread)),
-        child: Icon(Icons.notifications_none_rounded, size: size),
+        child: AppIcon(Icons.notifications_none_rounded, size: size),
       ),
     ));
 

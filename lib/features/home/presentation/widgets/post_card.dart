@@ -12,6 +12,7 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/post.dart';
 import 'comments_sheet.dart';
 import 'likers_sheet.dart';
+import '../../../../core/icons/app_icons.dart';
 
 class PostCard extends StatelessWidget {
   const PostCard({super.key, required this.post, required this.onLike});
@@ -22,22 +23,48 @@ class PostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
         valueListenable: AppStudio.config,
-        builder: (context, cfg, _) => _body(context, cfg),
+        builder: (context, cfg, _) => _scaled(context, cfg, _body(context, cfg)),
       );
+
+  /// حجم نص المنشور من الاستوديو (يُضرب في حجم خط النظام).
+  Widget _scaled(BuildContext context, AppCfg cfg, Widget child) {
+    final s = cfg.dbl('postTextScale');
+    if (s == 1.0) return child;
+    final mq = MediaQuery.of(context);
+    return MediaQuery(
+      data: mq.copyWith(
+        textScaler: TextScaler.linear(mq.textScaler.scale(1) * s),
+      ),
+      child: child,
+    );
+  }
 
   Widget _flat(BuildContext context, AppCfg cfg) {
     final text = context.textStyles;
+    final padH = cfg.dbl('postPadH');
+    final iconSize = cfg.dbl('postActionIconSize');
+    final avatarR = cfg.dbl('postAvatarSize');
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      padding: EdgeInsets.fromLTRB(
+        padH,
+        (cfg.dbl('postPadTop') - 2).clamp(0.0, 60.0).toDouble(),
+        padH,
+        (cfg.dbl('postPadBottom') - 6).clamp(0.0, 60.0).toDouble(),
+      ),
       decoration: BoxDecoration(
         color: context.colors.surface,
-        border: Border(bottom: BorderSide(color: context.hairline)),
+        border: Border(
+          bottom: BorderSide(
+            color: context.hairline,
+            width: cfg.dbl('postBorderWidth'),
+          ),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (cfg.flag('postAvatar')) ...[
-            UserAvatar(user: post.author, radius: 22, openProfile: true),
+            UserAvatar(user: post.author, radius: avatarR, openProfile: true),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -94,15 +121,18 @@ class PostCard extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         onPressed: () => showSoon(context, 'خيارات المنشور'),
-                        icon: Icon(Icons.more_vert_rounded,
-                            size: 20, color: context.muted),
+                        icon: AppIcon(Icons.more_vert_rounded,
+                            size: iconSize, color: context.muted),
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 MentionText(post.text,
                     style: text.bodyLarge?.copyWith(height: 1.6)),
-                if (post.imageUrl != null) PostImage(post.imageUrl!, ratio: post.imageRatio),
+                if (post.imageUrl != null)
+                  PostImage(post.imageUrl!,
+                      ratio: post.imageRatio,
+                      radius: cfg.dbl('postImageRadius')),
                 const SizedBox(height: 2),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -114,11 +144,11 @@ class PostCard extends StatelessWidget {
                         onCountTap: () => showLikersSheet(context, post.id),
                         count: post.likes,
                         color: post.isLiked ? AppColors.rose : context.muted,
-                        icon: Icon(
+                        icon: AppIcon(
                           post.isLiked
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
-                          size: 22,
+                          size: iconSize,
                           color: post.isLiked ? AppColors.rose : context.muted,
                         ),
                       ),
@@ -127,15 +157,15 @@ class PostCard extends StatelessWidget {
                         onTap: () => showCommentsSheet(context, post),
                         count: post.comments,
                         color: context.muted,
-                        icon: Icon(Icons.chat_bubble_outline_rounded,
-                            size: 21, color: context.muted),
+                        icon: AppIcon(Icons.chat_bubble_outline_rounded,
+                            size: iconSize, color: context.muted),
                       ),
                     if (cfg.flag('postShare'))
                       _ActionButton(
                         onTap: () => showSoon(context, 'المشاركة'),
                         color: context.muted,
-                        icon: Icon(Icons.share_outlined,
-                            size: 21, color: context.muted),
+                        icon: AppIcon(Icons.share_outlined,
+                            size: iconSize, color: context.muted),
                       ),
                   ],
                 ),
@@ -151,14 +181,25 @@ class PostCard extends StatelessWidget {
     if (cfg.flag('postFlat')) return _flat(context, cfg);
     final text = context.textStyles;
     final sepAvatar = cfg.flag('postAvatar') && cfg.flag('postAvatarSeparate');
+    final marginH = cfg.dbl('postMarginH');
+    final padH = cfg.dbl('postPadH');
+    final iconSize = cfg.dbl('postActionIconSize');
+    final avatarR = cfg.dbl('postAvatarSize');
 
     final card = Container(
-      margin: sepAvatar ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.fromLTRB(16, 14, 12, 6),
+      margin: sepAvatar ? EdgeInsets.zero : EdgeInsets.symmetric(horizontal: marginH),
+      padding: EdgeInsets.fromLTRB(
+        padH,
+        cfg.dbl('postPadTop'),
+        padH,
+        cfg.dbl('postPadBottom'),
+      ),
       decoration: BoxDecoration(
         color: context.colors.surface,
         borderRadius: BorderRadius.circular(cfg.dbl('postRadius')),
-        border: cfg.flag('postBorder') ? Border.all(color: context.hairline) : null,
+        border: cfg.flag('postBorder')
+            ? Border.all(color: context.hairline, width: cfg.dbl('postBorderWidth'))
+            : null,
         boxShadow: cfg.flag('postShadow')
             ? [
                 BoxShadow(
@@ -175,11 +216,11 @@ class PostCard extends StatelessWidget {
           // الصورة والاسم ووقت النشر على سطر واحد متوازٍ (ارتفاع ثابت ليتطابق
           // مركز الصورة الخارجية مع مركز الاسم)
           SizedBox(
-            height: 48,
+            height: (avatarR * 2) < 48 ? 48 : avatarR * 2,
             child: Row(
               children: [
                 if (cfg.flag('postAvatar') && !sepAvatar) ...[
-                  UserAvatar(user: post.author, openProfile: true),
+                  UserAvatar(user: post.author, radius: avatarR, openProfile: true),
                   const SizedBox(width: 12),
                 ],
                 Expanded(
@@ -226,7 +267,8 @@ class PostCard extends StatelessWidget {
                 if (cfg.flag('postMore'))
                   IconButton(
                     onPressed: () => showSoon(context, 'خيارات المنشور'),
-                    icon: Icon(Icons.more_vert_rounded, color: context.muted),
+                    icon: AppIcon(Icons.more_vert_rounded,
+                        size: iconSize, color: context.muted),
                   ),
               ],
             ),
@@ -239,7 +281,10 @@ class PostCard extends StatelessWidget {
               children: [
                 MentionText(post.text,
                     style: text.bodyLarge?.copyWith(height: 1.8)),
-                if (post.imageUrl != null) PostImage(post.imageUrl!, ratio: post.imageRatio),
+                if (post.imageUrl != null)
+                  PostImage(post.imageUrl!,
+                      ratio: post.imageRatio,
+                      radius: cfg.dbl('postImageRadius')),
               ],
             ),
           ),
@@ -257,12 +302,12 @@ class PostCard extends StatelessWidget {
                   duration: const Duration(milliseconds: 220),
                   transitionBuilder: (child, anim) =>
                       ScaleTransition(scale: anim, child: child),
-                  child: Icon(
+                  child: AppIcon(
                     post.isLiked
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
                     key: ValueKey(post.isLiked),
-                    size: 22,
+                    size: iconSize,
                     color: post.isLiked ? AppColors.rose : context.muted,
                   ),
                 ),
@@ -272,21 +317,22 @@ class PostCard extends StatelessWidget {
                 onTap: () => showCommentsSheet(context, post),
                 count: post.comments,
                 color: context.muted,
-                icon: Icon(Icons.chat_bubble_outline_rounded,
-                    size: 21, color: context.muted),
+                icon: AppIcon(Icons.chat_bubble_outline_rounded,
+                    size: iconSize, color: context.muted),
               ),
               if (cfg.flag('postShare'))
               _ActionButton(
                 onTap: () => showSoon(context, 'المشاركة'),
                 color: context.muted,
-                icon: Icon(Icons.ios_share_rounded,
-                    size: 21, color: context.muted),
+                icon: AppIcon(Icons.ios_share_rounded,
+                    size: iconSize, color: context.muted),
               ),
               const Spacer(),
               if (cfg.flag('postSave'))
               IconButton(
                 onPressed: () => showSoon(context, 'الحفظ'),
-                icon: Icon(Icons.bookmark_border_rounded, color: context.muted),
+                icon: AppIcon(Icons.bookmark_border_rounded,
+                    size: iconSize, color: context.muted),
               ),
             ],
           ),
@@ -296,13 +342,13 @@ class PostCard extends StatelessWidget {
 
     if (!sepAvatar) return card;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: marginH),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: UserAvatar(user: post.author, openProfile: true),
+            child: UserAvatar(user: post.author, radius: avatarR, openProfile: true),
           ),
           const SizedBox(width: 10),
           Expanded(child: card),

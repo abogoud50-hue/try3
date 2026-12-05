@@ -73,9 +73,9 @@ class HomeScreen extends ConsumerWidget {
                   builder: (context, c, _) {
                     // النمط المسطّح له خطه الخاص أسفل كل منشور
                     if (c.flag('postFlat')) return const SizedBox.shrink();
-                    if (!c.flag('postDivider')) return const SizedBox(height: 12);
+                    if (!c.flag('postDivider')) return SizedBox(height: c.dbl('postGap'));
                     return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: EdgeInsets.symmetric(vertical: c.dbl('postGap') / 2),
                       child: Divider(height: 1, thickness: 1, color: context.hairline),
                     );
                   },

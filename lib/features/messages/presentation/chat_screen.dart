@@ -8,6 +8,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/chat_message.dart';
 import '../../../data/providers.dart';
+import '../../../core/icons/app_icons.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.user});
@@ -191,7 +192,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
                   IconButton(
                     onPressed: _sending ? null : _send,
-                    icon: const Icon(Icons.send_rounded),
+                    icon: const AppIcon(Icons.send_rounded),
                   ),
                 ],
               ),

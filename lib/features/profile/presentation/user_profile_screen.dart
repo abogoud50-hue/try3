@@ -12,6 +12,7 @@ import '../../home/presentation/widgets/post_card.dart';
 import '../../messages/presentation/chat_screen.dart';
 import 'edit_profile_screen.dart';
 import 'profile_widgets.dart';
+import '../../../core/icons/app_icons.dart';
 
 /// ملف مستخدم (معاينة) يُفتح من أي اسم أو صورة أو ذكر أو إعجاب.
 class UserProfileScreen extends ConsumerStatefulWidget {
@@ -126,12 +127,12 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.person_remove_alt_1_outlined),
+              leading: const AppIcon(Icons.person_remove_alt_1_outlined),
               title: const Text('إلغاء الصداقة'),
               onTap: () => Navigator.pop(ctx, true),
             ),
             ListTile(
-              leading: const Icon(Icons.close_rounded),
+              leading: const AppIcon(Icons.close_rounded),
               title: const Text('رجوع'),
               onTap: () => Navigator.pop(ctx, false),
             ),
@@ -268,7 +269,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                       ),
                       if (p?.isPrivate ?? false) ...[
                         const SizedBox(width: 6),
-                        Icon(Icons.lock_rounded,
+                        AppIcon(Icons.lock_rounded,
                             size: 18, color: context.muted),
                       ],
                     ],
@@ -348,7 +349,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                             MaterialPageRoute(
                                 builder: (_) => ChatScreen(user: user)),
                           ),
-                          icon: const Icon(Icons.mail_outline_rounded),
+                          icon: const AppIcon(Icons.mail_outline_rounded),
                         ),
                       ],
                     ),
@@ -481,7 +482,7 @@ class _LockedCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(Icons.lock_outline_rounded, size: 44, color: context.muted),
+          AppIcon(Icons.lock_outline_rounded, size: 44, color: context.muted),
           const SizedBox(height: 12),
           const Text('هذا الحساب خاص',
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),

@@ -10,6 +10,7 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/providers.dart';
 import '../../application/feed_notifier.dart';
+import '../../../../core/icons/app_icons.dart';
 
 Future<void> showComposerSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -188,7 +189,7 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                         padding: EdgeInsets.zero,
                         iconSize: 18,
                         color: Colors.white,
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const AppIcon(Icons.close_rounded),
                         onPressed: () => setState(() => _imageBytes = null),
                       ),
                     ),
@@ -220,12 +221,12 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
             spacing: 8,
             children: [
               ActionChip(
-                avatar: const Icon(Icons.image_outlined, size: 18),
+                avatar: const AppIcon(Icons.image_outlined, size: 18),
                 label: Text(_imageBytes == null ? 'إضافة صورة' : 'تغيير الصورة'),
                 onPressed: _publishing ? null : _pickImage,
               ),
               ActionChip(
-                avatar: const Icon(Icons.alternate_email_rounded, size: 18),
+                avatar: const AppIcon(Icons.alternate_email_rounded, size: 18),
                 label: const Text('ذكر'),
                 onPressed: _publishing ? null : _mention,
               ),
@@ -241,12 +242,12 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
             segments: const [
               ButtonSegment(
                 value: 'public',
-                icon: Icon(Icons.public_rounded),
+                icon: AppIcon(Icons.public_rounded),
                 label: Text('للجميع'),
               ),
               ButtonSegment(
                 value: 'friends',
-                icon: Icon(Icons.group_rounded),
+                icon: AppIcon(Icons.group_rounded),
                 label: Text('الأصدقاء'),
               ),
             ],
@@ -328,7 +329,7 @@ class _MentionPickerState extends ConsumerState<_MentionPicker> {
                 onChanged: _search,
                 decoration: const InputDecoration(
                   hintText: 'ابحث باليوزر',
-                  prefixIcon: Icon(Icons.alternate_email_rounded),
+                  prefixIcon: AppIcon(Icons.alternate_email_rounded),
                 ),
               ),
             ),

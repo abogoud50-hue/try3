@@ -38,10 +38,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/icons/app_icons.dart';
 import 'core/theme/app_fonts.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/widgets/maram_logo.dart';
 import 'core/widgets/theme_toggle.dart';
+import 'data/models/app_user.dart';
+import 'data/models/post.dart';
+import 'features/home/presentation/widgets/post_card.dart';
 
 /// المحرر يظهر أثناء التطوير (debug) فقط، ويختفي تلقائياً في نسخة
 /// الإنتاج (flutter build apk). لا حاجة لتغيير أي شيء يدوياً.
@@ -127,6 +131,17 @@ const Map<String, dynamic> kUiDefaults = {
   'postBorder': true,
   'postShadow': false,
   'postRadius': 24.0,
+  // شكل المنشور (تبويب «المنشور» في الاستوديو)
+  'postMarginH': 16.0, // المسافة الجانبية حول المنشور
+  'postGap': 12.0, // المسافة بين منشور وآخر
+  'postPadH': 14.0, // الحشو الداخلي أفقياً
+  'postPadTop': 14.0,
+  'postPadBottom': 6.0,
+  'postBorderWidth': 1.0,
+  'postTextScale': 1.0,
+  'postAvatarSize': 22.0, // نصف قطر صورة الناشر
+  'postActionIconSize': 22.0,
+  'postImageRadius': 16.0,
   'avatarFigure': true,
   'avatarSkin': '#E8B48F',
   'avatarMaleHair': '#2B1B12',
@@ -477,7 +492,7 @@ class HomeView extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(kIcons[s.icon] ?? Icons.star,
+                  AppIcon(kIcons[s.icon] ?? Icons.star,
                       size: 34, color: cfg.primary),
                   const SizedBox(height: 8),
                   Text(s.title, textAlign: TextAlign.center),
@@ -533,7 +548,7 @@ class HomeView extends StatelessWidget {
         else
           ...items.map((s) => Card(
                 child: ListTile(
-                  leading: Icon(kIcons[s.icon] ?? Icons.star,
+                  leading: AppIcon(kIcons[s.icon] ?? Icons.star,
                       color: cfg.primary),
                   title: Text(s.title),
                   trailing: const Icon(Icons.chevron_left),
@@ -660,7 +675,7 @@ class StudioEditor extends StatelessWidget {
     return ValueListenableBuilder<AppCfg>(
       valueListenable: AppStudio.config,
       builder: (context, c, _) => DefaultTabController(
-        length: 7,
+        length: 9,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('استوديو التخصيص'),
@@ -706,6 +721,8 @@ class StudioEditor extends StatelessWidget {
                 Tab(text: 'الخطوط'),
                 Tab(text: 'الشعار'),
                 Tab(text: 'الشريط العلوي'),
+                Tab(text: 'الأيقونات'),
+                Tab(text: 'المنشور'),
                 Tab(text: 'الأقسام'),
                 Tab(text: 'الرئيسية'),
                 Tab(text: 'الواجهة'),
@@ -716,6 +733,8 @@ class StudioEditor extends StatelessWidget {
                   _FontsTab(c),
                   _LogoTab(c),
                   _TopBarTab(c),
+                  IconsTab(c),
+                  _PostTab(c),
                   _SectionsTab(c),
                   _HomeTab(c),
                   _UiTab(c),
@@ -1224,7 +1243,7 @@ class _TopBarTab extends StatelessWidget {
             child: Badge(
               isLabelVisible: c.flag('requestsBadge'),
               label: const Text('٢'),
-              child: Icon(
+              child: AppIcon(
                   kRequestIcons[c.str('requestsIcon')] ??
                       Icons.people_outline_rounded,
                   size: size),
@@ -1235,7 +1254,7 @@ class _TopBarTab extends StatelessWidget {
         case 'search':
           items.add(Padding(
             padding: pad,
-            child: Icon(
+            child: AppIcon(
                 kSearchIcons[c.str('searchIcon')] ?? Icons.search_rounded,
                 size: size),
           ));
@@ -1243,7 +1262,7 @@ class _TopBarTab extends StatelessWidget {
     }
     items.add(Padding(
       padding: pad,
-      child: Icon(Icons.notifications_none_rounded, size: size),
+      child: AppIcon(Icons.notifications_none_rounded, size: size),
     ));
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1340,7 +1359,7 @@ class _TopBarTab extends StatelessWidget {
           children: [
             for (final e in kRequestIcons.entries)
               ChoiceChip(
-                label: Icon(e.value, size: 20),
+                label: AppIcon(e.value, size: 20),
                 selected: c.str('requestsIcon') == e.key,
                 onSelected: (_) =>
                     AppStudio.update((x) => x.ui['requestsIcon'] = e.key),
@@ -1406,7 +1425,7 @@ class _TopBarTab extends StatelessWidget {
           children: [
             for (final e in kSearchIcons.entries)
               ChoiceChip(
-                label: Icon(e.value, size: 20),
+                label: AppIcon(e.value, size: 20),
                 selected: c.str('searchIcon') == e.key,
                 onSelected: (_) =>
                     AppStudio.update((x) => x.ui['searchIcon'] = e.key),
@@ -1459,7 +1478,7 @@ class _SectionsTab extends StatelessWidget {
                   runSpacing: 6,
                   children: kIcons.entries
                       .map((e) => ChoiceChip(
-                            label: Icon(e.value, size: 20),
+                            label: AppIcon(e.value, size: 20),
                             selected: icon == e.key,
                             onSelected: (_) => setS(() => icon = e.key),
                           ))
@@ -1502,7 +1521,7 @@ class _SectionsTab extends StatelessWidget {
           return Card(
             key: ValueKey(s.id),
             child: ListTile(
-              leading: Icon(kIcons[s.icon] ?? Icons.star),
+              leading: AppIcon(kIcons[s.icon] ?? Icons.star),
               title: Text(s.title),
               subtitle: Text(s.visible ? 'ظاهر' : 'مخفي'),
               onTap: () => _edit(context, i),
@@ -1588,16 +1607,176 @@ class _UiTab extends StatelessWidget {
           _Swatches(c, 'avatarFemaleBg', 'خلفية الأنثى',
               ['#FF6FA5', '#E0457B', '#9B51E0', '#F2994A', '#00B8A9']),
           const SizedBox(height: 10),
-          Text('استدارة فقاعة المنشور: ${c.dbl('postRadius').toStringAsFixed(0)}'),
-          Slider(
-            value: c.dbl('postRadius'),
-            min: 0,
-            max: 40,
-            divisions: 20,
-            onChanged: (v) => AppStudio.update((x) => x.ui['postRadius'] = v),
-          ),
+          const Text(
+              'شكل المنشور (الاستدارة، الحجم، المسافات): تبويب «المنشور».',
+              style: TextStyle(fontSize: 12)),
         ],
       );
+}
+
+// --- شكل المنشور ---
+class _UiSlider extends StatelessWidget {
+  final AppCfg c;
+  final String k, label;
+  final double min, max;
+  final int? divisions;
+  final int decimals;
+  final String unit;
+  const _UiSlider(this.c, this.k, this.label, this.min, this.max,
+      {this.divisions, this.decimals = 0, this.unit = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = c.dbl(k).clamp(min, max).toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$label: ${v.toStringAsFixed(decimals)}$unit'),
+        Slider(
+          value: v,
+          min: min,
+          max: max,
+          divisions: divisions,
+          onChanged: (x) => AppStudio.update((u) => u.ui[k] = x),
+        ),
+      ],
+    );
+  }
+}
+
+class _PostTab extends StatelessWidget {
+  final AppCfg c;
+  const _PostTab(this.c);
+
+  static const _keys = [
+    'postFlat', 'postDivider', 'postBorder', 'postShadow', 'postRadius',
+    'postMarginH', 'postGap', 'postPadH', 'postPadTop', 'postPadBottom',
+    'postBorderWidth', 'postTextScale', 'postAvatarSize',
+    'postActionIconSize', 'postImageRadius',
+  ];
+
+  Widget _switch(String k, String label) => SwitchListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        value: c.flag(k),
+        onChanged: (v) => AppStudio.update((x) => x.ui[k] = v),
+      );
+
+  Widget _title(String t) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 4),
+        child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    const author = AppUser(
+      id: 'studio-demo',
+      name: 'سارة العتيبي',
+      handle: 'sara',
+      colorValue: 0xFFE0457B,
+    );
+    final posts = [
+      Post(
+        id: 'studio-demo-1',
+        author: author,
+        text: 'بدأت اليوم أول خطوة في مشروعي الذي أحلم به منذ سنتين 🌱',
+        createdAt: now.subtract(const Duration(minutes: 12)),
+        likes: 248,
+        comments: 31,
+      ),
+      Post(
+        id: 'studio-demo-2',
+        author: author,
+        text: 'قهوة الصباح، دفتر الملاحظات، وخطة اليوم ☕',
+        createdAt: now.subtract(const Duration(hours: 3)),
+        likes: 87,
+        comments: 9,
+        isLiked: true,
+      ),
+    ];
+    final flat = c.flag('postFlat');
+    Widget gap() {
+      if (flat) return const SizedBox.shrink();
+      if (!c.flag('postDivider')) return SizedBox(height: c.dbl('postGap'));
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: c.dbl('postGap') / 2),
+        child: const Divider(height: 1, thickness: 1),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.black12),
+          ),
+          child: Column(
+            children: [
+              IgnorePointer(child: PostCard(post: posts[0], onLike: () {})),
+              gap(),
+              IgnorePointer(child: PostCard(post: posts[1], onLike: () {})),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text('معاينة مباشرة بنفس شكل المنشورات في الصفحة الرئيسية.',
+            style: TextStyle(fontSize: 12)),
+        _title('النمط'),
+        _switch('postFlat', 'نمط مسطّح (بلا فقاعة)'),
+        if (flat)
+          const Text(
+            'في النمط المسطّح لا تنطبق: الاستدارة، المسافة الجانبية، '
+            'المسافة بين المنشورات، الظل.',
+            style: TextStyle(fontSize: 12),
+          ),
+        _switch('postBorder', 'إطار حول المنشور'),
+        _switch('postShadow', 'ظل خفيف'),
+        _switch('postDivider', 'خط فاصل بين المنشورات (بدل الفراغ)'),
+        _title('الحواف'),
+        _UiSlider(c, 'postRadius', 'استدارة حواف المنشور', 0, 48,
+            divisions: 24),
+        _UiSlider(c, 'postBorderWidth', 'سمك الإطار', 0.5, 4,
+            divisions: 7, decimals: 1),
+        _UiSlider(c, 'postImageRadius', 'استدارة صورة المنشور', 0, 40,
+            divisions: 20),
+        _title('الحجم'),
+        _UiSlider(c, 'postTextScale', 'حجم نص المنشور', 0.8, 1.4,
+            divisions: 12, decimals: 2, unit: '×'),
+        _UiSlider(c, 'postAvatarSize', 'حجم صورة الناشر', 14, 34,
+            divisions: 20),
+        _UiSlider(
+            c, 'postActionIconSize', 'حجم أيقونات الإعجاب والتعليق', 16, 32,
+            divisions: 16),
+        _title('المسافات'),
+        _UiSlider(c, 'postMarginH', 'المسافة الجانبية حول المنشور', 0, 32,
+            divisions: 16),
+        _UiSlider(c, 'postGap', 'المسافة بين المنشورات', 0, 40,
+            divisions: 20),
+        _UiSlider(c, 'postPadH', 'الحشو الداخلي (يمين ويسار)', 6, 30,
+            divisions: 24),
+        _UiSlider(c, 'postPadTop', 'الحشو الداخلي (أعلى)', 6, 30,
+            divisions: 24),
+        _UiSlider(c, 'postPadBottom', 'الحشو الداخلي (أسفل)', 0, 24,
+            divisions: 24),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.restore),
+          label: const Text('إعادة ضبط شكل المنشور'),
+          onPressed: () => AppStudio.update((x) {
+            for (final k in _keys) {
+              x.ui.remove(k);
+            }
+          }),
+        ),
+      ],
+    );
+  }
 }
 
 class _Swatches extends StatelessWidget {

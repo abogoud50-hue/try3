@@ -5,6 +5,7 @@ import '../../../../core/utils/time_ago.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/story.dart';
 import '../../../../data/providers.dart';
+import '../../../../core/icons/app_icons.dart';
 
 void openStories(BuildContext context, StoryGroup group) {
   Navigator.of(context).push(
@@ -104,7 +105,7 @@ class _StoryViewerState extends State<StoryViewer> {
                   style: const TextStyle(color: Colors.white70),
                 ),
                 trailing: IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  icon: const AppIcon(Icons.close_rounded, color: Colors.white),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),

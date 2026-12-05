@@ -16,6 +16,7 @@ import '../../../data/models/post.dart';
 import '../../../data/providers.dart';
 import '../../home/application/feed_notifier.dart';
 import '../../home/presentation/widgets/comments_sheet.dart';
+import '../../../core/icons/app_icons.dart';
 
 /// نطاقات البحث. ظهور كل نطاق يتحكم به استوديو التخصيص
 /// (تبويب «الشريط العلوي»).
@@ -200,11 +201,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   onSubmitted: (_) => _search(),
                   decoration: InputDecoration(
                     hintText: 'ابحث عن أشخاص، مجتمعات، منشورات...',
-                    prefixIcon: const Icon(Icons.search_rounded),
+                    prefixIcon: const AppIcon(Icons.search_rounded),
                     suffixIcon: _ctrl.text.isEmpty
                         ? null
                         : IconButton(
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const AppIcon(Icons.close_rounded),
                             onPressed: () {
                               _ctrl.clear();
                               _onChanged('');
@@ -246,7 +247,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return ListView(
       children: [
         const SizedBox(height: 90),
-        Center(child: Icon(icon, size: 48, color: context.muted)),
+        Center(child: AppIcon(icon, size: 48, color: context.muted)),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -381,14 +382,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Icon(Icons.favorite_border_rounded,
+                        AppIcon(Icons.favorite_border_rounded,
                             size: 16, color: context.muted),
                         const SizedBox(width: 4),
                         Text(compactCount(p.likes),
                             style:
                                 TextStyle(color: context.muted, fontSize: 12)),
                         const SizedBox(width: 14),
-                        Icon(Icons.mode_comment_outlined,
+                        AppIcon(Icons.mode_comment_outlined,
                             size: 16, color: context.muted),
                         const SizedBox(width: 4),
                         Text(compactCount(p.comments),
@@ -408,7 +409,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 20),
         leading: CircleAvatar(
           backgroundColor: context.colors.primary.withAlpha(28),
-          child: Icon(k.isTag ? Icons.tag_rounded : Icons.notes_rounded,
+          child: AppIcon(k.isTag ? Icons.tag_rounded : Icons.notes_rounded,
               color: context.colors.primary),
         ),
         title: Text.rich(
@@ -416,7 +417,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               const TextStyle(fontWeight: FontWeight.w800), context),
         ),
         subtitle: Text('${compactCount(k.count)} منشور'),
-        trailing: Icon(Icons.chevron_left_rounded, color: context.muted),
+        trailing: AppIcon(Icons.chevron_left_rounded, color: context.muted),
         onTap: () => _pickKeyword(k),
       );
 }
@@ -476,7 +477,7 @@ class _CommunityIcon extends StatelessWidget {
   Widget build(BuildContext context) => CircleAvatar(
         radius: radius,
         backgroundColor: context.colors.primary.withAlpha(28),
-        child: Icon(Icons.groups_2_rounded,
+        child: AppIcon(Icons.groups_2_rounded,
             size: radius, color: context.colors.primary),
       );
 }
