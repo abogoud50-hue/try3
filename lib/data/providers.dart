@@ -5,6 +5,7 @@ import 'mock/mock_repositories.dart';
 import 'models/app_notification.dart';
 import 'models/app_user.dart';
 import 'models/conversation.dart';
+import 'models/profile_data.dart';
 import 'models/story.dart';
 import 'models/trending_topic.dart';
 import 'repositories/repositories.dart';
@@ -25,6 +26,15 @@ final postRepositoryProvider = Provider<PostRepository>((ref) {
   final me = ref.watch(currentUserProvider);
   return _live ? SupabasePostRepository(me: me) : MockPostRepository(author: me);
 });
+
+final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
+  ref.watch(currentUserProvider);
+  return _live ? SupabaseProfileRepository() : MockProfileRepository();
+});
+
+final myProfileProvider = FutureProvider<ProfileData>(
+  (ref) => ref.watch(profileRepositoryProvider).myProfile(),
+);
 
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   ref.watch(currentUserProvider);

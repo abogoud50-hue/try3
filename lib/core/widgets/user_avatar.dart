@@ -21,7 +21,28 @@ class UserAvatar extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
+  Widget build(BuildContext context) {
+    final url = user.avatarUrl;
+    if (url == null || url.isEmpty) return _generated();
+    final size = radius * 2;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ClipOval(
+        child: Image.network(
+          url,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _generated(),
+          loadingBuilder: (_, child, progress) =>
+              progress == null ? child : _generated(),
+        ),
+      ),
+    );
+  }
+
+  Widget _generated() => ValueListenableBuilder<AppCfg>(
         valueListenable: AppStudio.config,
         builder: (context, cfg, _) =>
             cfg.flag('avatarFigure') ? _figure(cfg) : _initial(),

@@ -7,6 +7,7 @@ import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
+import '../models/profile_data.dart';
 import '../models/trending_topic.dart';
 
 /// عقود الوصول للبيانات. الواجهات تتعامل معها فقط؛
@@ -21,6 +22,12 @@ abstract class PostRepository {
   Future<Post> create(String text,
       {String visibility = 'public', String? imageUrl});
   Future<List<TrendingTopic>> trendingTopics();
+}
+
+abstract class ProfileRepository {
+  Future<ProfileData> myProfile();
+  Future<List<Post>> myPosts();
+  Future<void> update(ProfileEdit edit);
 }
 
 abstract class ChatRepository {

@@ -9,6 +9,7 @@ import '../models/chat_message.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
 import '../models/post_comment.dart';
+import '../models/profile_data.dart';
 import '../models/story.dart';
 import '../models/trending_topic.dart';
 import '../repositories/repositories.dart';
@@ -16,7 +17,9 @@ import '../repositories/repositories.dart';
 SupabaseClient get _sb => Supabase.instance.client;
 
 const _defaultColor = 0xFF6A3DF0;
-const _profileCols = 'id,name,handle,color_value,bio';
+const _profileCols = 'id,name,handle,color_value,bio,avatar_url';
+
+String? _nz(Object? v) => v is String && v.isNotEmpty ? v : null;
 
 int _int(Object? v, [int d = 0]) => v is num ? v.toInt() : d;
 
@@ -28,6 +31,7 @@ AppUser _user(Map<String, dynamic> m) => AppUser(
       handle: (m['handle'] as String?) ?? '',
       colorValue: _int(m['color_value'], _defaultColor),
       bio: (m['bio'] as String?) ?? '',
+      avatarUrl: _nz(m['avatar_url']),
     );
 
 String? get _myId => _sb.auth.currentUser?.id;
@@ -43,6 +47,7 @@ class SupabaseUserRepository implements UserRepository {
       handle: (meta['handle'] as String?) ??
           (u?.email?.split('@').first ?? 'user'),
       colorValue: _int(meta['color'], _defaultColor),
+      avatarUrl: _nz(meta['avatar']),
     );
   }
 
@@ -64,6 +69,7 @@ Post _postFromFeed(Map<String, dynamic> r) => Post(
         name: (r['author_name'] as String?) ?? 'مستخدم',
         handle: (r['author_handle'] as String?) ?? '',
         colorValue: _int(r['author_color'], _defaultColor),
+        avatarUrl: _nz(r['author_avatar']),
       ),
       text: r['text'] as String,
       createdAt: _time(r['created_at']),
@@ -390,5 +396,143 @@ class SupabaseSocialRepository implements SocialRepository {
         .ilike('handle', '$q%')
         .limit(15);
     return rows.map(_user).toList();
+  }
+}
+
+
+class SupabaseProfileRepository implements ProfileRepository {
+  static const _cols =
+      'id,name,handle,color_value,bio,avatar_url,cover_url,location,created_at';
+
+  @override
+  Future<ProfileData> myProfile() async {
+    final me = _myId;
+    if (me == null) throw StateError('غير مسجّل');
+    final row = await _sb.from('profiles').select(_cols).eq('id', me).single();
+
+    DateTime? birth;
+    try {
+      final p = await _sb
+          .from('profile_private')
+          .select('birth_date')
+          .eq('id', me)
+          .maybeSingle();
+      final b = p?['birth_date'];
+      if (b is String) birth = DateTime.tryParse(b);
+    } catch (_) {}
+
+    final followers =
+        await _sb.from('follows').select('follower_id').eq('following_id', me);
+    final following =
+        await _sb.from('follows').select('following_id').eq('follower_id', me);
+    final posts = await _sb.from('posts').select('id').eq('author_id', me);
+
+    return ProfileData(
+      user: _user(row),
+      coverUrl: _nz(row['cover_url']),
+      location: (row['location'] as String?) ?? '',
+      birthDate: birth,
+      joinedAt: row['created_at'] == null ? null : _time(row['created_at']),
+      followers: followers.length,
+      following: following.length,
+      postsCount: posts.length,
+    );
+  }
+
+  @override
+  Future<List<Post>> myPosts() async {
+    final me = _myId;
+    if (me == null) return const [];
+    final rows = await _sb
+        .from('posts_feed')
+        .select()
+        .eq('author_id', me)
+        .order('created_at', ascending: false)
+        .limit(50);
+    return rows.map(_postFromFeed).toList();
+  }
+
+  @override
+  Future<void> update(ProfileEdit e) async {
+    final me = _myId;
+    if (me == null) throw StateError('غير مسجّل');
+
+    final old = await _sb
+        .from('profiles')
+        .select('avatar_url,cover_url')
+        .eq('id', me)
+        .single();
+
+    final data = <String, dynamic>{};
+    final meta = <String, dynamic>{};
+    String? staleAvatar;
+    String? staleCover;
+
+    if (e.name != null) {
+      data['name'] = e.name;
+      meta['name'] = e.name;
+    }
+    if (e.bio != null) data['bio'] = e.bio;
+    if (e.location != null) data['location'] = e.location;
+
+    if (e.avatarBytes != null) {
+      final url =
+          await _upload(me, 'avatar', e.avatarBytes!, e.avatarMime ?? 'image/jpeg');
+      data['avatar_url'] = url;
+      meta['avatar'] = url;
+      staleAvatar = _nz(old['avatar_url']);
+    } else if (e.removeAvatar) {
+      data['avatar_url'] = null;
+      meta['avatar'] = '';
+      staleAvatar = _nz(old['avatar_url']);
+    }
+
+    if (e.coverBytes != null) {
+      data['cover_url'] =
+          await _upload(me, 'cover', e.coverBytes!, e.coverMime ?? 'image/jpeg');
+      staleCover = _nz(old['cover_url']);
+    } else if (e.removeCover) {
+      data['cover_url'] = null;
+      staleCover = _nz(old['cover_url']);
+    }
+
+    if (data.isNotEmpty) {
+      await _sb.from('profiles').update(data).eq('id', me);
+    }
+    if (meta.isNotEmpty) {
+      await _sb.auth.updateUser(UserAttributes(data: meta));
+    }
+    await _removeOld(staleAvatar);
+    await _removeOld(staleCover);
+  }
+
+  Future<String> _upload(
+      String me, String kind, Uint8List bytes, String mimeType) async {
+    final ext = switch (mimeType) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      'image/gif' => 'gif',
+      _ => 'jpg',
+    };
+    final path = '$me/${kind}_${DateTime.now().microsecondsSinceEpoch}.$ext';
+    final bucket = _sb.storage.from('profile-images');
+    await bucket.uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: mimeType),
+    );
+    return bucket.getPublicUrl(path);
+  }
+
+  Future<void> _removeOld(String? url) async {
+    if (url == null) return;
+    const marker = '/profile-images/';
+    final i = url.indexOf(marker);
+    if (i < 0) return;
+    final path =
+        Uri.decodeComponent(url.substring(i + marker.length).split('?').first);
+    try {
+      await _sb.storage.from('profile-images').remove([path]);
+    } catch (_) {}
   }
 }
