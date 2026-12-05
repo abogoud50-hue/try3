@@ -7,13 +7,13 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_x.dart';
+import '../../../core/utils/name_rules.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
 
 const _maxImageBytes = 5 * 1024 * 1024;
-final _nameRe = RegExp(r'^[ء-يA-Za-z ]{1,60}$');
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -118,9 +118,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (orig == null || _saving) return;
 
     final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (!_nameRe.hasMatch(name)) {
-      _toast('الاسم: حروف عربية أو إنجليزية ومسافات فقط');
-      return;
+    if (name != orig.user.name) {
+      final err = validateFullName(name);
+      if (err != null) {
+        _toast(err);
+        return;
+      }
     }
     final bio = _bio.text.trim();
     final location = _location.text.trim();
@@ -146,14 +149,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      final msg = e.toString();
-      _toast(msg.contains('profile-images') || msg.contains('Bucket')
-          ? 'تعذّر رفع الصورة: نفّذ ملف update4.sql في Supabase أولاً'
-          : msg.contains('avatar_url') ||
-                  msg.contains('cover_url') ||
-                  msg.contains('location')
-              ? 'نفّذ ملف update4.sql في Supabase أولاً'
-              : 'تعذّر الحفظ، حاول مرة أخرى');
+      var msg = e.toString().replaceAll('\n', ' ');
+      if (msg.length > 140) msg = '${msg.substring(0, 140)}…';
+      _toast('تعذّر الحفظ: $msg');
     }
   }
 
@@ -298,7 +296,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     children: [
                       TextField(
                         controller: _name,
-                        maxLength: 40,
+                        maxLength: 56,
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
                               RegExp(r'[ء-يA-Za-z ]')),

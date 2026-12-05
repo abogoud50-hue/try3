@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,15 +8,20 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/arabic_numbers.dart';
+import '../../../core/utils/name_rules.dart';
 import '../../../core/widgets/maram_logo.dart';
 import '../../../data/providers.dart';
+import 'legal_dialogs.dart';
 
 const _months = [
   'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
   'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
 ];
 
-final _namePartRe = RegExp(r'^(?:[\u0621-\u064A]+|[A-Za-z]+)$');
+final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$');
+
+const _minAge = 15;
+const _loginError = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
 final _handleRe = RegExp(r'^[A-Za-z0-9]{3,20}$');
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -42,6 +49,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   int? _month;
   int? _day;
 
+  final _code = TextEditingController();
+
+  bool _terms = false;
+  bool _ageOk = false;
+
+  bool _verify = false;
+  String _verifyEmail = '';
+  int _cooldown = 0;
+  Timer? _timer;
+
   bool _busy = false;
   String? _msg;
 
@@ -54,10 +71,37 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   @override
   void dispose() {
-    for (final c in [_first, _second, _third, _handle, _email, _ident, _pass]) {
+    _timer?.cancel();
+    for (final c in [
+      _first, _second, _third, _handle, _email, _ident, _pass, _code,
+    ]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _startCooldown([int seconds = 60]) {
+    _timer?.cancel();
+    setState(() => _cooldown = seconds);
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_cooldown <= 1) {
+        t.cancel();
+        setState(() => _cooldown = 0);
+      } else {
+        setState(() => _cooldown--);
+      }
+    });
+  }
+
+  static int _ageOf(int y, int m, int d) {
+    final now = DateTime.now();
+    var age = now.year - y;
+    if (now.month < m || (now.month == m && now.day < d)) age--;
+    return age;
   }
 
   void _err(String m) => setState(() => _msg = m);
@@ -72,25 +116,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     setState(() => _msg = null);
     switch (_step) {
       case 0:
-        final a = _first.text.trim();
-        final b = _second.text.trim();
-        final c = _third.text.trim();
-        if (!_namePartRe.hasMatch(a) || !_namePartRe.hasMatch(c)) {
-          return _err('أدخل الاسم الأول والثالث بحروف عربية أو إنجليزية فقط');
-        }
-        if (b.isNotEmpty && !_namePartRe.hasMatch(b)) {
-          return _err('الاسم الثاني: حروف عربية أو إنجليزية فقط');
-        }
+        final nameErr = validateFullName(_fullName);
+        if (nameErr != null) return _err(nameErr);
         setState(() => _step = 1);
       case 1:
         final y = _year, m = _month, d = _day;
         if (y == null || m == null || d == null) {
           return _err('اختر السنة والشهر واليوم');
         }
-        final now = DateTime.now();
-        var age = now.year - y;
-        if (now.month < m || (now.month == m && now.day < d)) age--;
-        if (age < 13) return _err('يجب ألا يقل عمرك عن 13 سنة');
+        if (_ageOf(y, m, d) < _minAge) {
+          return _err('لا يمكن التسجيل لمن عمره أقل من $_minAge سنة');
+        }
         setState(() => _step = 2);
       case 2:
         final h = _handle.text.trim();
@@ -119,37 +155,115 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _signUp() async {
     final email = _email.text.trim();
     final pass = _pass.text;
-    if (!email.contains('@') || !email.contains('.')) {
+
+    final nameErr = validateFullName(_fullName);
+    if (nameErr != null) return _err(nameErr);
+    final y = _year, m = _month, d = _day;
+    if (y == null || m == null || d == null || _ageOf(y, m, d) < _minAge) {
+      return _err('لا يمكن التسجيل لمن عمره أقل من $_minAge سنة');
+    }
+    if (!_emailRe.hasMatch(email)) {
       return _err('أدخل بريداً إلكترونياً صحيحاً');
     }
     if (pass.length < 6) return _err('كلمة المرور 6 أحرف على الأقل');
+    if (!_terms || !_ageOk) {
+      return _err('يجب الموافقة على الشروط وتأكيد العمر لإنشاء الحساب');
+    }
 
-    final mm = _month!.toString().padLeft(2, '0');
-    final dd = _day!.toString().padLeft(2, '0');
-    setState(() => _busy = true);
+    final mm = m.toString().padLeft(2, '0');
+    final dd = d.toString().padLeft(2, '0');
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    final sb = Supabase.instance.client;
     try {
-      final res = await Supabase.instance.client.auth.signUp(
+      final res = await sb.auth.signUp(
         email: email,
         password: pass,
         data: {
           'name': _fullName,
           'handle': _handle.text.trim().toLowerCase(),
-          'birth_date': '$_year-$mm-$dd',
+          'birth_date': '$y-$mm-$dd',
+          'terms_accepted': true,
+          'age_confirmed': true,
         },
       );
+
+      // البريد مسجّل ومفعّل مسبقاً: Supabase يعيد مستخدماً بلا هويات
+      if (res.user?.identities?.isEmpty ?? false) {
+        return _err('هذا البريد مسجّل مسبقاً، سجّل الدخول');
+      }
+
+      // إن رجعت جلسة فمعناه أن التحقق بالبريد غير مفعّل في الخادم
+      if (res.session != null) {
+        await sb.auth.signOut();
+        return _err('التحقق بالبريد غير مفعّل حالياً، حاول لاحقاً');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _verify = true;
+        _verifyEmail = email;
+        _code.clear();
+        _msg = null;
+      });
+      _startCooldown();
+    } on AuthException catch (e) {
+      _err(_signUpMessage(e));
+    } catch (_) {
+      _err('حدث خطأ، حاول مرة أخرى');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // ───────────── التحقق من رمز البريد ─────────────
+  Future<void> _verifyCode() async {
+    final code = _code.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      return _err('أدخل الرمز المكوّن من 6 أرقام');
+    }
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    try {
+      final res = await Supabase.instance.client.auth.verifyOTP(
+        type: OtpType.signup,
+        email: _verifyEmail,
+        token: code,
+      );
       if (res.session == null) {
-        if (!mounted) return;
-        setState(() {
-          _login = true;
-          _ident.text = email;
-          _msg = 'تم إنشاء الحساب. فعّل بريدك ثم سجّل الدخول.';
-        });
+        _err('الرمز غير صحيح أو منتهي الصلاحية');
         return;
       }
       ref.invalidate(currentUserProvider);
       if (mounted) context.go(AppRoutes.home);
+    } on AuthException {
+      _err('الرمز غير صحيح أو منتهي الصلاحية');
+    } catch (_) {
+      _err('حدث خطأ، حاول مرة أخرى');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resend() async {
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    try {
+      await Supabase.instance.client.auth
+          .resend(type: OtpType.signup, email: _verifyEmail);
+      if (!mounted) return;
+      setState(() => _msg = 'تم إرسال رمز جديد إلى بريدك');
+      _startCooldown();
     } on AuthException catch (e) {
-      _err(_authMessage(e));
+      _err(e.message.toLowerCase().contains('rate')
+          ? 'انتظر قليلاً ثم أعد المحاولة'
+          : 'تعذّر إرسال الرمز، حاول لاحقاً');
     } catch (_) {
       _err('حدث خطأ، حاول مرة أخرى');
     } finally {
@@ -169,12 +283,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       _msg = null;
     });
     final sb = Supabase.instance.client;
+    var email = ident;
     try {
-      var email = ident;
       if (!ident.contains('@')) {
         final r = await sb.rpc('login_email_for', params: {'identifier': ident});
         if (r is! String || r.isEmpty) {
-          _err('بيانات الدخول غير صحيحة');
+          _err(_loginError);
           return;
         }
         email = r;
@@ -183,7 +297,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ref.invalidate(currentUserProvider);
       if (mounted) context.go(AppRoutes.home);
     } on AuthException catch (e) {
-      _err(_authMessage(e));
+      final m = e.message.toLowerCase();
+      if (m.contains('not confirmed')) {
+        await _goVerifyFromLogin(email);
+      } else if (m.contains('rate limit') || m.contains('too many')) {
+        _err('محاولات كثيرة، انتظر قليلاً ثم حاول مرة أخرى');
+      } else {
+        _err(_loginError);
+      }
     } catch (_) {
       _err('حدث خطأ، حاول مرة أخرى');
     } finally {
@@ -191,12 +312,37 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
-  String _authMessage(AuthException e) {
+  /// حساب لم يُفعَّل بريده: ننتقل لإدخال الرمز ونرسل رمزاً جديداً.
+  Future<void> _goVerifyFromLogin(String email) async {
+    var sent = false;
+    try {
+      await Supabase.instance.client.auth
+          .resend(type: OtpType.signup, email: email);
+      sent = true;
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _verify = true;
+      _verifyEmail = email;
+      _code.clear();
+      _msg = sent
+          ? 'حسابك غير مفعّل. أرسلنا رمز تحقق إلى بريدك'
+          : 'حسابك غير مفعّل. اضغط إعادة إرسال الرمز';
+    });
+    if (sent) _startCooldown();
+  }
+
+  String _signUpMessage(AuthException e) {
     final m = e.message.toLowerCase();
     if (m.contains('already')) return 'هذا البريد مسجّل مسبقاً';
-    if (m.contains('confirm')) return 'فعّل بريدك الإلكتروني أولاً';
-    if (m.contains('invalid')) return 'بيانات الدخول غير صحيحة';
-    return e.message;
+    if (m.contains('database error')) {
+      return 'بيانات التسجيل غير صحيحة، راجع الاسم وتاريخ الميلاد';
+    }
+    if (m.contains('rate limit') || m.contains('too many')) {
+      return 'محاولات كثيرة، انتظر قليلاً ثم حاول مرة أخرى';
+    }
+    if (m.contains('password')) return 'كلمة المرور ضعيفة، اختر كلمة أقوى';
+    return 'تعذّر إنشاء الحساب، حاول مرة أخرى';
   }
 
   // ───────────── الواجهة ─────────────
@@ -209,30 +355,47 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           children: [
             const MaramLogo(size: 32, showWordmark: false),
             const SizedBox(width: 10),
-            Text(_login ? 'تسجيل الدخول' : 'إنشاء حساب'),
+            Text(_verify ? 'تأكيد البريد' : (_login ? 'تسجيل الدخول' : 'إنشاء حساب')),
           ],
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          if (_login) ..._loginFields() else ..._signupFields(),
+          if (_verify)
+            ..._verifyFields()
+          else if (_login)
+            ..._loginFields()
+          else
+            ..._signupFields(),
           if (_msg != null) ...[
             const SizedBox(height: 14),
             Text(_msg!, textAlign: TextAlign.center),
           ],
           const SizedBox(height: 20),
           _buttons(),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                      _login = !_login;
-                      _step = 0;
-                      _msg = null;
-                    }),
-            child: Text(_login ? 'ليس لدي حساب' : 'لدي حساب بالفعل'),
-          ),
+          if (_verify)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _verify = false;
+                        _msg = null;
+                        _code.clear();
+                      }),
+              child: const Text('رجوع'),
+            )
+          else
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _login = !_login;
+                        _step = 0;
+                        _msg = null;
+                      }),
+              child: Text(_login ? 'ليس لدي حساب' : 'لدي حساب بالفعل'),
+            ),
         ],
       ),
     );
@@ -244,6 +407,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       height: 20,
       child: CircularProgressIndicator(strokeWidth: 2),
     );
+    if (_verify) {
+      return FilledButton(
+        onPressed: _busy ? null : _verifyCode,
+        child: _busy ? spinner : const Text('تحقق وفعّل الحساب'),
+      );
+    }
     if (_login) {
       return FilledButton(
         onPressed: _busy ? null : _signIn,
@@ -265,7 +434,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ],
         Expanded(
           child: FilledButton(
-            onPressed: _busy ? null : _next,
+            onPressed:
+                (_busy || (_step == 3 && !(_terms && _ageOk))) ? null : _next,
             child: _busy
                 ? spinner
                 : Text(_step == 3 ? 'إنشاء الحساب' : 'التالي'),
@@ -329,16 +499,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           child: TextField(
             controller: c,
             inputFormatters: fmt,
-            maxLength: 20,
+            maxLength: 18,
             decoration: InputDecoration(labelText: label, counterText: ''),
           ),
         );
     return [
       field(_first, 'الاسم الأول'),
-      field(_second, 'الاسم الثاني (اختياري)'),
+      field(_second, 'الاسم الثاني'),
       field(_third, 'الاسم الثالث'),
-      Text('حروف عربية أو إنجليزية فقط',
-          style: Theme.of(context).textTheme.bodySmall),
     ];
   }
 
@@ -432,7 +600,81 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           obscureText: true,
           textDirection: TextDirection.ltr,
           decoration: const InputDecoration(labelText: 'كلمة المرور'),
-          onSubmitted: (_) => _next(),
+        ),
+        const SizedBox(height: 12),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _terms,
+          onChanged: (v) => setState(() => _terms = v ?? false),
+          title: const Text('أوافق على سياسة الخصوصية وشروط الاستخدام'),
+          subtitle: Wrap(
+            children: [
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => showPrivacyDialog(context),
+                child: const Text('سياسة الخصوصية'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => showTermsDialog(context),
+                child: const Text('شروط الاستخدام'),
+              ),
+            ],
+          ),
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _ageOk,
+          onChanged: (v) => setState(() => _ageOk = v ?? false),
+          title: Text('أؤكد أن عمري $_minAge عاماً أو أكثر'),
+        ),
+      ];
+
+  List<Widget> _verifyFields() => [
+        const Text(
+          'أرسلنا رمز تحقق من 6 أرقام إلى بريدك',
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _verifyEmail,
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.ltr,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _code,
+          autofocus: true,
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.ltr,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: const TextStyle(
+            fontSize: 28,
+            letterSpacing: 8,
+            fontWeight: FontWeight.w800,
+          ),
+          decoration: const InputDecoration(counterText: '', hintText: '------'),
+          onSubmitted: (_) => _verifyCode(),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: (_busy || _cooldown > 0) ? null : _resend,
+          child: Text(
+            _cooldown > 0
+                ? 'إعادة إرسال الرمز بعد ${toArabicDigits(_cooldown)} ثانية'
+                : 'إعادة إرسال الرمز',
+          ),
         ),
       ];
 }
