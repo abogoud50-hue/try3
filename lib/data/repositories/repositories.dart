@@ -5,6 +5,8 @@ import '../models/post_comment.dart';
 import '../models/story.dart';
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
+import '../models/community.dart';
+import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
 import '../models/profile_data.dart';
@@ -37,6 +39,7 @@ abstract class ProfileRepository {
   Future<String> friendRespond(String userId, bool accept);
   Future<String> friendRemove(String userId);
   Future<List<AppUser>> incomingRequests();
+  Future<List<AppUser>> followers();
   Future<void> updatePrivacy({
     bool? isPrivate,
     String? avatarVisibility,
@@ -69,6 +72,14 @@ abstract class SocialRepository {
   Future<Post?> postById(String id);
   Future<String?> uploadPostImage(Uint8List bytes, String mimeType);
   Future<List<AppUser>> searchUsers(String query);
+}
+
+/// البحث الشامل: أشخاص، مجتمعات، منشورات، كلمات مفتاحية.
+abstract class SearchRepository {
+  Future<List<AppUser>> people(String query);
+  Future<List<Community>> communities(String query);
+  Future<List<Post>> posts(String query);
+  Future<List<KeywordHit>> keywords(String query);
 }
 
 /// تنفيذ فارغ يُستخدم عند عدم ضبط Supabase.

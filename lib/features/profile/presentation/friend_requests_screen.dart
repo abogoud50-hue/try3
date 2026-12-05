@@ -11,8 +11,22 @@ final incomingRequestsProvider = FutureProvider.autoDispose<List<AppUser>>(
   (ref) => ref.watch(profileRepositoryProvider).incomingRequests(),
 );
 
-class FriendRequestsScreen extends ConsumerWidget {
+class FriendRequestsScreen extends StatelessWidget {
   const FriendRequestsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('طلبات الصداقة')),
+      body: const FriendRequestsList(),
+    );
+  }
+}
+
+/// قائمة طلبات الصداقة الواردة (قبول / رفض). تُستخدم في شاشة الطلبات
+/// وفي شاشة «طلبات الصداقة» المستقلة.
+class FriendRequestsList extends ConsumerWidget {
+  const FriendRequestsList({super.key});
 
   Future<void> _respond(
       BuildContext context, WidgetRef ref, AppUser u, bool accept) async {
@@ -32,22 +46,29 @@ class FriendRequestsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(incomingRequestsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('طلبات الصداقة')),
-      body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => Center(
-          child: TextButton(
-            onPressed: () => ref.invalidate(incomingRequestsProvider),
-            child: const Text('تعذّر التحميل، إعادة المحاولة'),
-          ),
+    return async.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => Center(
+        child: TextButton(
+          onPressed: () => ref.invalidate(incomingRequestsProvider),
+          child: const Text('تعذّر التحميل، إعادة المحاولة'),
         ),
-        data: (list) => list.isEmpty
-            ? Center(
-                child: Text('لا توجد طلبات صداقة',
-                    style: TextStyle(color: context.muted)),
+      ),
+      data: (list) => RefreshIndicator(
+        onRefresh: () => ref.refresh(incomingRequestsProvider.future),
+        child: list.isEmpty
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 140),
+                  Center(
+                    child: Text('لا توجد طلبات صداقة',
+                        style: TextStyle(color: context.muted)),
+                  ),
+                ],
               )
             : ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   for (final u in list)
                     ListTile(

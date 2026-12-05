@@ -172,27 +172,45 @@ class PostCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              if (cfg.flag('postAvatar') && !sepAvatar) ...[
-                UserAvatar(user: post.author, openProfile: true),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GestureDetector(
-                      onTap: () => openUserProfile(context, post.author),
-                      child: Text(
-                        post.author.name,
-                        style: text.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+          // الصورة والاسم ووقت النشر على سطر واحد متوازٍ (ارتفاع ثابت ليتطابق
+          // مركز الصورة الخارجية مع مركز الاسم)
+          SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                if (cfg.flag('postAvatar') && !sepAvatar) ...[
+                  UserAvatar(user: post.author, openProfile: true),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: GestureDetector(
+                              onTap: () =>
+                                  openUserProfile(context, post.author),
+                              child: Text(
+                                post.author.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ),
+                          if (cfg.flag('postTime'))
+                            Text(
+                              '  •  ${timeAgoAr(post.createdAt)}',
+                              style: text.labelSmall
+                                  ?.copyWith(color: context.muted),
+                            ),
+                        ],
                       ),
-                    ),
-                    Row(
-                      children: [
-                        if (cfg.flag('postHandle'))
+                      if (cfg.flag('postHandle'))
                         GestureDetector(
                           onTap: () => openUserProfile(context, post.author),
                           child: Text(
@@ -202,22 +220,16 @@ class PostCard extends StatelessWidget {
                                 ?.copyWith(color: context.muted),
                           ),
                         ),
-                        if (cfg.flag('postTime'))
-                        Text(
-                          '${cfg.flag('postHandle') ? '  •  ' : ''}${timeAgoAr(post.createdAt)}',
-                          style: text.labelSmall?.copyWith(color: context.muted),
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              if (cfg.flag('postMore'))
-              IconButton(
-                onPressed: () => showSoon(context, 'خيارات المنشور'),
-                icon: Icon(Icons.more_vert_rounded, color: context.muted),
-              ),
-            ],
+                if (cfg.flag('postMore'))
+                  IconButton(
+                    onPressed: () => showSoon(context, 'خيارات المنشور'),
+                    icon: Icon(Icons.more_vert_rounded, color: context.muted),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 10),
           Padding(
@@ -289,7 +301,7 @@ class PostCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(top: 16),
             child: UserAvatar(user: post.author, openProfile: true),
           ),
           const SizedBox(width: 10),

@@ -36,6 +36,16 @@ final myProfileProvider = FutureProvider<ProfileData>(
   (ref) => ref.watch(profileRepositoryProvider).myProfile(),
 );
 
+final searchRepositoryProvider = Provider<SearchRepository>((ref) {
+  ref.watch(currentUserProvider);
+  return _live ? SupabaseSearchRepository() : MockSearchRepository();
+});
+
+/// من يتابعني (لقسم «المتابعون» في أيقونة الطلبات).
+final followersProvider = FutureProvider.autoDispose<List<AppUser>>(
+  (ref) => ref.watch(profileRepositoryProvider).followers(),
+);
+
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   ref.watch(currentUserProvider);
   return _live ? SupabaseChatRepository() : MockChatRepository();

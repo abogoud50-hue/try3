@@ -41,6 +41,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/theme/app_fonts.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/widgets/maram_logo.dart';
+import 'core/widgets/theme_toggle.dart';
 
 /// المحرر يظهر أثناء التطوير (debug) فقط، ويختفي تلقائياً في نسخة
 /// الإنتاج (flutter build apk). لا حاجة لتغيير أي شيء يدوياً.
@@ -69,6 +70,24 @@ const Map<String, IconData> kIcons = {
   'calendar': Icons.calendar_month,
 };
 
+/// عناصر الشريط العلوي القابلة للترتيب (قبل زر الإشعارات).
+const List<String> kTopBarItems = ['requests', 'theme', 'search'];
+
+/// أيقونات زر الطلبات المتاحة في الاستوديو.
+const Map<String, IconData> kRequestIcons = {
+  'people': Icons.people_outline_rounded,
+  'person_add': Icons.person_add_alt_1_outlined,
+  'group_add': Icons.group_add_outlined,
+  'inbox': Icons.inbox_outlined,
+};
+
+/// أيقونات زر البحث المتاحة في الاستوديو.
+const Map<String, IconData> kSearchIcons = {
+  'search': Icons.search_rounded,
+  'manage_search': Icons.manage_search_rounded,
+  'travel_explore': Icons.travel_explore_rounded,
+};
+
 // ------------------------- النموذج -------------------------
 
 class SectionCfg {
@@ -95,6 +114,7 @@ const Map<String, dynamic> kUiDefaults = {
   'composerWriteBtn': false,
   'composerAvatarSeparate': false,
   'postFlat': true,
+  'postDivider': true,
   'postAvatar': true,
   'postAvatarSeparate': false,
   'postHandle': true,
@@ -121,6 +141,30 @@ const Map<String, dynamic> kUiDefaults = {
   'logoNameScale': 1.0,
   'logoNameDx': 0.0,
   'logoNameDy': 0.0,
+  // الشريط العلوي (تبويب «الشريط العلوي» في الاستوديو)
+  'showRequestsBtn': true,
+  'showThemeBtn': true,
+  'showSearchBtn': true,
+  'requestsBadge': true,
+  'topBarOrder': 'requests,theme,search',
+  'requestsIcon': 'people',
+  'searchIcon': 'search',
+  'topIconSize': 28.0,
+  'themeStyle': 'pill', // pill = شريحة شمس/قمر | icon = أيقونة
+  'themeScale': 1.0,
+  'sunColor': '#FFB300',
+  'moonColor': '#F3F0FF',
+  'dayTrack': '#6EC1FF',
+  'nightTrack': '#241F52',
+  // أقسام شاشة الطلبات
+  'reqTabFollowers': true,
+  'reqTabFriends': true,
+  // نطاقات البحث الشامل
+  'searchTabAll': true,
+  'searchTabPeople': true,
+  'searchTabCommunities': true,
+  'searchTabPosts': true,
+  'searchTabKeywords': true,
 };
 
 class AppCfg {
@@ -133,6 +177,19 @@ class AppCfg {
   }
 
   double dbl(String k) => ((ui[k] ?? kUiDefaults[k]) as num).toDouble();
+
+  /// ترتيب أزرار الشريط العلوي (يُصلح القيم الناقصة أو غير المعروفة).
+  List<String> get topBarOrder {
+    final out = <String>[];
+    for (final part in str('topBarOrder').split(',')) {
+      final k = part.trim();
+      if (kTopBarItems.contains(k) && !out.contains(k)) out.add(k);
+    }
+    for (final k in kTopBarItems) {
+      if (!out.contains(k)) out.add(k);
+    }
+    return out;
+  }
   String appName, appNameEn, welcomeTitle, welcomeSubtitle, startText, font, homeStyle;
   Color primary, secondary, background, text;
   double bodySize, titleSize;
@@ -603,7 +660,7 @@ class StudioEditor extends StatelessWidget {
     return ValueListenableBuilder<AppCfg>(
       valueListenable: AppStudio.config,
       builder: (context, c, _) => DefaultTabController(
-        length: 6,
+        length: 7,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('استوديو التخصيص'),
@@ -648,6 +705,7 @@ class StudioEditor extends StatelessWidget {
                 Tab(text: 'الألوان'),
                 Tab(text: 'الخطوط'),
                 Tab(text: 'الشعار'),
+                Tab(text: 'الشريط العلوي'),
                 Tab(text: 'الأقسام'),
                 Tab(text: 'الرئيسية'),
                 Tab(text: 'الواجهة'),
@@ -657,6 +715,7 @@ class StudioEditor extends StatelessWidget {
                   _ColorsTab(c),
                   _FontsTab(c),
                   _LogoTab(c),
+                  _TopBarTab(c),
                   _SectionsTab(c),
                   _HomeTab(c),
                   _UiTab(c),
@@ -1112,6 +1171,267 @@ class _LogoTab extends StatelessWidget {
   }
 }
 
+// --- الشريط العلوي (الطلبات + المظهر + البحث) ---
+class _TopBarTab extends StatelessWidget {
+  final AppCfg c;
+  const _TopBarTab(this.c);
+
+  static const _flagOf = {
+    'requests': 'showRequestsBtn',
+    'theme': 'showThemeBtn',
+    'search': 'showSearchBtn',
+  };
+  static const _labelOf = {
+    'requests': 'زر الطلبات',
+    'theme': 'زر المظهر (شمس / قمر)',
+    'search': 'زر البحث الشامل',
+  };
+  static const _iconOf = {
+    'requests': Icons.people_outline_rounded,
+    'theme': Icons.brightness_6_rounded,
+    'search': Icons.search_rounded,
+  };
+  static const _requestTabs = [
+    ['reqTabFollowers', 'قسم المتابعون (رد المتابعة)'],
+    ['reqTabFriends', 'قسم طلبات الصداقة (قبول / رفض)'],
+  ];
+  static const _searchTabs = [
+    ['searchTabAll', 'الكل'],
+    ['searchTabPeople', 'الأشخاص'],
+    ['searchTabCommunities', 'المجتمعات'],
+    ['searchTabPosts', 'المنشورات'],
+    ['searchTabKeywords', 'الكلمات المفتاحية'],
+  ];
+  static const _keys = [
+    'showRequestsBtn', 'showThemeBtn', 'showSearchBtn', 'requestsBadge',
+    'topBarOrder', 'requestsIcon', 'searchIcon', 'topIconSize',
+    'themeStyle', 'themeScale', 'sunColor', 'moonColor', 'dayTrack',
+    'nightTrack', 'reqTabFollowers', 'reqTabFriends', 'searchTabAll',
+    'searchTabPeople', 'searchTabCommunities', 'searchTabPosts',
+    'searchTabKeywords',
+  ];
+
+  Widget _preview(BuildContext context) {
+    final size = c.dbl('topIconSize');
+    const pad = EdgeInsets.all(8);
+    final items = <Widget>[];
+    for (final id in c.topBarOrder) {
+      if (!c.flag(_flagOf[id]!)) continue;
+      switch (id) {
+        case 'requests':
+          items.add(Padding(
+            padding: pad,
+            child: Badge(
+              isLabelVisible: c.flag('requestsBadge'),
+              label: const Text('٢'),
+              child: Icon(
+                  kRequestIcons[c.str('requestsIcon')] ??
+                      Icons.people_outline_rounded,
+                  size: size),
+            ),
+          ));
+        case 'theme':
+          items.add(ThemeToggle(cfg: c));
+        case 'search':
+          items.add(Padding(
+            padding: pad,
+            child: Icon(
+                kSearchIcons[c.str('searchIcon')] ?? Icons.search_rounded,
+                size: size),
+          ));
+      }
+    }
+    items.add(Padding(
+      padding: pad,
+      child: Icon(Icons.notifications_none_rounded, size: size),
+    ));
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border.all(color: Colors.black12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: items,
+      ),
+    );
+  }
+
+  Widget _flags(List<List<String>> flags) => Column(
+        children: [
+          for (final f in flags)
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(f[1]),
+              value: c.flag(f[0]),
+              onChanged: (v) => AppStudio.update((x) => x.ui[f[0]] = v),
+            ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final order = c.topBarOrder;
+    final themeStyle = c.str('themeStyle') == 'icon' ? 'icon' : 'pill';
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        _preview(context),
+        const SizedBox(height: 4),
+        const Text(
+          'معاينة مباشرة. اضغط زر المظهر لتجربة الحالتين. '
+          'التعديلات تنطبق على الشريط العلوي في الصفحة الرئيسية.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+        const Text('الأزرار (الترتيب والإظهار)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: order.length,
+          onReorder: (o, n) => AppStudio.update((x) {
+            final list = x.topBarOrder;
+            if (n > o) n--;
+            list.insert(n, list.removeAt(o));
+            x.ui['topBarOrder'] = list.join(',');
+          }),
+          itemBuilder: (_, i) {
+            final id = order[i];
+            return Card(
+              key: ValueKey(id),
+              child: ListTile(
+                dense: true,
+                leading: Icon(_iconOf[id]),
+                title: Text(_labelOf[id]!),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Switch(
+                    value: c.flag(_flagOf[id]!),
+                    onChanged: (v) =>
+                        AppStudio.update((x) => x.ui[_flagOf[id]!] = v),
+                  ),
+                  ReorderableDragStartListener(
+                      index: i, child: const Icon(Icons.drag_handle)),
+                ]),
+              ),
+            );
+          },
+        ),
+        Text('حجم الأيقونات: ${c.dbl('topIconSize').toStringAsFixed(0)}'),
+        Slider(
+          value: c.dbl('topIconSize').clamp(20.0, 36.0).toDouble(),
+          min: 20,
+          max: 36,
+          divisions: 16,
+          onChanged: (v) => AppStudio.update((x) => x.ui['topIconSize'] = v),
+        ),
+        const Divider(height: 28),
+        const Text('أيقونة الطلبات',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final e in kRequestIcons.entries)
+              ChoiceChip(
+                label: Icon(e.value, size: 20),
+                selected: c.str('requestsIcon') == e.key,
+                onSelected: (_) =>
+                    AppStudio.update((x) => x.ui['requestsIcon'] = e.key),
+              ),
+          ],
+        ),
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('عدّاد الطلبات الجديدة'),
+          value: c.flag('requestsBadge'),
+          onChanged: (v) => AppStudio.update((x) => x.ui['requestsBadge'] = v),
+        ),
+        const SizedBox(height: 6),
+        const Text('أقسام شاشة الطلبات',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        _flags(_requestTabs),
+        const Divider(height: 28),
+        const Text('زر المظهر',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+                value: 'pill',
+                label: Text('شمس / قمر'),
+                icon: Icon(Icons.toggle_on_outlined)),
+            ButtonSegment(
+                value: 'icon',
+                label: Text('أيقونة'),
+                icon: Icon(Icons.wb_sunny_outlined)),
+          ],
+          selected: {themeStyle},
+          onSelectionChanged: (s) =>
+              AppStudio.update((x) => x.ui['themeStyle'] = s.first),
+        ),
+        const SizedBox(height: 8),
+        Text('حجم الزر: ${c.dbl('themeScale').toStringAsFixed(2)}×'),
+        Slider(
+          value: c.dbl('themeScale').clamp(0.8, 1.4).toDouble(),
+          min: 0.8,
+          max: 1.4,
+          onChanged: (v) => AppStudio.update((x) => x.ui['themeScale'] = v),
+        ),
+        _Swatches(c, 'sunColor', 'لون الشمس',
+            ['#FFB300', '#FF9800', '#FFC93C', '#FF7043', '#FFD54F']),
+        _Swatches(c, 'moonColor', 'لون القمر',
+            ['#F3F0FF', '#E0E0E0', '#FFF3C4', '#B9A3FF', '#CFD8DC']),
+        if (themeStyle == 'pill') ...[
+          _Swatches(c, 'dayTrack', 'خلفية النهار',
+              ['#6EC1FF', '#4FC3F7', '#81D4FA', '#FFCC80', '#A5D6A7']),
+          _Swatches(c, 'nightTrack', 'خلفية الليل',
+              ['#241F52', '#0E0C1B', '#1A237E', '#311B92', '#263238']),
+        ],
+        const Divider(height: 20),
+        const Text('أيقونة البحث',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final e in kSearchIcons.entries)
+              ChoiceChip(
+                label: Icon(e.value, size: 20),
+                selected: c.str('searchIcon') == e.key,
+                onSelected: (_) =>
+                    AppStudio.update((x) => x.ui['searchIcon'] = e.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text('نطاقات البحث',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        _flags(_searchTabs),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.restore),
+          label: const Text('إعادة ضبط الشريط العلوي'),
+          onPressed: () => AppStudio.update((x) {
+            for (final k in _keys) {
+              x.ui.remove(k);
+            }
+          }),
+        ),
+      ],
+    );
+  }
+}
+
 // --- الأقسام ---
 class _SectionsTab extends StatelessWidget {
   final AppCfg c;
@@ -1218,6 +1538,7 @@ class _UiTab extends StatelessWidget {
     ],
     'المنشورات': [
       ['postFlat', 'نمط مسطّح (بلا فراغات)'],
+      ['postDivider', 'خط فاصل بين المنشورات (غير المسطّح)'],
       ['postAvatar', 'صورة الملف الشخصي'],
       ['postAvatarSeparate', 'صورة الملف منفصلة عن الفقاعة'],
       ['postHandle', 'المعرّف @'],

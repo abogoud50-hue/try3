@@ -1,17 +1,14 @@
 import '../../../app_studio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../core/router/app_router.dart';
 import '../../../core/theme/theme_x.dart';
-import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/widgets/maram_logo.dart';
-import '../../../data/providers.dart';
 import '../application/feed_notifier.dart';
 import 'widgets/composer_card.dart';
 import 'widgets/post_card.dart';
 import 'widgets/stories_row.dart';
+import 'widgets/top_bar_actions.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -25,12 +22,6 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final feed = ref.watch(feedProvider);
-    final unread = ref
-            .watch(notificationsProvider)
-            .valueOrNull
-            ?.where((n) => !n.isRead)
-            .length ??
-        0;
 
     return Scaffold(
       body: RefreshIndicator(
@@ -46,14 +37,7 @@ class HomeScreen extends ConsumerWidget {
               toolbarHeight: _barHeight(cfg),
               title: const MaramLogo(size: 38),
               actions: [
-                IconButton(
-                  onPressed: () => context.push(AppRoutes.notifications),
-                  icon: Badge(
-                    isLabelVisible: unread > 0,
-                    label: Text(toArabicDigits(unread)),
-                    child: const Icon(Icons.notifications_none_rounded, size: 28),
-                  ),
-                ),
+                TopBarActions(cfg: cfg),
                 const SizedBox(width: 8),
               ],
             ),
@@ -86,8 +70,15 @@ class HomeScreen extends ConsumerWidget {
                 itemCount: posts.length,
                 separatorBuilder: (context, i) => ValueListenableBuilder<AppCfg>(
                   valueListenable: AppStudio.config,
-                  builder: (context, c, _) =>
-                      SizedBox(height: c.flag('postFlat') ? 0 : 12),
+                  builder: (context, c, _) {
+                    // النمط المسطّح له خطه الخاص أسفل كل منشور
+                    if (c.flag('postFlat')) return const SizedBox.shrink();
+                    if (!c.flag('postDivider')) return const SizedBox(height: 12);
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Divider(height: 1, thickness: 1, color: context.hairline),
+                    );
+                  },
                 ),
                 itemBuilder: (context, i) => PostCard(
                   post: posts[i],

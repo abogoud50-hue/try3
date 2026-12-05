@@ -12,6 +12,8 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/messages/presentation/messages_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/requests/presentation/requests_screen.dart';
+import '../../features/search/presentation/search_screen.dart';
 import '../../features/shell/presentation/main_shell.dart';
 import '../../features/welcome/presentation/welcome_screen.dart';
 
@@ -24,6 +26,8 @@ class AppRoutes {
   static const messages = '/messages';
   static const profile = '/profile';
   static const notifications = '/notifications';
+  static const requests = '/requests';
+  static const search = '/search';
   static const auth = '/auth';
   static const chat = '/chat';
 }
@@ -59,6 +63,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.notifications,
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.requests,
+        builder: (context, state) => const RequestsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.search,
+        builder: (context, state) => const SearchScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => MainShell(navigationShell: shell),

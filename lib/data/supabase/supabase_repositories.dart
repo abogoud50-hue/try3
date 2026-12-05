@@ -2,10 +2,13 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/utils/keywords.dart';
 import '../../core/utils/time_ago.dart';
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/chat_message.dart';
+import '../models/community.dart';
+import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
 import '../models/post_comment.dart';
@@ -552,6 +555,21 @@ class SupabaseProfileRepository implements ProfileRepository {
   }
 
   @override
+  Future<List<AppUser>> followers() async {
+    final me = _myId;
+    if (me == null) return const [];
+    final rows = await _sb
+        .from('follows')
+        .select('created_at,follower:profiles!follower_id($_profileCols)')
+        .eq('following_id', me)
+        .order('created_at', ascending: false);
+    return [
+      for (final r in rows)
+        if (r['follower'] != null) _user(r['follower'] as Map<String, dynamic>),
+    ];
+  }
+
+  @override
   Future<List<AppUser>> likers(String postId) async {
     final rows = await _sb
         .from('likes')
@@ -670,5 +688,91 @@ class SupabaseProfileRepository implements ProfileRepository {
     try {
       await _sb.storage.from('profile-images').remove([path]);
     } catch (_) {}
+  }
+}
+
+/// البحث الشامل (أشخاص، مجتمعات، منشورات، كلمات مفتاحية).
+class SupabaseSearchRepository implements SearchRepository {
+  /// يزيل المحارف التي تكسر صيغة فلاتر PostgREST أو تعمل كرموز بدل.
+  static String _clean(String q) => q
+      .replaceAll(RegExp(r'[,()*%\\]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  @override
+  Future<List<AppUser>> people(String query) async {
+    final q = _clean(query.replaceAll('@', ''));
+    if (q.isEmpty) return const [];
+    final rows = await _sb
+        .from('profiles')
+        .select(_profileCols)
+        .neq('id', _myId ?? '')
+        .or('handle.ilike.%$q%,name.ilike.%$q%')
+        .limit(30);
+    final low = q.toLowerCase();
+    int rank(AppUser u) =>
+        u.handle.toLowerCase().startsWith(low) ||
+                u.name.toLowerCase().startsWith(low)
+            ? 0
+            : 1;
+    final users = rows.map(_user).toList();
+    users.sort((a, b) => rank(a).compareTo(rank(b)));
+    return users;
+  }
+
+  @override
+  Future<List<Community>> communities(String query) async {
+    final q = _clean(query);
+    if (q.isEmpty) return const [];
+    try {
+      final rows = await _sb
+          .from('communities')
+          .select('id,name,description,community_members(count)')
+          .or('name.ilike.%$q%,description.ilike.%$q%')
+          .limit(30);
+      return [
+        for (final r in rows)
+          Community(
+            id: r['id'] as String,
+            name: (r['name'] as String?) ?? '',
+            description: (r['description'] as String?) ?? '',
+            members: _countOf(r['community_members']),
+          ),
+      ];
+    } on PostgrestException {
+      // جدول المجتمعات غير منشأ بعد (نفّذ supabase/update8.sql)
+      return const [];
+    }
+  }
+
+  static int _countOf(Object? v) =>
+      v is List && v.isNotEmpty && v.first is Map
+          ? _int((v.first as Map)['count'])
+          : 0;
+
+  @override
+  Future<List<Post>> posts(String query) async {
+    final q = _clean(query);
+    if (q.isEmpty) return const [];
+    final rows = await _sb
+        .from('posts_feed')
+        .select()
+        .ilike('text', '%$q%')
+        .order('created_at', ascending: false)
+        .limit(30);
+    return rows.map(_postFromFeed).toList();
+  }
+
+  @override
+  Future<List<KeywordHit>> keywords(String query) async {
+    final q = _clean(query.replaceAll('#', ''));
+    if (q.isEmpty) return const [];
+    final rows = await _sb
+        .from('posts_feed')
+        .select('text')
+        .ilike('text', '%$q%')
+        .order('created_at', ascending: false)
+        .limit(150);
+    return extractKeywords([for (final r in rows) r['text'] as String], q);
   }
 }

@@ -1,5 +1,8 @@
 import '../models/app_notification.dart';
+import '../../core/utils/keywords.dart';
 import '../models/app_user.dart';
+import '../models/community.dart';
+import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
 import '../models/profile_data.dart';
@@ -105,6 +108,11 @@ class MockProfileRepository implements ProfileRepository {
   @override
   Future<List<AppUser>> incomingRequests() async => const [];
   @override
+  Future<List<AppUser>> followers() async {
+    await _latency();
+    return MockData.users.take(3).toList();
+  }
+  @override
   Future<void> updatePrivacy({
     bool? isPrivate,
     String? avatarVisibility,
@@ -112,4 +120,68 @@ class MockProfileRepository implements ProfileRepository {
   }) async {}
   @override
   Future<List<AppUser>> likers(String postId) async => const [];
+}
+
+class MockSearchRepository implements SearchRepository {
+  static const _communities = [
+    Community(
+        id: 'c1',
+        name: 'نادي القراءة',
+        description: 'نقاشات أسبوعية حول الكتب والروايات',
+        members: 1240),
+    Community(
+        id: 'c2',
+        name: 'عشاق التقنية',
+        description: 'أخبار وتجارب في البرمجة والأجهزة',
+        members: 860),
+    Community(
+        id: 'c3',
+        name: 'رحّالة',
+        description: 'وجهات وتجارب سفر ونصائح',
+        members: 530),
+  ];
+
+  bool _has(String text, String q) => text.toLowerCase().contains(q.toLowerCase());
+
+  @override
+  Future<List<AppUser>> people(String query) async {
+    await _latency(200);
+    final q = query.replaceAll('@', '').trim();
+    if (q.isEmpty) return const [];
+    return [
+      for (final u in MockData.users)
+        if (_has(u.name, q) || _has(u.handle, q)) u,
+    ];
+  }
+
+  @override
+  Future<List<Community>> communities(String query) async {
+    await _latency(200);
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    return [
+      for (final c in _communities)
+        if (_has(c.name, q) || _has(c.description, q)) c,
+    ];
+  }
+
+  @override
+  Future<List<Post>> posts(String query) async {
+    await _latency(200);
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    return [
+      for (final p in MockData.feed())
+        if (_has(p.text, q)) p,
+    ];
+  }
+
+  @override
+  Future<List<KeywordHit>> keywords(String query) async {
+    await _latency(200);
+    return extractKeywords([
+      for (final p in MockData.feed()) p.text,
+      for (final t in MockData.trending) t.tag,
+    ], query);
+  }
 }
