@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,6 +18,43 @@ class WelcomeScreen extends StatefulWidget {
 class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _terms = false;
   bool _ageOk = false;
+  bool _attempted = false; // حاول الضغط على إنشاء حساب دون الموافقتين
+
+  late final TapGestureRecognizer _termsTap = TapGestureRecognizer()
+    ..onTap = () => showTermsDialog(context);
+  late final TapGestureRecognizer _privacyTap = TapGestureRecognizer()
+    ..onTap = () => showPrivacyDialog(context);
+
+  @override
+  void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
+    super.dispose();
+  }
+
+  void _warnConsent() {
+    setState(() => _attempted = true);
+    final missing = !_terms && !_ageOk
+        ? 'حدّد المربعين: الموافقة على الشروط والخصوصية وتأكيد العمر'
+        : !_terms
+            ? 'حدّد مربع الموافقة على شروط الاستخدام وسياسة الخصوصية'
+            : 'حدّد مربع تأكيد أن عمرك 15 عاماً أو أكثر';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFFB3261E),
+          content: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(child: Text(missing)),
+            ],
+          ),
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
@@ -29,8 +67,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     required bool value,
     required ValueChanged<bool> onChanged,
     required String text,
-    Widget? links,
+    InlineSpan? rich,
   }) {
+    final bad = _attempted && !value;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -42,7 +81,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             onChanged: (v) => onChanged(v ?? false),
             activeColor: Colors.white,
             checkColor: cfg.primary,
-            side: BorderSide(color: Colors.white.withAlpha(220), width: 1.6),
+            side: BorderSide(
+              color: bad ? const Color(0xFFFFB4AB) : Colors.white.withAlpha(220),
+              width: bad ? 2.4 : 1.6,
+            ),
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
         ),
@@ -50,44 +92,38 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.only(top: 3),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(!value),
-                  child: Text(
-                    text,
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(235),
-                      fontSize: 13.5,
-                      height: 1.4,
+            child: rich != null
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text.rich(rich, maxLines: 1, softWrap: false),
+                  )
+                : GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(!value),
+                    child: Text(
+                      text,
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(235),
+                        fontSize: 13.5,
+                        height: 1.4,
+                      ),
                     ),
                   ),
-                ),
-                if (links != null) links,
-              ],
-            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _link(String label, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 4, left: 14),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              decoration: TextDecoration.underline,
-              decorationColor: Colors.white,
-            ),
-          ),
+  TextSpan _linkSpan(String label, TapGestureRecognizer rec) => TextSpan(
+        text: label,
+        recognizer: rec,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          decoration: TextDecoration.underline,
+          decorationColor: Colors.white,
         ),
       );
 
@@ -160,27 +196,31 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        // إنشاء حساب (يتفعّل بعد الموافقتين)
+                        // إنشاء حساب: يمنع المتابعة دون الموافقتين مع تنبيه
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
                             style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white.withAlpha(46),
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor: Colors.white.withAlpha(22),
-                              disabledForegroundColor: Colors.white.withAlpha(120),
+                              backgroundColor:
+                                  Colors.white.withAlpha(accepted ? 46 : 22),
+                              foregroundColor:
+                                  Colors.white.withAlpha(accepted ? 255 : 150),
                               side: BorderSide(
                                 color: Colors.white.withAlpha(accepted ? 200 : 70),
                                 width: 1.5,
                               ),
                             ),
-                            onPressed: (!configured || accepted)
-                                ? () => context.go(
-                                      configured
-                                          ? '${AppRoutes.auth}?consent=1'
-                                          : AppRoutes.home,
-                                    )
-                                : null,
+                            onPressed: () {
+                              if (configured && !accepted) {
+                                _warnConsent();
+                                return;
+                              }
+                              context.go(
+                                configured
+                                    ? '${AppRoutes.auth}?consent=1'
+                                    : AppRoutes.home,
+                              );
+                            },
                             child: const Text('إنشاء حساب'),
                           ),
                         ),
@@ -190,14 +230,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           cfg: cfg,
                           value: _terms,
                           onChanged: (v) => setState(() => _terms = v),
-                          text: 'أوافق على سياسة الخصوصية وشروط الاستخدام',
-                          links: Wrap(
-                            spacing: 12,
+                          text: '',
+                          rich: TextSpan(
+                            style: TextStyle(
+                              color: Colors.white.withAlpha(235),
+                              fontSize: 13.5,
+                              height: 1.4,
+                            ),
                             children: [
-                              _link('سياسة الخصوصية',
-                                  () => showPrivacyDialog(context)),
-                              _link('شروط الاستخدام',
-                                  () => showTermsDialog(context)),
+                              const TextSpan(text: 'أوافق على '),
+                              _linkSpan('شروط الاستخدام', _termsTap),
+                              const TextSpan(text: ' و'),
+                              _linkSpan('سياسة الخصوصية', _privacyTap),
                             ],
                           ),
                         ),
@@ -208,7 +252,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           onChanged: (v) => setState(() => _ageOk = v),
                           text: 'أؤكد أن عمري 15 عاماً أو أكثر',
                         ),
-                        const SizedBox(height: 36),
+                        const SizedBox(height: 84),
                       ],
                     ),
                   ),

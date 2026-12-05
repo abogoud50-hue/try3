@@ -68,6 +68,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   bool _busy = false;
   String? _msg;
+  bool _msgIsError = true;
+
+  // استعادة كلمة المرور: 0 لا شيء، 1 إدخال البريد، 2 إدخال الرمز، 3 كلمة مرور جديدة
+  int _forgot = 0;
+  String _forgotEmail = '';
+  final _newPass = TextEditingController();
+  final _newPass2 = TextEditingController();
 
   static const _stepTitles = [
     'ما اسمك؟',
@@ -81,6 +88,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     _timer?.cancel();
     for (final c in [
       _first, _second, _third, _handle, _email, _ident, _pass, _code,
+      _newPass, _newPass2,
     ]) {
       c.dispose();
     }
@@ -111,7 +119,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     return age;
   }
 
-  void _err(String m) => setState(() => _msg = m);
+  void _err(String m) => setState(() {
+        _msg = m;
+        _msgIsError = true;
+      });
+
+  void _info(String m) => setState(() {
+        _msg = m;
+        _msgIsError = false;
+      });
 
   String get _fullName => [_first.text, _second.text, _third.text]
       .map((e) => e.trim())
@@ -265,12 +281,151 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       await Supabase.instance.client.auth
           .resend(type: OtpType.signup, email: _verifyEmail);
       if (!mounted) return;
-      setState(() => _msg = 'تم إرسال رمز جديد إلى بريدك');
+      _info('تم إرسال رمز جديد إلى بريدك');
       _startCooldown();
     } on AuthException catch (e) {
       _err(e.message.toLowerCase().contains('rate')
           ? 'انتظر قليلاً ثم أعد المحاولة'
           : 'تعذّر إرسال الرمز، حاول لاحقاً');
+    } catch (_) {
+      _err('حدث خطأ، حاول مرة أخرى');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // ───────────── استعادة كلمة المرور ─────────────
+  void _openForgot() => setState(() {
+        _forgot = 1;
+        _msg = null;
+        _pass.clear();
+        _code.clear();
+      });
+
+  void _closeForgot() {
+    // بعد التحقق من الرمز تكون هناك جلسة مؤقتة: ننهيها عند الرجوع
+    if (_forgot == 3) Supabase.instance.client.auth.signOut();
+    _closeForgotState();
+  }
+
+  void _closeForgotState() => setState(() {
+        _forgot = 0;
+        _msg = null;
+        _code.clear();
+        _newPass.clear();
+        _newPass2.clear();
+        _timer?.cancel();
+        _cooldown = 0;
+      });
+
+  Future<void> _sendResetCode({bool resend = false}) async {
+    final ident = _ident.text.trim();
+    if (!resend && ident.isEmpty) {
+      return _err('أدخل البريد الإلكتروني أو اسم المستخدم');
+    }
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    final sb = Supabase.instance.client;
+    try {
+      var email = resend ? _forgotEmail : ident;
+      if (!resend && !ident.contains('@')) {
+        final r = await sb.rpc('login_email_for', params: {'identifier': ident});
+        if (r is! String || r.isEmpty) {
+          return _err('لا يوجد حساب بهذا البريد أو اسم المستخدم');
+        }
+        email = r;
+      } else if (!resend && !_emailRe.hasMatch(email)) {
+        return _err('أدخل بريداً إلكترونياً صحيحاً');
+      }
+      await sb.auth.resetPasswordForEmail(email);
+      if (!mounted) return;
+      setState(() {
+        _forgot = 2;
+        _forgotEmail = email;
+        _code.clear();
+      });
+      _info('أرسلنا رمز التحقق إلى بريدك');
+      _startCooldown();
+    } on AuthException catch (e) {
+      final m = e.message.toLowerCase();
+      _err(m.contains('rate') || m.contains('too many') || m.contains('seconds')
+          ? 'انتظر قليلاً ثم أعد المحاولة'
+          : 'تعذّر إرسال الرمز، حاول لاحقاً');
+    } catch (_) {
+      _err('حدث خطأ، حاول مرة أخرى');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verifyResetCode() async {
+    final code = _code.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      return _err('أدخل الرمز المكوّن من 6 أرقام');
+    }
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    try {
+      final res = await Supabase.instance.client.auth.verifyOTP(
+        type: OtpType.recovery,
+        email: _forgotEmail,
+        token: code,
+      );
+      if (res.session == null) {
+        _err('الرمز غير صحيح أو منتهي الصلاحية');
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _forgot = 3;
+          _msg = null;
+        });
+      }
+    } on AuthException {
+      _err('الرمز غير صحيح أو منتهي الصلاحية');
+    } catch (_) {
+      _err('حدث خطأ، حاول مرة أخرى');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveNewPassword() async {
+    final p1 = _newPass.text;
+    final p2 = _newPass2.text;
+    if (p1.length < 6) return _err('كلمة المرور 6 أحرف على الأقل');
+    if (p1 != p2) return _err('كلمتا المرور غير متطابقتين');
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    final sb = Supabase.instance.client;
+    try {
+      await sb.auth.updateUser(UserAttributes(password: p1));
+      // نُنهي الجلسة المؤقتة ليسجّل المستخدم دخوله بكلمة المرور الجديدة
+      await sb.auth.signOut();
+      ref.invalidate(currentUserProvider);
+      if (!mounted) return;
+      setState(() {
+        _forgot = 0;
+        _login = true;
+        _pass.clear();
+        _newPass.clear();
+        _newPass2.clear();
+        _code.clear();
+      });
+      _info('تم تغيير كلمة المرور، سجّل الدخول بها الآن');
+    } on AuthException catch (e) {
+      final m = e.message.toLowerCase();
+      _err(m.contains('same')
+          ? 'اختر كلمة مرور مختلفة عن القديمة'
+          : m.contains('password')
+              ? 'كلمة المرور ضعيفة، اختر كلمة أقوى'
+              : 'تعذّر تغيير كلمة المرور، حاول من جديد');
     } catch (_) {
       _err('حدث خطأ، حاول مرة أخرى');
     } finally {
@@ -335,6 +490,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       _msg = sent
           ? 'حسابك غير مفعّل. أرسلنا رمز تحقق إلى بريدك'
           : 'حسابك غير مفعّل. اضغط إعادة إرسال الرمز';
+      _msgIsError = false;
     });
     if (sent) _startCooldown();
   }
@@ -362,14 +518,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           children: [
             const MaramLogo(size: 32, showWordmark: false),
             const SizedBox(width: 10),
-            Text(_verify ? 'تأكيد البريد' : (_login ? 'تسجيل الدخول' : 'إنشاء حساب')),
+            Text(_forgot > 0
+                ? 'استعادة كلمة المرور'
+                : _verify
+                    ? 'تأكيد البريد'
+                    : (_login ? 'تسجيل الدخول' : 'إنشاء حساب')),
           ],
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          if (_verify)
+          if (_forgot > 0)
+            ..._forgotFields()
+          else if (_verify)
             ..._verifyFields()
           else if (_login)
             ..._loginFields()
@@ -377,11 +539,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ..._signupFields(),
           if (_msg != null) ...[
             const SizedBox(height: 14),
-            Text(_msg!, textAlign: TextAlign.center),
+            _msgWidget(),
           ],
           const SizedBox(height: 20),
           _buttons(),
-          if (_verify)
+          if (_forgot > 0)
+            TextButton(
+              onPressed: _busy ? null : _closeForgot,
+              child: const Text('رجوع لتسجيل الدخول'),
+            )
+          else if (_verify)
             TextButton(
               onPressed: _busy
                   ? null
@@ -408,12 +575,55 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     );
   }
 
+  Widget _msgWidget() {
+    final cs = Theme.of(context).colorScheme;
+    if (!_msgIsError) return Text(_msg!, textAlign: TextAlign.center);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.warning_amber_rounded, size: 20, color: cs.error),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            _msg!,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: cs.error),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buttons() {
     final spinner = const SizedBox(
       width: 20,
       height: 20,
       child: CircularProgressIndicator(strokeWidth: 2),
     );
+    if (_forgot > 0) {
+      return FilledButton(
+        onPressed: _busy
+            ? null
+            : () {
+                switch (_forgot) {
+                  case 1:
+                    _sendResetCode();
+                  case 2:
+                    _verifyResetCode();
+                  default:
+                    _saveNewPassword();
+                }
+              },
+        child: _busy
+            ? spinner
+            : Text(switch (_forgot) {
+                1 => 'إرسال رمز التحقق',
+                2 => 'تحقق من الرمز',
+                _ => 'حفظ كلمة المرور الجديدة',
+              }),
+      );
+    }
     if (_verify) {
       return FilledButton(
         onPressed: _busy ? null : _verifyCode,
@@ -441,8 +651,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ],
         Expanded(
           child: FilledButton(
-            onPressed:
-                (_busy || (_step == 3 && !(_terms && _ageOk))) ? null : _next,
+            onPressed: _busy ? null : _next,
             child: _busy
                 ? spinner
                 : Text(_step == 3 ? 'إنشاء الحساب' : 'التالي'),
@@ -468,6 +677,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           textDirection: TextDirection.ltr,
           decoration: const InputDecoration(labelText: 'كلمة المرور'),
           onSubmitted: (_) => _signIn(),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: _busy ? null : _openForgot,
+            child: const Text('نسيت كلمة المرور؟'),
+          ),
         ),
       ];
 
@@ -512,7 +728,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         );
     return [
       field(_first, 'الاسم الأول'),
-      field(_second, 'الاسم الثاني'),
+      field(_second, 'الاسم الثاني (اختياري)'),
       field(_third, 'الاسم الثالث'),
     ];
   }
@@ -583,12 +799,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           controller: _handle,
           textDirection: TextDirection.ltr,
           maxLength: 20,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
-          ],
+          onChanged: (v) {
+            final t = v.trim();
+            if (t.isNotEmpty && !RegExp(r'^[A-Za-z0-9]+$').hasMatch(t)) {
+              _err('اسم المستخدم: حروف إنجليزية وأرقام فقط (من 3 إلى 20)');
+            } else if (_msg != null && _msgIsError) {
+              setState(() => _msg = null);
+            }
+          },
           decoration: const InputDecoration(
             labelText: 'اسم المستخدم',
-            helperText: 'حروف إنجليزية وأرقام فقط، من 3 إلى 20',
             counterText: '',
           ),
         ),
@@ -646,6 +866,92 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         ],
       ];
+
+  List<Widget> _forgotFields() => switch (_forgot) {
+        1 => [
+            const Text(
+              'أدخل بريدك الإلكتروني أو اسم المستخدم وسنرسل إليك رمز تحقق',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _ident,
+              autofocus: true,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                labelText: 'البريد الإلكتروني أو اسم المستخدم',
+              ),
+              onSubmitted: (_) => _sendResetCode(),
+            ),
+          ],
+        2 => [
+            const Text(
+              'أرسلنا رمز تحقق من 6 أرقام إلى بريدك',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _forgotEmail,
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _code,
+              autofocus: true,
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(
+                fontSize: 28,
+                letterSpacing: 8,
+                fontWeight: FontWeight.w800,
+              ),
+              decoration:
+                  const InputDecoration(counterText: '', hintText: '------'),
+              onSubmitted: (_) => _verifyResetCode(),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: (_busy || _cooldown > 0)
+                  ? null
+                  : () => _sendResetCode(resend: true),
+              child: Text(
+                _cooldown > 0
+                    ? 'إعادة إرسال الرمز بعد ${toArabicDigits(_cooldown)} ثانية'
+                    : 'إعادة إرسال الرمز',
+              ),
+            ),
+          ],
+        _ => [
+            const Text(
+              'اختر كلمة مرور جديدة لحسابك',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _newPass,
+              autofocus: true,
+              obscureText: true,
+              textDirection: TextDirection.ltr,
+              decoration:
+                  const InputDecoration(labelText: 'كلمة المرور الجديدة'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _newPass2,
+              obscureText: true,
+              textDirection: TextDirection.ltr,
+              decoration:
+                  const InputDecoration(labelText: 'تأكيد كلمة المرور'),
+              onSubmitted: (_) => _saveNewPassword(),
+            ),
+          ],
+      };
 
   List<Widget> _verifyFields() => [
         const Text(

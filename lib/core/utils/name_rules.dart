@@ -1,4 +1,4 @@
-/// قواعد الاسم: ثلاثي كامل، بلغة واحدة (عربية فقط أو إنجليزية فقط).
+/// قواعد الاسم: الأول والأخير إلزاميان والثاني اختياري، بلغة واحدة (عربية فقط أو إنجليزية فقط).
 final _arLetters = RegExp(r'^[\u0621-\u064A]+$');
 final _enLetters = RegExp(r'^[A-Za-z]+$');
 
@@ -10,8 +10,8 @@ String? validateFullName(String raw) {
   final parts =
       raw.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
 
-  if (parts.length != 3) {
-    return 'اكتب الاسم الثلاثي كاملاً: الأول والثاني والثالث';
+  if (parts.length < 2 || parts.length > 3) {
+    return 'اكتب الاسم الأول والاسم الثالث، والاسم الثاني اختياري';
   }
 
   final allAr = parts.every(_arLetters.hasMatch);
