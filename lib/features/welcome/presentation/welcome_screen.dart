@@ -32,28 +32,40 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     super.dispose();
   }
 
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _snack;
+
   void _warnConsent() {
     setState(() => _attempted = true);
-    final missing = !_terms && !_ageOk
-        ? 'حدّد المربعين: الموافقة على الشروط والخصوصية وتأكيد العمر'
+    // إن كان التنبيه ظاهراً نتركه ثابتاً حتى يختفي، ثم يظهر من جديد عند الضغط
+    if (_snack != null) return;
+    final text = !_terms && !_ageOk
+        ? 'يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية وتأكيد العمر'
         : !_terms
-            ? 'حدّد مربع الموافقة على شروط الاستخدام وسياسة الخصوصية'
-            : 'حدّد مربع تأكيد أن عمرك 15 عاماً أو أكثر';
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFFB3261E),
-          content: Row(
-            children: [
-              const Icon(Icons.warning_amber_rounded, color: Colors.white),
-              const SizedBox(width: 10),
-              Expanded(child: Text(missing)),
-            ],
-          ),
+            ? 'يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية'
+            : 'يرجى تأكيد أن عمرك 15 عاماً أو أكثر';
+    final c = ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+        backgroundColor: const Color(0xFFB3261E),
+        content: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text)),
+          ],
         ),
-      );
+      ),
+    );
+    _snack = c;
+    c.closed.then((_) => _snack = null);
+  }
+
+  /// ننتقل لشاشة أخرى دون أن يرافقنا التنبيه.
+  void _go(String location) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _snack = null;
+    context.go(location);
   }
 
   @override
@@ -187,7 +199,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                               backgroundColor: Colors.white,
                               foregroundColor: cfg.primary,
                             ),
-                            onPressed: () => context.go(
+                            onPressed: () => _go(
                               configured
                                   ? '${AppRoutes.auth}?login=1'
                                   : AppRoutes.home,
@@ -215,7 +227,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                 _warnConsent();
                                 return;
                               }
-                              context.go(
+                              _go(
                                 configured
                                     ? '${AppRoutes.auth}?consent=1'
                                     : AppRoutes.home,
