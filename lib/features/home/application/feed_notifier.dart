@@ -11,10 +11,14 @@ class FeedNotifier extends AsyncNotifier<List<Post>> {
     String text, {
     String visibility = 'public',
     String? imageUrl,
+    String imageRatio = 'auto',
   }) async {
-    final created = await ref
-        .read(postRepositoryProvider)
-        .create(text, visibility: visibility, imageUrl: imageUrl);
+    final created = await ref.read(postRepositoryProvider).create(
+          text,
+          visibility: visibility,
+          imageUrl: imageUrl,
+          imageRatio: imageRatio,
+        );
     final current = state.valueOrNull ?? const <Post>[];
     state = AsyncData([created, ...current]);
   }

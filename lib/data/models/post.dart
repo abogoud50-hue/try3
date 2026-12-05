@@ -10,6 +10,7 @@ class Post {
     this.comments = 0,
     this.isLiked = false,
     this.imageUrl,
+    this.imageRatio = 'auto',
   });
 
   final String id;
@@ -20,6 +21,7 @@ class Post {
   final int comments;
   final bool isLiked;
   final String? imageUrl;
+  final String imageRatio; // auto | square | wide | tall
 
   Post copyWith({int? likes, int? comments, bool? isLiked}) => Post(
         id: id,
@@ -30,5 +32,6 @@ class Post {
         comments: comments ?? this.comments,
         isLiked: isLiked ?? this.isLiked,
         imageUrl: imageUrl,
+        imageRatio: imageRatio,
       );
 }

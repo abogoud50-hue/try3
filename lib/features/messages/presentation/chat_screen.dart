@@ -116,7 +116,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         title: Row(
           children: [
-            UserAvatar(user: widget.user, radius: 16),
+            UserAvatar(user: widget.user, radius: 16, openProfile: true),
             const SizedBox(width: 10),
             Expanded(
               child: Text(widget.user.name, overflow: TextOverflow.ellipsis),

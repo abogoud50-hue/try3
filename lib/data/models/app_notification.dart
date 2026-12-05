@@ -1,9 +1,20 @@
 import 'app_user.dart';
 
-enum NotificationType { like, comment, follow, mention }
+enum NotificationType {
+  like,
+  comment,
+  follow,
+  mention,
+  friendRequest,
+  friendAccept,
+}
 
-NotificationType notificationTypeFrom(Object? v) => NotificationType.values
-    .firstWhere((t) => t.name == v, orElse: () => NotificationType.like);
+NotificationType notificationTypeFrom(Object? v) => switch (v) {
+      'friend_request' => NotificationType.friendRequest,
+      'friend_accept' => NotificationType.friendAccept,
+      _ => NotificationType.values.firstWhere((t) => t.name == v,
+          orElse: () => NotificationType.like),
+    };
 
 /// الجملة تبدأ بالفعل ثم الاسم: «علّق أحمد على منشورك».
 String notificationSentence(NotificationType t, String name) => switch (t) {
@@ -11,6 +22,8 @@ String notificationSentence(NotificationType t, String name) => switch (t) {
       NotificationType.comment => 'علّق $name على منشورك',
       NotificationType.follow => 'بدأ $name بمتابعتك',
       NotificationType.mention => 'ذكرك $name في منشور',
+      NotificationType.friendRequest => 'أرسل $name لك طلب صداقة',
+      NotificationType.friendAccept => 'قبل $name طلب صداقتك',
     };
 
 class AppNotification {

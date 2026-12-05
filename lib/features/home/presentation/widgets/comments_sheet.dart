@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/time_ago.dart';
+import '../../../../core/widgets/open_profile.dart';
 import '../../../../core/widgets/post_content.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/post.dart';
@@ -116,8 +117,12 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(widget.post.author.name,
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    GestureDetector(
+                      onTap: () => openUserProfile(context, widget.post.author),
+                      child: Text(widget.post.author.name,
+                          style:
+                              const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
                     MentionText(widget.post.text, maxLines: 3),
                   ],
                 ),
@@ -143,12 +148,18 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                                     ? context.colors.primary.withAlpha(28)
                                     : null,
                                 child: ListTile(
-                                  leading:
-                                      UserAvatar(user: c.author, radius: 18),
-                                  title: Text(c.author.name,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w800)),
-                                  subtitle: Text(c.text),
+                                  leading: UserAvatar(
+                                      user: c.author,
+                                      radius: 18,
+                                      openProfile: true),
+                                  title: GestureDetector(
+                                    onTap: () =>
+                                        openUserProfile(context, c.author),
+                                    child: Text(c.author.name,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w800)),
+                                  ),
+                                  subtitle: MentionText(c.text),
                                   trailing: Text(timeAgoAr(c.createdAt),
                                       style: context.textStyles.labelSmall
                                           ?.copyWith(color: context.muted)),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app_studio.dart';
 import '../../data/models/app_user.dart';
 import '../theme/app_colors.dart';
+import 'open_profile.dart';
 
 const _femaleNames = {
   'ريم', 'مريم', 'نور', 'هند', 'لينا', 'سلمى', 'رغد', 'جود', 'لمى', 'دانة',
@@ -15,13 +16,31 @@ bool _isFemale(AppUser u) =>
     u.firstName.endsWith('ة') || _femaleNames.contains(u.firstName);
 
 class UserAvatar extends StatelessWidget {
-  const UserAvatar({super.key, required this.user, this.radius = 22});
+  const UserAvatar({
+    super.key,
+    required this.user,
+    this.radius = 22,
+    this.openProfile = false,
+  });
 
   final AppUser user;
   final double radius;
 
+  /// عند true: الضغط على الصورة يفتح ملف صاحبها.
+  final bool openProfile;
+
   @override
   Widget build(BuildContext context) {
+    final avatar = _avatar();
+    if (!openProfile) return avatar;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => openUserProfile(context, user),
+      child: avatar,
+    );
+  }
+
+  Widget _avatar() {
     final url = user.avatarUrl;
     if (url == null || url.isEmpty) return _generated();
     final size = radius * 2;

@@ -17,9 +17,18 @@ import '../repositories/repositories.dart';
 SupabaseClient get _sb => Supabase.instance.client;
 
 const _defaultColor = 0xFF6A3DF0;
-const _profileCols = 'id,name,handle,color_value,bio,avatar_url';
+const _profileCols = 'id,name,handle,color_value,bio,profile_avatars(url)';
 
 String? _nz(Object? v) => v is String && v.isNotEmpty ? v : null;
+
+/// نتيجة تضمين جدول صور (كائن أو قائمة) → الرابط.
+String? _embedUrl(Object? v) {
+  if (v is Map) return _nz(v['url']);
+  if (v is List && v.isNotEmpty && v.first is Map) {
+    return _nz((v.first as Map)['url']);
+  }
+  return null;
+}
 
 int _int(Object? v, [int d = 0]) => v is num ? v.toInt() : d;
 
@@ -31,7 +40,7 @@ AppUser _user(Map<String, dynamic> m) => AppUser(
       handle: (m['handle'] as String?) ?? '',
       colorValue: _int(m['color_value'], _defaultColor),
       bio: (m['bio'] as String?) ?? '',
-      avatarUrl: _nz(m['avatar_url']),
+      avatarUrl: _nz(m['avatar_url']) ?? _embedUrl(m['profile_avatars']),
     );
 
 String? get _myId => _sb.auth.currentUser?.id;
@@ -77,6 +86,7 @@ Post _postFromFeed(Map<String, dynamic> r) => Post(
       comments: _int(r['comment_count']),
       isLiked: r['liked_by_me'] == true,
       imageUrl: r['image_url'] as String?,
+      imageRatio: (r['image_ratio'] as String?) ?? 'auto',
     );
 
 class SupabasePostRepository implements PostRepository {
@@ -96,13 +106,16 @@ class SupabasePostRepository implements PostRepository {
 
   @override
   Future<Post> create(String text,
-      {String visibility = 'public', String? imageUrl}) async {
+      {String visibility = 'public',
+      String? imageUrl,
+      String imageRatio = 'auto'}) async {
     final row = await _sb
         .from('posts')
         .insert({
           'text': text,
           'visibility': visibility,
           if (imageUrl != null) 'image_url': imageUrl,
+          if (imageUrl != null) 'image_ratio': imageRatio,
         })
         .select('id,created_at')
         .single();
@@ -112,6 +125,7 @@ class SupabasePostRepository implements PostRepository {
       text: text,
       createdAt: _time(row['created_at']),
       imageUrl: imageUrl,
+      imageRatio: imageRatio,
     );
   }
 
@@ -401,8 +415,9 @@ class SupabaseSocialRepository implements SocialRepository {
 
 
 class SupabaseProfileRepository implements ProfileRepository {
-  static const _cols =
-      'id,name,handle,color_value,bio,avatar_url,cover_url,location,created_at';
+  static const _cols = 'id,name,handle,color_value,bio,location,created_at,'
+      'is_private,avatar_visibility,cover_visibility,'
+      'profile_avatars(url),profile_covers(url)';
 
   @override
   Future<ProfileData> myProfile() async {
@@ -426,30 +441,145 @@ class SupabaseProfileRepository implements ProfileRepository {
     final following =
         await _sb.from('follows').select('following_id').eq('follower_id', me);
     final posts = await _sb.from('posts').select('id').eq('author_id', me);
+    final friends = await _sb
+        .from('friendships')
+        .select('requester_id')
+        .eq('status', 'accepted');
 
     return ProfileData(
       user: _user(row),
-      coverUrl: _nz(row['cover_url']),
+      coverUrl: _embedUrl(row['profile_covers']),
       location: (row['location'] as String?) ?? '',
       birthDate: birth,
       joinedAt: row['created_at'] == null ? null : _time(row['created_at']),
       followers: followers.length,
       following: following.length,
       postsCount: posts.length,
+      friendsCount: friends.length,
+      isPrivate: row['is_private'] == true,
+      avatarVisibility: (row['avatar_visibility'] as String?) ?? 'public',
+      coverVisibility: (row['cover_visibility'] as String?) ?? 'public',
+      friendState: 'self',
     );
+  }
+
+  @override
+  Future<ProfileData?> profileOf(String userId) async {
+    final r = await _sb.rpc('profile_card', params: {'p_user': userId});
+    if (r is! Map) return null;
+    final m = Map<String, dynamic>.from(r);
+    return ProfileData(
+      user: AppUser(
+        id: m['id'] as String,
+        name: (m['name'] as String?) ?? 'مستخدم',
+        handle: (m['handle'] as String?) ?? '',
+        colorValue: _int(m['color_value'], _defaultColor),
+        bio: (m['bio'] as String?) ?? '',
+        avatarUrl: _nz(m['avatar_url']),
+      ),
+      coverUrl: _nz(m['cover_url']),
+      location: (m['location'] as String?) ?? '',
+      joinedAt: m['created_at'] == null ? null : _time(m['created_at']),
+      followers: _int(m['followers']),
+      following: _int(m['following']),
+      postsCount: _int(m['posts']),
+      friendsCount: _int(m['friends']),
+      isPrivate: m['is_private'] == true,
+      locked: m['locked'] == true,
+      friendState: (m['friend_state'] as String?) ?? 'none',
+      isFollowing: m['is_following'] == true,
+    );
+  }
+
+  @override
+  Future<String?> userIdByHandle(String handle) async {
+    final h = handle.replaceAll('@', '').trim().toLowerCase();
+    if (h.isEmpty) return null;
+    final row = await _sb
+        .from('profiles')
+        .select('id')
+        .eq('handle', h)
+        .maybeSingle();
+    return row?['id'] as String?;
   }
 
   @override
   Future<List<Post>> myPosts() async {
     final me = _myId;
     if (me == null) return const [];
+    return postsOf(me);
+  }
+
+  @override
+  Future<List<Post>> postsOf(String userId) async {
     final rows = await _sb
         .from('posts_feed')
         .select()
-        .eq('author_id', me)
+        .eq('author_id', userId)
         .order('created_at', ascending: false)
         .limit(50);
     return rows.map(_postFromFeed).toList();
+  }
+
+  @override
+  Future<String> friendRequest(String userId) async =>
+      (await _sb.rpc('friend_request', params: {'p_target': userId})) as String;
+
+  @override
+  Future<String> friendRespond(String userId, bool accept) async => (await _sb
+      .rpc('friend_respond',
+          params: {'p_requester': userId, 'p_accept': accept})) as String;
+
+  @override
+  Future<String> friendRemove(String userId) async =>
+      (await _sb.rpc('friend_remove', params: {'p_other': userId})) as String;
+
+  @override
+  Future<List<AppUser>> incomingRequests() async {
+    final me = _myId;
+    if (me == null) return const [];
+    final rows = await _sb
+        .from('friendships')
+        .select('created_at,requester:profiles!requester_id($_profileCols)')
+        .eq('addressee_id', me)
+        .eq('status', 'pending')
+        .order('created_at', ascending: false);
+    return [
+      for (final r in rows)
+        if (r['requester'] != null)
+          _user(r['requester'] as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<List<AppUser>> likers(String postId) async {
+    final rows = await _sb
+        .from('likes')
+        .select('created_at,user:profiles!user_id($_profileCols)')
+        .eq('post_id', postId)
+        .order('created_at', ascending: false)
+        .limit(200);
+    return [
+      for (final r in rows)
+        if (r['user'] != null) _user(r['user'] as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<void> updatePrivacy({
+    bool? isPrivate,
+    String? avatarVisibility,
+    String? coverVisibility,
+  }) async {
+    final me = _myId;
+    if (me == null) throw StateError('غير مسجّل');
+    final data = <String, dynamic>{
+      if (isPrivate != null) 'is_private': isPrivate,
+      if (avatarVisibility != null) 'avatar_visibility': avatarVisibility,
+      if (coverVisibility != null) 'cover_visibility': coverVisibility,
+    };
+    if (data.isEmpty) return;
+    await _sb.from('profiles').update(data).eq('id', me);
   }
 
   @override
@@ -457,11 +587,16 @@ class SupabaseProfileRepository implements ProfileRepository {
     final me = _myId;
     if (me == null) throw StateError('غير مسجّل');
 
-    final old = await _sb
-        .from('profiles')
-        .select('avatar_url,cover_url')
-        .eq('id', me)
-        .single();
+    final oldAvatar = _nz((await _sb
+        .from('profile_avatars')
+        .select('url')
+        .eq('user_id', me)
+        .maybeSingle())?['url']);
+    final oldCover = _nz((await _sb
+        .from('profile_covers')
+        .select('url')
+        .eq('user_id', me)
+        .maybeSingle())?['url']);
 
     final data = <String, dynamic>{};
     final meta = <String, dynamic>{};
@@ -476,24 +611,25 @@ class SupabaseProfileRepository implements ProfileRepository {
     if (e.location != null) data['location'] = e.location;
 
     if (e.avatarBytes != null) {
-      final url =
-          await _upload(me, 'avatar', e.avatarBytes!, e.avatarMime ?? 'image/jpeg');
-      data['avatar_url'] = url;
+      final url = await _upload(
+          me, 'avatar', e.avatarBytes!, e.avatarMime ?? 'image/jpeg');
+      await _sb.from('profile_avatars').upsert({'user_id': me, 'url': url});
       meta['avatar'] = url;
-      staleAvatar = _nz(old['avatar_url']);
+      staleAvatar = oldAvatar;
     } else if (e.removeAvatar) {
-      data['avatar_url'] = null;
+      await _sb.from('profile_avatars').delete().eq('user_id', me);
       meta['avatar'] = '';
-      staleAvatar = _nz(old['avatar_url']);
+      staleAvatar = oldAvatar;
     }
 
     if (e.coverBytes != null) {
-      data['cover_url'] =
-          await _upload(me, 'cover', e.coverBytes!, e.coverMime ?? 'image/jpeg');
-      staleCover = _nz(old['cover_url']);
+      final url = await _upload(
+          me, 'cover', e.coverBytes!, e.coverMime ?? 'image/jpeg');
+      await _sb.from('profile_covers').upsert({'user_id': me, 'url': url});
+      staleCover = oldCover;
     } else if (e.removeCover) {
-      data['cover_url'] = null;
-      staleCover = _nz(old['cover_url']);
+      await _sb.from('profile_covers').delete().eq('user_id', me);
+      staleCover = oldCover;
     }
 
     if (data.isNotEmpty) {

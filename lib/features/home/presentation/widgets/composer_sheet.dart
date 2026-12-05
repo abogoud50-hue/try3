@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/theme/theme_x.dart';
+import '../../../../core/widgets/post_content.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/providers.dart';
@@ -33,6 +34,7 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
   String _visibility = 'public';
   Uint8List? _imageBytes;
   String _imageMime = 'image/jpeg';
+  String _ratio = 'auto';
 
   @override
   void dispose() {
@@ -112,7 +114,8 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
       }
       await ref
           .read(feedProvider.notifier)
-          .addPost(text, visibility: _visibility, imageUrl: url);
+          .addPost(text,
+              visibility: _visibility, imageUrl: url, imageRatio: _ratio);
       navigator.pop();
       messenger
         ..hideCurrentSnackBar()
@@ -159,12 +162,21 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: Image.memory(
-                      _imageBytes!,
-                      width: double.infinity,
-                      height: 180,
-                      fit: BoxFit.cover,
-                    ),
+                    child: imageAspect(_ratio) == null
+                        ? Image.memory(
+                            _imageBytes!,
+                            width: double.infinity,
+                            height: 200,
+                            fit: BoxFit.contain,
+                          )
+                        : AspectRatio(
+                            aspectRatio: imageAspect(_ratio)!,
+                            child: Image.memory(
+                              _imageBytes!,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                   ),
                   PositionedDirectional(
                     top: 6,
@@ -184,6 +196,26 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                 ],
               ),
             ),
+          if (_imageBytes != null) ...[
+            Text('حجم الصورة في المنشور',
+                style: context.textStyles.labelLarge
+                    ?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final e in kImageRatios.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: _ratio == e.key,
+                    onSelected: _publishing
+                        ? null
+                        : (_) => setState(() => _ratio = e.key),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
           Wrap(
             spacing: 8,
             children: [

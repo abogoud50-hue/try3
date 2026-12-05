@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/open_profile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/theme_x.dart';
@@ -118,7 +119,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               final followed = following.contains(user.id);
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                leading: UserAvatar(user: user),
+                leading: UserAvatar(user: user, openProfile: true),
+                onTap: () => openUserProfile(context, user),
                 title: Text(
                   user.name,
                   style: const TextStyle(fontWeight: FontWeight.w800),

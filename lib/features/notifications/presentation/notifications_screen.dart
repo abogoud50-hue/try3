@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/open_profile.dart';
+import '../../profile/presentation/friend_requests_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -73,6 +75,8 @@ class _NotificationTile extends StatelessWidget {
         NotificationType.comment => Icons.mode_comment_rounded,
         NotificationType.follow => Icons.person_add_alt_1_rounded,
         NotificationType.mention => Icons.alternate_email_rounded,
+        NotificationType.friendRequest => Icons.group_add_rounded,
+        NotificationType.friendAccept => Icons.how_to_reg_rounded,
       };
 
   Color get _color => switch (item.type) {
@@ -80,6 +84,8 @@ class _NotificationTile extends StatelessWidget {
         NotificationType.comment => AppColors.violet,
         NotificationType.follow => const Color(0xFF0E9F6E),
         NotificationType.mention => AppColors.amber,
+        NotificationType.friendRequest => const Color(0xFF0E9F6E),
+        NotificationType.friendAccept => const Color(0xFF0E9F6E),
       };
 
   TextSpan _title() {
@@ -108,7 +114,7 @@ class _NotificationTile extends StatelessWidget {
         leading: Stack(
           clipBehavior: Clip.none,
           children: [
-            UserAvatar(user: item.user, radius: 24),
+            UserAvatar(user: item.user, radius: 24, openProfile: true),
             PositionedDirectional(
               bottom: -2,
               end: -4,
@@ -124,18 +130,29 @@ class _NotificationTile extends StatelessWidget {
             ),
           ],
         ),
-        onTap: (item.type == NotificationType.comment ||
-                    item.type == NotificationType.mention) &&
-                item.postId != null
-            ? () async {
-                final c = ProviderScope.containerOf(context, listen: false);
-                final post =
-                    await c.read(socialRepositoryProvider).postById(item.postId!);
-                if (post == null || !context.mounted) return;
-                showCommentsSheet(context, post,
-                    highlightCommentId: item.commentId);
-              }
-            : null,
+        onTap: item.type == NotificationType.friendRequest
+            ? () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const FriendRequestsScreen()),
+                )
+            : item.type == NotificationType.friendAccept ||
+                    item.type == NotificationType.follow
+                ? () => openUserProfile(context, item.user)
+                : (item.type == NotificationType.comment ||
+                            item.type == NotificationType.mention) &&
+                        item.postId != null
+                    ? () async {
+                        final c = ProviderScope.containerOf(context,
+                            listen: false);
+                        final post = await c
+                            .read(socialRepositoryProvider)
+                            .postById(item.postId!);
+                        if (post == null || !context.mounted) return;
+                        showCommentsSheet(context, post,
+                            highlightCommentId: item.commentId);
+                      }
+                    : null,
         title: Text.rich(_title()),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

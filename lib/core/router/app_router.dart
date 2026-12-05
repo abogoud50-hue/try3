@@ -49,6 +49,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.auth,
         builder: (context, state) => AuthScreen(
           startInLogin: state.uri.queryParameters['login'] == '1',
+          preAccepted: state.uri.queryParameters['consent'] == '1',
         ),
       ),
       GoRoute(

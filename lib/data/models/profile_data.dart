@@ -13,6 +13,13 @@ class ProfileData {
     this.followers = 0,
     this.following = 0,
     this.postsCount = 0,
+    this.friendsCount = 0,
+    this.isPrivate = false,
+    this.locked = false,
+    this.friendState = 'none',
+    this.isFollowing = false,
+    this.avatarVisibility = 'public',
+    this.coverVisibility = 'public',
   });
 
   final AppUser user;
@@ -23,6 +30,17 @@ class ProfileData {
   final int followers;
   final int following;
   final int postsCount;
+  final int friendsCount;
+  final bool isPrivate;
+
+  /// حساب خاص ولست صديقاً: المحتوى مخفي.
+  final bool locked;
+
+  /// none | pending_out | pending_in | friends | self
+  final String friendState;
+  final bool isFollowing;
+  final String avatarVisibility; // public | friends
+  final String coverVisibility; // public | friends
 }
 
 /// التعديلات المطلوب حفظها (null = بدون تغيير).

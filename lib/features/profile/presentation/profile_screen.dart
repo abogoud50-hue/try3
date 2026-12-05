@@ -17,11 +17,10 @@ import '../../../data/supabase/auth_actions.dart';
 import '../../home/presentation/widgets/post_card.dart';
 import '../application/my_posts_notifier.dart';
 import 'edit_profile_screen.dart';
+import 'friend_requests_screen.dart';
+import 'privacy_screen.dart';
+import 'profile_widgets.dart';
 
-const _months = [
-  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
-];
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -73,11 +72,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 },
               ),
               _SettingTile(
+                icon: Icons.group_add_outlined,
+                title: 'طلبات الصداقة',
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const FriendRequestsScreen()),
+                  );
+                },
+              ),
+              _SettingTile(
                 icon: Icons.lock_outline_rounded,
                 title: 'الخصوصية والأمان',
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  showSoon(context, 'الخصوصية');
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+                  );
                 },
               ),
               _SettingTile(
@@ -161,12 +175,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 SizedBox(
                   height: 120 + topPad,
                   width: double.infinity,
-                  child: _Cover(url: profile?.coverUrl),
+                  child: ProfileCover(url: profile?.coverUrl),
                 ),
                 PositionedDirectional(
                   top: topPad + 8,
                   end: 12,
-                  child: _RoundIconButton(
+                  child: ProfileRoundButton(
                     icon: Icons.more_horiz_rounded,
                     onTap: _openMenu,
                   ),
@@ -215,38 +229,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       runSpacing: 6,
                       children: [
                         if (location.isNotEmpty)
-                          _Info(Icons.location_on_outlined, location),
+                          ProfileInfo(Icons.location_on_outlined, location),
                         if (birth != null)
-                          _Info(Icons.cake_outlined,
-                              'مولود في ${_months[birth.month - 1]} ${birth.day}، ${birth.year}'),
+                          ProfileInfo(Icons.cake_outlined,
+                              'مولود في ${kProfileMonths[birth.month - 1]} ${birth.day}، ${birth.year}'),
                       ],
                     ),
                   ],
                   if (joined != null) ...[
                     const SizedBox(height: 8),
-                    _Info(Icons.calendar_month_outlined,
-                        'انضم في ${_months[joined.month - 1]} ${joined.year}'),
+                    ProfileInfo(Icons.calendar_month_outlined,
+                        'انضم في ${kProfileMonths[joined.month - 1]} ${joined.year}'),
                   ],
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      _Count(profile?.following ?? 0, 'متابَعة'),
+                      ProfileCount(profile?.following ?? 0, 'متابَعة'),
                       const SizedBox(width: 18),
-                      _Count(profile?.followers ?? 0, 'متابع'),
+                      ProfileCount(profile?.followers ?? 0, 'متابع'),
+                      const SizedBox(width: 18),
+                      ProfileCount(profile?.friendsCount ?? 0, 'صديق'),
                     ],
                   ),
                   const SizedBox(height: 18),
                   Row(
                     children: [
                       Expanded(
-                        child: _PillButton(
+                        child: ProfilePillButton(
                           label: 'مشاركة',
                           onTap: () => _share(user.handle),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _PillButton(
+                        child: ProfilePillButton(
                           label: 'تعديل الملف الشخصي',
                           onTap: _edit,
                         ),
@@ -257,7 +273,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            _TabsBar(
+            ProfileTabsBar(
               index: _tab,
               onChanged: (i) => setState(() => _tab = i),
             ),
@@ -270,8 +286,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   List<Widget> _content() {
-    if (_tab == 1) return [const _Empty('لا توجد ردود بعد')];
-    if (_tab == 2) return [const _Empty('لا توجد إعادة نشر بعد')];
+    if (_tab == 1) return [const ProfileEmpty('لا توجد ردود بعد')];
+    if (_tab == 2) return [const ProfileEmpty('لا توجد إعادة نشر بعد')];
 
     final posts = ref.watch(myPostsProvider);
     return posts.when(
@@ -301,7 +317,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             _tab == 3 ? list.where((p) => p.imageUrl != null).toList() : list;
         if (shown.isEmpty) {
           return [
-            _Empty(_tab == 3 ? 'لا توجد وسائط بعد' : 'لم تنشر شيئاً بعد'),
+            ProfileEmpty(_tab == 3 ? 'لا توجد وسائط بعد' : 'لم تنشر شيئاً بعد'),
           ];
         }
         return [
@@ -315,199 +331,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       },
     );
   }
-}
-
-class _Cover extends StatelessWidget {
-  const _Cover({this.url});
-
-  final String? url;
-
-  @override
-  Widget build(BuildContext context) {
-    const fallback = DecoratedBox(
-      decoration: BoxDecoration(gradient: AppColors.brand),
-    );
-    final u = url;
-    if (u == null || u.isEmpty) return fallback;
-    return Image.network(
-      u,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => fallback,
-      loadingBuilder: (_, child, progress) => progress == null ? child : fallback,
-    );
-  }
-}
-
-class _RoundIconButton extends StatelessWidget {
-  const _RoundIconButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.black.withOpacity(0.45),
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 42,
-            height: 42,
-            child: Icon(icon, color: Colors.white),
-          ),
-        ),
-      );
-}
-
-class _Info extends StatelessWidget {
-  const _Info(this.icon, this.text);
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 18, color: context.muted),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(text,
-                style: TextStyle(color: context.muted, fontSize: 15)),
-          ),
-        ],
-      );
-}
-
-class _Count extends StatelessWidget {
-  const _Count(this.value, this.label);
-
-  final int value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            toArabicDigits(value),
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-          ),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(color: context.muted, fontSize: 16)),
-        ],
-      );
-}
-
-class _PillButton extends StatelessWidget {
-  const _PillButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
-          shape: const StadiumBorder(),
-          foregroundColor: context.colors.onSurface,
-          side: BorderSide(color: context.hairline, width: 1.5),
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-        ),
-        child: Text(label),
-      );
-}
-
-class _TabsBar extends StatelessWidget {
-  const _TabsBar({required this.index, required this.onChanged});
-
-  final int index;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget tab(int i, Widget child, {int flex = 1}) {
-      final selected = i == index;
-      return Expanded(
-        flex: flex,
-        child: InkWell(
-          onTap: () => onChanged(i),
-          child: Container(
-            height: 52,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: selected ? context.colors.onSurface : Colors.transparent,
-                  width: 3,
-                ),
-              ),
-            ),
-            child: IconTheme(
-              data: IconThemeData(
-                color: selected ? context.colors.onSurface : context.muted,
-                size: 26,
-              ),
-              child: child,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: context.hairline),
-          bottom: BorderSide(color: context.hairline),
-        ),
-      ),
-      child: Row(
-        children: [
-          tab(
-            0,
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.article_outlined),
-                const SizedBox(width: 8),
-                Text(
-                  'المنشورات',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color:
-                        index == 0 ? context.colors.onSurface : context.muted,
-                  ),
-                ),
-                const Icon(Icons.expand_more_rounded, size: 22),
-              ],
-            ),
-            flex: 2,
-          ),
-          tab(1, const Icon(Icons.mode_comment_outlined)),
-          tab(2, const Icon(Icons.repeat_rounded)),
-          tab(3, const Icon(Icons.video_library_outlined)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 56),
-        child: Center(
-          child: Text(text, style: TextStyle(color: context.muted)),
-        ),
-      );
 }
 
 class _SettingTile extends StatelessWidget {

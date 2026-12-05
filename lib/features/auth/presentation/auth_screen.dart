@@ -25,9 +25,16 @@ const _loginError = 'البريد الإلكتروني أو كلمة المرو�
 final _handleRe = RegExp(r'^[A-Za-z0-9]{3,20}$');
 
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key, this.startInLogin = false});
+  const AuthScreen({
+    super.key,
+    this.startInLogin = false,
+    this.preAccepted = false,
+  });
 
   final bool startInLogin;
+
+  /// وافق المستخدم على الشروط وأكّد عمره في صفحة البداية.
+  final bool preAccepted;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -51,8 +58,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   final _code = TextEditingController();
 
-  bool _terms = false;
-  bool _ageOk = false;
+  late bool _terms = widget.preAccepted;
+  late bool _ageOk = widget.preAccepted;
 
   bool _verify = false;
   String _verifyEmail = '';
@@ -601,6 +608,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           textDirection: TextDirection.ltr,
           decoration: const InputDecoration(labelText: 'كلمة المرور'),
         ),
+        if (!widget.preAccepted) ...[
         const SizedBox(height: 12),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
@@ -636,6 +644,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           onChanged: (v) => setState(() => _ageOk = v ?? false),
           title: Text('أؤكد أن عمري $_minAge عاماً أو أكثر'),
         ),
+        ],
       ];
 
   List<Widget> _verifyFields() => [

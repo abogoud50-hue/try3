@@ -91,7 +91,7 @@ class _StoryViewerState extends State<StoryViewer> {
                 ),
               ),
               ListTile(
-                leading: UserAvatar(user: g.user, radius: 20),
+                leading: UserAvatar(user: g.user, radius: 20, openProfile: true),
                 title: Text(
                   g.user.name,
                   style: const TextStyle(

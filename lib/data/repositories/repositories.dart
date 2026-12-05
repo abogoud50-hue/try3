@@ -20,7 +20,9 @@ abstract class UserRepository {
 abstract class PostRepository {
   Future<List<Post>> fetchFeed();
   Future<Post> create(String text,
-      {String visibility = 'public', String? imageUrl});
+      {String visibility = 'public',
+      String? imageUrl,
+      String imageRatio = 'auto'});
   Future<List<TrendingTopic>> trendingTopics();
 }
 
@@ -28,6 +30,19 @@ abstract class ProfileRepository {
   Future<ProfileData> myProfile();
   Future<List<Post>> myPosts();
   Future<void> update(ProfileEdit edit);
+  Future<ProfileData?> profileOf(String userId);
+  Future<String?> userIdByHandle(String handle);
+  Future<List<Post>> postsOf(String userId);
+  Future<String> friendRequest(String userId);
+  Future<String> friendRespond(String userId, bool accept);
+  Future<String> friendRemove(String userId);
+  Future<List<AppUser>> incomingRequests();
+  Future<void> updatePrivacy({
+    bool? isPrivate,
+    String? avatarVisibility,
+    String? coverVisibility,
+  });
+  Future<List<AppUser>> likers(String postId);
 }
 
 abstract class ChatRepository {

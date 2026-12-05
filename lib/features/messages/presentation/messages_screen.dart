@@ -55,7 +55,7 @@ class _ConversationTile extends StatelessWidget {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      leading: UserAvatar(user: conversation.user, radius: 26),
+      leading: UserAvatar(user: conversation.user, radius: 26, openProfile: true),
       title: Text(
         conversation.user.name,
         style: const TextStyle(fontWeight: FontWeight.w800),

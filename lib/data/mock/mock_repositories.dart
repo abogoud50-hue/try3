@@ -34,7 +34,9 @@ class MockPostRepository implements PostRepository {
 
   @override
   Future<Post> create(String text,
-      {String visibility = 'public', String? imageUrl}) async {
+      {String visibility = 'public',
+      String? imageUrl,
+      String imageRatio = 'auto'}) async {
     await _latency(200);
     return Post(
       id: 'local_${DateTime.now().microsecondsSinceEpoch}',
@@ -86,4 +88,28 @@ class MockProfileRepository implements ProfileRepository {
   @override
   Future<void> update(ProfileEdit edit) async =>
       throw UnsupportedError('تعديل الملف يحتاج ربط Supabase');
+
+  @override
+  Future<ProfileData?> profileOf(String userId) async => null;
+  @override
+  Future<String?> userIdByHandle(String handle) async => null;
+  @override
+  Future<List<Post>> postsOf(String userId) async => const [];
+  @override
+  Future<String> friendRequest(String userId) async => 'pending_out';
+  @override
+  Future<String> friendRespond(String userId, bool accept) async =>
+      accept ? 'friends' : 'none';
+  @override
+  Future<String> friendRemove(String userId) async => 'none';
+  @override
+  Future<List<AppUser>> incomingRequests() async => const [];
+  @override
+  Future<void> updatePrivacy({
+    bool? isPrivate,
+    String? avatarVisibility,
+    String? coverVisibility,
+  }) async {}
+  @override
+  Future<List<AppUser>> likers(String postId) async => const [];
 }

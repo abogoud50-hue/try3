@@ -6,10 +6,12 @@ import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/arabic_numbers.dart';
 import '../../../../core/utils/time_ago.dart';
 import '../../../../core/utils/ui.dart';
+import '../../../../core/widgets/open_profile.dart';
 import '../../../../core/widgets/post_content.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/post.dart';
 import 'comments_sheet.dart';
+import 'likers_sheet.dart';
 
 class PostCard extends StatelessWidget {
   const PostCard({super.key, required this.post, required this.onLike});
@@ -35,7 +37,7 @@ class PostCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (cfg.flag('postAvatar')) ...[
-            UserAvatar(user: post.author, radius: 22),
+            UserAvatar(user: post.author, radius: 22, openProfile: true),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -52,12 +54,16 @@ class PostCard extends StatelessWidget {
                           Row(
                             children: [
                               Flexible(
-                                child: Text(
-                                  post.author.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      openUserProfile(context, post.author),
+                                  child: Text(
+                                    post.author.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.w800),
+                                  ),
                                 ),
                               ),
                               if (cfg.flag('postTime'))
@@ -69,11 +75,15 @@ class PostCard extends StatelessWidget {
                             ],
                           ),
                           if (cfg.flag('postHandle'))
-                            Text(
-                              '@${post.author.handle}',
-                              textDirection: TextDirection.ltr,
-                              style: text.labelMedium
-                                  ?.copyWith(color: context.muted),
+                            GestureDetector(
+                              onTap: () =>
+                                  openUserProfile(context, post.author),
+                              child: Text(
+                                '@${post.author.handle}',
+                                textDirection: TextDirection.ltr,
+                                style: text.labelMedium
+                                    ?.copyWith(color: context.muted),
+                              ),
                             ),
                         ],
                       ),
@@ -92,7 +102,7 @@ class PostCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 MentionText(post.text,
                     style: text.bodyLarge?.copyWith(height: 1.6)),
-                if (post.imageUrl != null) PostImage(post.imageUrl!),
+                if (post.imageUrl != null) PostImage(post.imageUrl!, ratio: post.imageRatio),
                 const SizedBox(height: 2),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -100,6 +110,8 @@ class PostCard extends StatelessWidget {
                     if (cfg.flag('postLike'))
                       _ActionButton(
                         onTap: onLike,
+                        onLongPress: () => showLikersSheet(context, post.id),
+                        onCountTap: () => showLikersSheet(context, post.id),
                         count: post.likes,
                         color: post.isLiked ? AppColors.rose : context.muted,
                         icon: Icon(
@@ -163,25 +175,32 @@ class PostCard extends StatelessWidget {
           Row(
             children: [
               if (cfg.flag('postAvatar') && !sepAvatar) ...[
-                UserAvatar(user: post.author),
+                UserAvatar(user: post.author, openProfile: true),
                 const SizedBox(width: 12),
               ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      post.author.name,
-                      style: text.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                    GestureDetector(
+                      onTap: () => openUserProfile(context, post.author),
+                      child: Text(
+                        post.author.name,
+                        style: text.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
                     ),
                     Row(
                       children: [
                         if (cfg.flag('postHandle'))
-                        Text(
-                          '@${post.author.handle}',
-                          textDirection: TextDirection.ltr,
-                          style: text.labelSmall?.copyWith(color: context.muted),
+                        GestureDetector(
+                          onTap: () => openUserProfile(context, post.author),
+                          child: Text(
+                            '@${post.author.handle}',
+                            textDirection: TextDirection.ltr,
+                            style: text.labelSmall
+                                ?.copyWith(color: context.muted),
+                          ),
                         ),
                         if (cfg.flag('postTime'))
                         Text(
@@ -208,7 +227,7 @@ class PostCard extends StatelessWidget {
               children: [
                 MentionText(post.text,
                     style: text.bodyLarge?.copyWith(height: 1.8)),
-                if (post.imageUrl != null) PostImage(post.imageUrl!),
+                if (post.imageUrl != null) PostImage(post.imageUrl!, ratio: post.imageRatio),
               ],
             ),
           ),
@@ -218,6 +237,8 @@ class PostCard extends StatelessWidget {
               if (cfg.flag('postLike'))
               _ActionButton(
                 onTap: onLike,
+                        onLongPress: () => showLikersSheet(context, post.id),
+                        onCountTap: () => showLikersSheet(context, post.id),
                 count: post.likes,
                 color: post.isLiked ? AppColors.rose : context.muted,
                 icon: AnimatedSwitcher(
@@ -269,7 +290,7 @@ class PostCard extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: UserAvatar(user: post.author),
+            child: UserAvatar(user: post.author, openProfile: true),
           ),
           const SizedBox(width: 10),
           Expanded(child: card),
@@ -285,10 +306,14 @@ class _ActionButton extends StatelessWidget {
     required this.onTap,
     required this.color,
     this.count,
+    this.onLongPress,
+    this.onCountTap,
   });
 
   final Widget icon;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onCountTap;
   final Color color;
   final int? count;
 
@@ -297,6 +322,7 @@ class _ActionButton extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         child: Row(
@@ -304,12 +330,18 @@ class _ActionButton extends StatelessWidget {
           children: [
             icon,
             if (count != null) ...[
-              const SizedBox(width: 6),
-              Text(
-                compactCount(count!),
-                style: context.textStyles.labelMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onCountTap,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6, right: 6),
+                  child: Text(
+                    compactCount(count!),
+                    style: context.textStyles.labelMedium?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
             ],
