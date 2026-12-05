@@ -16,6 +16,12 @@ import 'widgets/stories_row.dart';
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
+  /// يكبر شريط العنوان تلقائياً مع تكبير الشعار من الاستوديو.
+  static double _barHeight(AppCfg cfg) {
+    final h = 38 * cfg.dbl('logoScale') + 26;
+    return h > 64 ? h : 64;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final feed = ref.watch(feedProvider);
@@ -32,10 +38,12 @@ class HomeScreen extends ConsumerWidget {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverAppBar(
+            ValueListenableBuilder<AppCfg>(
+              valueListenable: AppStudio.config,
+              builder: (context, cfg, _) => SliverAppBar(
               floating: true,
               snap: true,
-              toolbarHeight: 64,
+              toolbarHeight: _barHeight(cfg),
               title: const MaramLogo(size: 38),
               actions: [
                 IconButton(
@@ -48,6 +56,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
               ],
+            ),
             ),
             const SliverToBoxAdapter(child: ComposerCard()),
             const SliverToBoxAdapter(child: StoriesRow()),

@@ -8,6 +8,7 @@ import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/theme_controller.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/ui.dart';
@@ -70,6 +71,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   Navigator.pop(sheetContext);
                   showSoon(context, 'إعدادات الإشعارات');
                 },
+              ),
+              ValueListenableBuilder<ThemeMode>(
+                valueListenable: ThemeController.mode,
+                builder: (_, m, __) => _SettingTile(
+                  icon: ThemeController.icon(m),
+                  title: 'المظهر: ${ThemeController.label(m)}',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickTheme(context);
+                  },
+                ),
               ),
               _SettingTile(
                 icon: Icons.group_add_outlined,
@@ -142,6 +154,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 8),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _pickTheme(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: ThemeController.mode,
+        builder: (_, cur, __) => SimpleDialog(
+          title: const Text('المظهر'),
+          children: [
+            for (final m in ThemeMode.values)
+              ListTile(
+                leading: Icon(ThemeController.icon(m)),
+                title: Text(ThemeController.label(m)),
+                trailing: cur == m ? const Icon(Icons.check_rounded) : null,
+                onTap: () {
+                  ThemeController.set(m);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
         ),
       ),
     );

@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-
 import '../../app_studio.dart';
 import 'app_colors.dart';
+import 'app_fonts.dart';
 
 class AppTheme {
   const AppTheme._();
@@ -29,11 +28,13 @@ class AppTheme {
       onSurface: isDark ? const Color(0xFFF2EFFF) : cfg.text,
     );
 
-    final base = ThemeData(brightness: brightness, useMaterial3: true);
-    final textTheme = (cfg.font == 'Tajawal'
-            ? GoogleFonts.tajawalTextTheme(base.textTheme)
-            : GoogleFonts.cairoTextTheme(base.textTheme))
-        .apply(
+    final family = AppFonts.embeddedFamily(cfg.font);
+    final base = ThemeData(
+      brightness: brightness,
+      useMaterial3: true,
+      fontFamily: family,
+    );
+    final textTheme = AppFonts.textTheme(cfg.font, base.textTheme).apply(
       bodyColor: scheme.onSurface,
       displayColor: scheme.onSurface,
       fontSizeFactor: cfg.bodySize / 14,
@@ -43,6 +44,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: family,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       textTheme: textTheme,

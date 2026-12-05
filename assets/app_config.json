@@ -4,7 +4,7 @@
   "welcomeTitle": "مجتمعك.. ومرامك",
   "welcomeSubtitle": "تواصل، شارك، وابنِ دائرتك بأسلوب عصري يشبهك.",
   "startText": "ابدأ الآن",
-  "font": "",
+  "font": "IBM Plex Sans Arabic",
   "homeStyle": "list",
   "primary": "#6a3df0",
   "secondary": "#ff4f8b",
@@ -63,6 +63,13 @@
     "avatarFemaleHair": "#D4A55A",
     "avatarMaleBg": "#4C6FFF",
     "avatarFemaleBg": "#E0457B",
-    "postFlat": true
+    "postFlat": true,
+    "logoScale": 1.0,
+    "logoDx": 0.0,
+    "logoDy": 0.0,
+    "logoNameFont": "",
+    "logoNameScale": 1.0,
+    "logoNameDx": 0.0,
+    "logoNameDy": 0.0
   }
 }

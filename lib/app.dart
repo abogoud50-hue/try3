@@ -6,6 +6,7 @@ import 'app_studio.dart';
 import 'core/router/app_router.dart';
 import 'core/services/live_notifications.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_controller.dart';
 
 class MaramApp extends ConsumerWidget {
   const MaramApp({super.key});
@@ -14,14 +15,16 @@ class MaramApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
 
-    return ValueListenableBuilder<AppCfg>(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.mode,
+      builder: (context, themeMode, _) => ValueListenableBuilder<AppCfg>(
       valueListenable: AppStudio.config,
       builder: (context, cfg, _) => MaterialApp.router(
         title: cfg.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        themeMode: ThemeMode.system,
+        themeMode: themeMode,
         // العربية + اتجاه RTL تلقائياً
         locale: const Locale('ar'),
         supportedLocales: const [Locale('ar')],
@@ -34,6 +37,7 @@ class MaramApp extends ConsumerWidget {
         builder: (context, child) =>
             LiveNotifications(child: child ?? const SizedBox.shrink()),
         routerConfig: router,
+      ),
       ),
     );
   }

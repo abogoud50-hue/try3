@@ -1,13 +1,28 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'app_studio.dart';
 import 'bootstrap.dart';
+import 'core/theme/theme_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await bootstrap();
   await AppStudio.init();
+  await ThemeController.init();
+  _registerFontLicense();
   runApp(const ProviderScope(child: MaramApp()));
+}
+
+/// يعرض ترخيص خط IBM Plex Sans Arabic (SIL OFL 1.1) في صفحة التراخيص.
+void _registerFontLicense() {
+  LicenseRegistry.addLicense(() async* {
+    try {
+      final text = await rootBundle.loadString('assets/fonts/OFL.txt');
+      yield LicenseEntryWithLineBreaks(['IBM Plex Sans Arabic'], text);
+    } catch (_) {}
+  });
 }

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../app_studio.dart';
+import '../theme/app_fonts.dart';
 
+/// الشعار. كل إعداداته (الحجم، الموضع، خط الاسم وحجمه وموضعه) تأتي من
+/// استوديو التخصيص ← تبويب «الشعار»، وتنطبق على كل الواجهات التي تعرضه.
 class MaramLogo extends StatelessWidget {
   const MaramLogo({
     super.key,
@@ -23,37 +26,44 @@ class MaramLogo extends StatelessWidget {
       );
 
   Widget _build(AppCfg cfg) {
+    final sz = size * cfg.dbl('logoScale');
+    final nameScale = cfg.dbl('logoNameScale');
+    final nameFont = cfg.str('logoNameFont');
+
     final name = cfg.appName.trim();
     final letter = name.isEmpty ? '' : String.fromCharCode(name.runes.first);
-    final mark = Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.32),
-        gradient: light
-            ? null
-            : LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [cfg.primary, cfg.secondary],
-              ),
-        color: light ? Colors.white : null,
-        boxShadow: [
-          BoxShadow(
-            color: cfg.primary.withAlpha(light ? 60 : 90),
-            blurRadius: size * 0.4,
-            offset: Offset(0, size * 0.12),
+    final mark = Transform.translate(
+      offset: Offset(cfg.dbl('logoDx'), cfg.dbl('logoDy')),
+      child: Container(
+        width: sz,
+        height: sz,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(sz * 0.32),
+          gradient: light
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [cfg.primary, cfg.secondary],
+                ),
+          color: light ? Colors.white : null,
+          boxShadow: [
+            BoxShadow(
+              color: cfg.primary.withAlpha(light ? 60 : 90),
+              blurRadius: sz * 0.4,
+              offset: Offset(0, sz * 0.12),
+            ),
+          ],
+        ),
+        child: Text(
+          letter,
+          style: TextStyle(
+            fontSize: sz * 0.66,
+            fontWeight: FontWeight.w900,
+            height: 1,
+            color: light ? cfg.primary : Colors.white,
           ),
-        ],
-      ),
-      child: Text(
-        letter,
-        style: TextStyle(
-          fontSize: size * 0.66,
-          fontWeight: FontWeight.w900,
-          height: 1,
-          color: light ? cfg.primary : Colors.white,
         ),
       ),
     );
@@ -64,31 +74,40 @@ class MaramLogo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         mark,
-        SizedBox(width: size * 0.28),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              cfg.appName,
-              style: TextStyle(
-                fontSize: size * 0.5,
-                fontWeight: FontWeight.w900,
-                height: 1.1,
-                color: light ? Colors.white : null,
+        SizedBox(width: sz * 0.28),
+        Transform.translate(
+          offset: Offset(cfg.dbl('logoNameDx'), cfg.dbl('logoNameDy')),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                cfg.appName,
+                style: AppFonts.style(
+                  nameFont,
+                  TextStyle(
+                    fontSize: sz * 0.5 * nameScale,
+                    fontWeight: FontWeight.w900,
+                    height: 1.1,
+                    color: light ? Colors.white : null,
+                  ),
+                ),
               ),
-            ),
-            Text(
-              cfg.appNameEn,
-              style: TextStyle(
-                fontSize: size * 0.2,
-                letterSpacing: size * 0.07,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
-                color: light ? Colors.white70 : cfg.primary,
+              Text(
+                cfg.appNameEn,
+                style: AppFonts.style(
+                  nameFont,
+                  TextStyle(
+                    fontSize: sz * 0.2 * nameScale,
+                    letterSpacing: sz * 0.07,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                    color: light ? Colors.white70 : cfg.primary,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );

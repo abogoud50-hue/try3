@@ -7,7 +7,7 @@
 //        flutter:
 //          assets:
 //            - assets/app_config.json
-//     (والخطوط إن أردت: أضفها في pubspec ثم أضف اسمها في kFonts أدناه)
+//     (الخطوط: مكتبة الخطوط في lib/core/theme/app_fonts.dart)
 //  2) في main.dart:
 //        void main() async {
 //          WidgetsFlutterBinding.ensureInitialized();
@@ -32,10 +32,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'core/theme/app_fonts.dart';
+import 'core/theme/theme_controller.dart';
+import 'core/widgets/maram_logo.dart';
 
 /// المحرر يظهر أثناء التطوير (debug) فقط، ويختفي تلقائياً في نسخة
 /// الإنتاج (flutter build apk). لا حاجة لتغيير أي شيء يدوياً.
@@ -44,8 +49,7 @@ const bool kEnableStudio = true;
 
 const String kConfigAsset = 'assets/app_config.json';
 
-/// الخطوط المتاحة ('' = خط النظام). أضف أسماء الخطوط المعرّفة في pubspec.
-const List<String> kFonts = ['', 'Cairo', 'Tajawal'];
+// الخطوط: انظر مكتبة الخطوط في core/theme/app_fonts.dart
 
 const Map<String, IconData> kIcons = {
   'explore': Icons.explore,
@@ -109,6 +113,14 @@ const Map<String, dynamic> kUiDefaults = {
   'avatarFemaleHair': '#5A3825',
   'avatarMaleBg': '#4C6FFF',
   'avatarFemaleBg': '#FF6FA5',
+  // الشعار (تبويب «الشعار» في الاستوديو)
+  'logoScale': 1.0,
+  'logoDx': 0.0,
+  'logoDy': 0.0,
+  'logoNameFont': '', // '' = نفس خط التطبيق
+  'logoNameScale': 1.0,
+  'logoNameDx': 0.0,
+  'logoNameDy': 0.0,
 };
 
 class AppCfg {
@@ -151,7 +163,7 @@ class AppCfg {
         welcomeTitle: 'مجتمعك.. ومرامك',
         welcomeSubtitle: 'تواصل، شارك، وابنِ دائرتك بأسلوب عصري يشبهك.',
         startText: 'ابدأ الآن',
-        font: '',
+        font: AppFonts.plexKey,
         homeStyle: 'grid',
         primary: const Color(0xFF6A3DF0),
         secondary: const Color(0xFFFF4F8B),
@@ -221,28 +233,30 @@ class AppCfg {
   AppCfg copy() => AppCfg.fromJson(toJson());
 
   ThemeData get theme {
-    final f = font.isEmpty ? null : font;
+    final fam = AppFonts.embeddedFamily(font);
     return ThemeData(
       useMaterial3: true,
-      fontFamily: f,
+      fontFamily: fam,
       colorScheme: ColorScheme.fromSeed(
         seedColor: primary,
         primary: primary,
         secondary: secondary,
       ),
       scaffoldBackgroundColor: background,
-      textTheme: ThemeData.light()
-          .textTheme
-          .apply(bodyColor: text, displayColor: text, fontFamily: f)
+      textTheme: AppFonts.textTheme(font, ThemeData.light().textTheme)
+          .apply(bodyColor: text, displayColor: text)
           .apply(fontSizeFactor: bodySize / 14),
       appBarTheme: AppBarTheme(
         backgroundColor: primary,
         foregroundColor: Colors.white,
-        titleTextStyle: TextStyle(
+        titleTextStyle: AppFonts.style(
+          font,
+          TextStyle(
             fontSize: titleSize,
             fontWeight: FontWeight.bold,
-            fontFamily: f,
-            color: Colors.white),
+            color: Colors.white,
+          ),
+        ),
       ),
     );
   }
@@ -589,7 +603,7 @@ class StudioEditor extends StatelessWidget {
     return ValueListenableBuilder<AppCfg>(
       valueListenable: AppStudio.config,
       builder: (context, c, _) => DefaultTabController(
-        length: 5,
+        length: 6,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('استوديو التخصيص'),
@@ -630,9 +644,10 @@ class StudioEditor extends StatelessWidget {
                   ),
                 ),
               ),
-              const TabBar(tabs: [
+              const TabBar(isScrollable: true, tabs: [
                 Tab(text: 'الألوان'),
                 Tab(text: 'الخطوط'),
+                Tab(text: 'الشعار'),
                 Tab(text: 'الأقسام'),
                 Tab(text: 'الرئيسية'),
                 Tab(text: 'الواجهة'),
@@ -641,6 +656,7 @@ class StudioEditor extends StatelessWidget {
                 child: TabBarView(children: [
                   _ColorsTab(c),
                   _FontsTab(c),
+                  _LogoTab(c),
                   _SectionsTab(c),
                   _HomeTab(c),
                   _UiTab(c),
@@ -655,86 +671,273 @@ class StudioEditor extends StatelessWidget {
 }
 
 // --- الألوان ---
-class _ColorsTab extends StatelessWidget {
+class _ColorsTab extends StatefulWidget {
   final AppCfg c;
   const _ColorsTab(this.c);
   @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          _ColorPick('اللون الأساسي', c.primary,
-              (v) => AppStudio.update((x) => x.primary = v)),
-          _ColorPick('اللون الثانوي', c.secondary,
-              (v) => AppStudio.update((x) => x.secondary = v)),
-          _ColorPick('الخلفية', c.background,
-              (v) => AppStudio.update((x) => x.background = v)),
-          _ColorPick('لون النص', c.text,
-              (v) => AppStudio.update((x) => x.text = v)),
-        ],
+  State<_ColorsTab> createState() => _ColorsTabState();
+}
+
+class _ColorsTabState extends State<_ColorsTab> {
+  static const _labels = [
+    'اللون الأساسي',
+    'اللون الثانوي',
+    'الخلفية',
+    'لون النص',
+  ];
+  static const _palette = [
+    0xFF6A3DF0, 0xFFFF4F8B, 0xFF1565C0, 0xFF00897B, 0xFF2E7D32,
+    0xFFEF6C00, 0xFFC62828, 0xFF37474F, 0xFF000000, 0xFFFFFFFF,
+    0xFFFAF7F2, 0xFF17142B,
+  ];
+
+  int _sel = 0;
+  int _rev = 0; // يتغير عند التحريك/الاختيار ليُحدّث حقل HEX
+  HSVColor _hsv = HSVColor.fromColor(const Color(0xFF6A3DF0));
+
+  Color _get(AppCfg c, int i) =>
+      [c.primary, c.secondary, c.background, c.text][i];
+
+  void _set(int i, Color v) => AppStudio.update((x) {
+        switch (i) {
+          case 0:
+            x.primary = v;
+          case 1:
+            x.secondary = v;
+          case 2:
+            x.background = v;
+          default:
+            x.text = v;
+        }
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final cur = _get(c, _sel);
+    // إن تغيّر اللون من خارج العجلة (HEX/لوحة جاهزة) نعيد حساب HSV
+    if (_hsv.toColor().value != cur.value) _hsv = HSVColor.fromColor(cur);
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        const Text('المظهر', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        ValueListenableBuilder<ThemeMode>(
+          valueListenable: ThemeController.mode,
+          builder: (_, m, __) => SegmentedButton<ThemeMode>(
+            showSelectedIcon: false,
+            segments: [
+              for (final t in ThemeMode.values)
+                ButtonSegment(
+                  value: t,
+                  label: Text(ThemeController.label(t)),
+                  icon: Icon(ThemeController.icon(t)),
+                ),
+            ],
+            selected: {m},
+            onSelectionChanged: (s) => ThemeController.set(s.first),
+          ),
+        ),
+        const SizedBox(height: 22),
+        const Text('اختر اللون ثم حرّك العجلة',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (var i = 0; i < _labels.length; i++)
+              ChoiceChip(
+                avatar: CircleAvatar(
+                  radius: 9,
+                  backgroundColor: _get(c, i),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.black26),
+                    ),
+                  ),
+                ),
+                label: Text(_labels[i]),
+                selected: _sel == i,
+                onSelected: (_) => setState(() {
+                  _sel = i;
+                  _rev++;
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: ColorWheel(
+            hsv: _hsv,
+            size: 240,
+            onChanged: (h) {
+              setState(() {
+                _hsv = h;
+                _rev++;
+              });
+              _set(_sel, h.toColor());
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Icon(Icons.brightness_low, size: 20),
+            Expanded(
+              child: Slider(
+                value: _hsv.value,
+                onChanged: (v) {
+                  final h = _hsv.withValue(v);
+                  setState(() {
+                    _hsv = h;
+                    _rev++;
+                  });
+                  _set(_sel, h.toColor());
+                },
+              ),
+            ),
+            const Icon(Icons.brightness_high, size: 20),
+          ],
+        ),
+        TextFormField(
+          key: ValueKey('hex-$_sel-$_rev'),
+          initialValue: AppCfg._hex(cur).substring(1),
+          textDirection: TextDirection.ltr,
+          maxLength: 6,
+          decoration: const InputDecoration(
+              prefixText: '#', labelText: 'كود اللون (HEX)', counterText: ''),
+          onChanged: (t) {
+            final v = int.tryParse(t, radix: 16);
+            if (t.length == 6 && v != null) {
+              _set(_sel, Color(0xFF000000 | v));
+            }
+          },
+        ),
+        const SizedBox(height: 16),
+        const Text('ألوان جاهزة'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final v in _palette)
+              GestureDetector(
+                onTap: () {
+                  setState(() => _rev++);
+                  _set(_sel, Color(v));
+                },
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Color(v),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: cur.value == v ? Colors.orange : Colors.black26,
+                      width: cur.value == v ? 3 : 1,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// عجلة ألوان حقيقية: الزاوية = درجة اللون (Hue)، والبعد عن المركز = التشبّع.
+class ColorWheel extends StatelessWidget {
+  final HSVColor hsv;
+  final ValueChanged<HSVColor> onChanged;
+  final double size;
+  const ColorWheel({
+    super.key,
+    required this.hsv,
+    required this.onChanged,
+    this.size = 240,
+  });
+
+  void _update(Offset p) {
+    final r = size / 2;
+    final d = p - Offset(r, r);
+    var hue = math.atan2(d.dy, d.dx) * 180 / math.pi;
+    if (hue < 0) hue += 360;
+    final sat = (d.distance / r).clamp(0.0, 1.0);
+    onChanged(hsv.withHue(hue % 360).withSaturation(sat));
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: GestureDetector(
+          onPanDown: (d) => _update(d.localPosition),
+          onPanUpdate: (d) => _update(d.localPosition),
+          child: CustomPaint(painter: _WheelPainter(hsv)),
+        ),
       );
 }
 
-class _ColorPick extends StatelessWidget {
-  final String label;
-  final Color color;
-  final ValueChanged<Color> onChanged;
-  const _ColorPick(this.label, this.color, this.onChanged);
-
-  static const palette = [
-    0xFF6A1B9A, 0xFF1565C0, 0xFF00897B, 0xFF2E7D32, 0xFFEF6C00,
-    0xFFC62828, 0xFF37474F, 0xFF000000, 0xFFFFFFFF, 0xFFF5F5F5,
-  ];
+class _WheelPainter extends CustomPainter {
+  final HSVColor hsv;
+  _WheelPainter(this.hsv);
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: palette
-                  .map((v) => GestureDetector(
-                        onTap: () => onChanged(Color(v)),
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: Color(v),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                                color: color.value == v
-                                    ? Colors.orange
-                                    : Colors.black26,
-                                width: color.value == v ? 3 : 1),
-                          ),
-                        ),
-                      ))
-                  .toList(),
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              key: ValueKey('$label-hex'),
-              initialValue: AppCfg._hex(color).substring(1),
-              textDirection: TextDirection.ltr,
-              maxLength: 6,
-              decoration: const InputDecoration(
-                  prefixText: '#',
-                  labelText: 'كود اللون (HEX)',
-                  counterText: ''),
-              onChanged: (s) {
-                final v = int.tryParse(s, radix: 16);
-                if (s.length == 6 && v != null) {
-                  onChanged(Color(0xFF000000 | v));
-                }
-              },
-            ),
-          ],
-        ),
-      );
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final center = rect.center;
+    final radius = size.width / 2;
+
+    // درجات اللون حول الدائرة
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = SweepGradient(colors: [
+          for (var h = 0; h <= 360; h += 30)
+            HSVColor.fromAHSV(1, h.toDouble() % 360, 1, 1).toColor(),
+        ]).createShader(rect),
+    );
+    // التشبّع: أبيض في المركز يتلاشى نحو الحافة
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Colors.white, Colors.white.withAlpha(0)],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+    // السطوع: تعتيم بحسب القيمة
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()..color = Colors.black.withAlpha(((1 - hsv.value) * 255).round()),
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = Colors.black26,
+    );
+
+    // المؤشر القابل للتحريك
+    final a = hsv.hue * math.pi / 180;
+    final pos = center +
+        Offset(math.cos(a), math.sin(a)) * (hsv.saturation * radius);
+    canvas.drawCircle(
+        pos, 15, Paint()..color = Colors.black.withAlpha(60)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    canvas.drawCircle(pos, 13, Paint()..color = Colors.white);
+    canvas.drawCircle(pos, 10, Paint()..color = hsv.toColor());
+  }
+
+  @override
+  bool shouldRepaint(_WheelPainter old) => old.hsv != hsv;
 }
 
 // --- الخطوط ---
@@ -742,41 +945,171 @@ class _FontsTab extends StatelessWidget {
   final AppCfg c;
   const _FontsTab(this.c);
   @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          const Text('نوع الخط',
-              style: TextStyle(fontWeight: FontWeight.bold)),
-          Wrap(
-            spacing: 8,
-            children: kFonts
-                .map((f) => ChoiceChip(
-                      label: Text(f.isEmpty ? 'النظام' : f),
-                      selected: c.font == f,
-                      onSelected: (_) =>
-                          AppStudio.update((x) => x.font = f),
-                    ))
-                .toList(),
+  Widget build(BuildContext context) {
+    final cur = AppFonts.normalize(c.font);
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        const Text('مكتبة الخطوط',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        const Text(
+          'IBM Plex Sans Arabic مُضمَّن داخل التطبيق بترخيص SIL OFL، '
+          'ويُطبَّق الخط المختار على جميع الواجهات.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: AppFonts.library
+              .map((f) => ChoiceChip(
+                    label: Text(f.label),
+                    selected: cur == f.key,
+                    onSelected: (_) => AppStudio.update((x) => x.font = f.key),
+                  ))
+              .toList(),
+        ),
+        const SizedBox(height: 14),
+        for (final w in const [300, 400, 500, 600, 700])
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Text(
+              'مرام – تجربة الخط بوزن $w  Aa 123',
+              style: AppFonts.style(
+                cur,
+                TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.values[w ~/ 100 - 1],
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 20),
-          Text('حجم النص: ${c.bodySize.toStringAsFixed(0)}'),
-          Slider(
-            value: c.bodySize,
-            min: 12,
-            max: 22,
-            divisions: 10,
-            onChanged: (v) => AppStudio.update((x) => x.bodySize = v),
+        const SizedBox(height: 20),
+        Text('حجم النص: ${c.bodySize.toStringAsFixed(0)}'),
+        Slider(
+          value: c.bodySize,
+          min: 12,
+          max: 22,
+          divisions: 10,
+          onChanged: (v) => AppStudio.update((x) => x.bodySize = v),
+        ),
+        Text('حجم العناوين: ${c.titleSize.toStringAsFixed(0)}'),
+        Slider(
+          value: c.titleSize,
+          min: 18,
+          max: 36,
+          divisions: 18,
+          onChanged: (v) => AppStudio.update((x) => x.titleSize = v),
+        ),
+      ],
+    );
+  }
+}
+
+// --- الشعار (قائمة مستقلة) ---
+class _LogoTab extends StatelessWidget {
+  final AppCfg c;
+  const _LogoTab(this.c);
+
+  static const _keys = [
+    'logoScale', 'logoDx', 'logoDy', 'logoNameFont',
+    'logoNameScale', 'logoNameDx', 'logoNameDy',
+  ];
+
+  Widget _slider(String label, String k, double min, double max,
+      {String unit = ''}) {
+    final v = c.dbl(k).clamp(min, max).toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$label: ${v.toStringAsFixed(unit == '×' ? 2 : 0)}$unit'),
+        Slider(
+          value: v,
+          min: min,
+          max: max,
+          onChanged: (x) => AppStudio.update((u) => u.ui[k] = x),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nameFont = c.str('logoNameFont');
+    Widget box(Widget child, {Gradient? g, Color? color}) => Expanded(
+          child: Container(
+            height: 150,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: g,
+              color: color,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.black12),
+            ),
+            child: child,
           ),
-          Text('حجم العناوين: ${c.titleSize.toStringAsFixed(0)}'),
-          Slider(
-            value: c.titleSize,
-            min: 18,
-            max: 36,
-            divisions: 18,
-            onChanged: (v) => AppStudio.update((x) => x.titleSize = v),
-          ),
-        ],
-      );
+        );
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Row(
+          children: [
+            box(const MaramLogo(size: 54, light: true),
+                g: LinearGradient(colors: [c.primary, c.secondary])),
+            const SizedBox(width: 10),
+            box(const MaramLogo(size: 54), color: c.background),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'تنطبق هذه الإعدادات على الشعار في كل الواجهات '
+          '(الترحيب، تسجيل الدخول، الرئيسية).',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+        const Text('الشعار (الأيقونة)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        _slider('الحجم', 'logoScale', 0.5, 2.0, unit: '×'),
+        _slider('الموضع أفقياً (يسار/يمين)', 'logoDx', -80, 80),
+        _slider('الموضع عمودياً (أعلى/أسفل)', 'logoDy', -60, 60),
+        const Divider(height: 28),
+        const Text('اسم الشعار',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('مثل خط التطبيق'),
+              selected: nameFont.isEmpty,
+              onSelected: (_) =>
+                  AppStudio.update((x) => x.ui['logoNameFont'] = ''),
+            ),
+            for (final f in AppFonts.library)
+              ChoiceChip(
+                label: Text(f.label),
+                selected: nameFont == f.key,
+                onSelected: (_) =>
+                    AppStudio.update((x) => x.ui['logoNameFont'] = f.key),
+              ),
+          ],
+        ),
+        _slider('حجم الاسم', 'logoNameScale', 0.5, 2.0, unit: '×'),
+        _slider('الموضع أفقياً (يسار/يمين)', 'logoNameDx', -80, 80),
+        _slider('الموضع عمودياً (أعلى/أسفل)', 'logoNameDy', -40, 40),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.restore),
+          label: const Text('إعادة ضبط الشعار'),
+          onPressed: () => AppStudio.update((x) {
+            for (final k in _keys) {
+              x.ui.remove(k);
+            }
+          }),
+        ),
+      ],
+    );
+  }
 }
 
 // --- الأقسام ---
