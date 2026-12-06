@@ -434,27 +434,20 @@ class SupabaseSocialRepository implements SocialRepository {
         .select('$cols author:profiles!author_id($_profileCols)')
         .gte('created_at', since)
         .order('created_at', ascending: true);
-    // أعمدة تُضاف تدريجياً مع update14/15/16؛ نجرّب الأكمل ثم نتراجع.
-    const base = 'id,text,created_at,image_url,';
-    const colSets = <String>[
-      '${base}text_dx,text_dy,text_scale,bg_color,text_font,text_color,'
-          'img_dx,img_dy,img_scale,',
-      '${base}text_dx,text_dy,text_scale,bg_color,text_font,text_color,',
-      '${base}text_dx,text_dy,text_scale,bg_color,',
-      base,
-    ];
-    List<Map<String, dynamic>>? loaded;
-    Object? lastError;
-    for (final cols in colSets) {
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await fetchRows('id,text,created_at,image_url,text_dx,text_dy,'
+          'text_scale,bg_color,text_font,text_color,');
+    } catch (_) {
       try {
-        loaded = await fetchRows(cols);
-        break;
-      } catch (e) {
-        lastError = e;
+        // احتياط: قبل تشغيل update15.sql
+        rows = await fetchRows(
+            'id,text,created_at,image_url,text_dx,text_dy,text_scale,bg_color,');
+      } catch (_) {
+        // احتياط: قبل تشغيل update14.sql
+        rows = await fetchRows('id,text,created_at,image_url,');
       }
     }
-    if (loaded == null) throw lastError ?? Exception('stories');
-    final rows = loaded;
 
     // قصص أخفيتُها
     final hidden = <String>{};
@@ -517,9 +510,6 @@ class SupabaseSocialRepository implements SocialRepository {
           bgColor: (r['bg_color'] as num?)?.toInt(),
           textFont: r['text_font'] as String?,
           textColor: (r['text_color'] as num?)?.toInt(),
-          imgDx: (r['img_dx'] as num?)?.toDouble() ?? 0,
-          imgDy: (r['img_dy'] as num?)?.toDouble() ?? 0,
-          imgScale: (r['img_scale'] as num?)?.toDouble() ?? 1.0,
           viewCount: counts[sid] ?? 0,
           viewed: u.id == me || viewed.contains(sid),
           myReaction: mine[sid],
@@ -548,9 +538,6 @@ class SupabaseSocialRepository implements SocialRepository {
     int? bgColor,
     String? textFont,
     int? textColor,
-    double? imgDx,
-    double? imgDy,
-    double? imgScale,
   }) async {
     await _sb.from('stories').insert({
       'text': text,
@@ -561,9 +548,6 @@ class SupabaseSocialRepository implements SocialRepository {
       if (bgColor != null) 'bg_color': bgColor,
       if (textFont != null) 'text_font': textFont,
       if (textColor != null) 'text_color': textColor,
-      if (imgDx != null) 'img_dx': imgDx,
-      if (imgDy != null) 'img_dy': imgDy,
-      if (imgScale != null) 'img_scale': imgScale,
     });
   }
 

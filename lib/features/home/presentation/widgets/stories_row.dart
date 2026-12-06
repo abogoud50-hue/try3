@@ -292,11 +292,11 @@ class _OwnStoryMenu extends StatelessWidget {
   final Offset center;
   final List<_MenuItem> items;
 
-  static const double _chipW = 118;
+  static const double _chipW = 122;
   static const double _chipH = 34;
 
   // إزاحات الشرائح بالنسبة لمركز الدائرة نحو منتصف الشاشة: سلّم مائل.
-  static const _offsets = <Offset>[Offset(100, -2), Offset(82, 44), Offset(40, 84)];
+  static const _offsets = <Offset>[Offset(98, -2), Offset(72, 42), Offset(46, 86)];
 
   @override
   Widget build(BuildContext context) {
@@ -363,24 +363,25 @@ class _OptionChip extends StatelessWidget {
         child: Opacity(
           opacity: item.enabled ? 1 : 0.5,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
               color: context.colors.surface,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: c.withAlpha(150)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon(item.icon, size: 15, color: c),
-                const SizedBox(width: 6),
+                AppIcon(item.icon, size: 16, color: c),
+                const SizedBox(width: 7),
                 Flexible(
                   child: Text(
                     item.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.textStyles.labelMedium?.copyWith(
-                        color: c, fontSize: 12, fontWeight: FontWeight.w700),
+                    style: context.textStyles.labelLarge
+                        ?.copyWith(
+                        color: c, fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
                 ),
               ],

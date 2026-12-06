@@ -17,9 +17,6 @@ class Story {
     this.bgColor,
     this.textFont,
     this.textColor,
-    this.imgDx = 0,
-    this.imgDy = 0,
-    this.imgScale = 1.0,
   });
 
   final String id;
@@ -38,7 +35,7 @@ class Story {
   /// صورة القصة (اختيارية).
   final String? imageUrl;
 
-  /// موضع مركز النص اليدوي (-1..1 من الشاشة) — null = التخطيط الافتراضي القديم.
+  /// موضع النص اليدوي (محاذاة من -1 إلى 1) — null = التخطيط الافتراضي القديم.
   final double? textDx;
   final double? textDy;
 
@@ -53,11 +50,6 @@ class Story {
 
   /// لون النص (ARGB) — null = تلقائي حسب الخلفية.
   final int? textColor;
-
-  /// موضع الصورة (إزاحة عن المركز -1..1) وحجمها (معامل).
-  final double imgDx;
-  final double imgDy;
-  final double imgScale;
 
   bool get hasCustomText => textDx != null && textDy != null;
 
@@ -81,9 +73,6 @@ class Story {
         bgColor: bgColor,
         textFont: textFont,
         textColor: textColor,
-        imgDx: imgDx,
-        imgDy: imgDy,
-        imgScale: imgScale,
       );
 }
 

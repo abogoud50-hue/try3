@@ -84,9 +84,6 @@ abstract class SocialRepository {
     int? bgColor,
     String? textFont,
     int? textColor,
-    double? imgDx,
-    double? imgDy,
-    double? imgScale,
   });
   Future<void> deleteStory(String id);
   Future<void> markStoryViewed(String id);
@@ -152,9 +149,6 @@ class NoopSocialRepository implements SocialRepository {
     int? bgColor,
     String? textFont,
     int? textColor,
-    double? imgDx,
-    double? imgDy,
-    double? imgScale,
   }) async {}
   @override
   Future<void> deleteStory(String id) async {}
