@@ -11,6 +11,10 @@ class Story {
     this.viewed = false,
     this.myReaction,
     this.imageUrl,
+    this.textDx,
+    this.textDy,
+    this.textScale = 1.0,
+    this.bgColor,
   });
 
   final String id;
@@ -29,6 +33,18 @@ class Story {
   /// صورة القصة (اختيارية).
   final String? imageUrl;
 
+  /// موضع النص اليدوي (محاذاة من -1 إلى 1) — null = التخطيط الافتراضي القديم.
+  final double? textDx;
+  final double? textDy;
+
+  /// معامل حجم النص (1.0 = الحجم الافتراضي).
+  final double textScale;
+
+  /// لون خلفية القصة (ARGB) — null = التدرّج القديم بلون المستخدم.
+  final int? bgColor;
+
+  bool get hasCustomText => textDx != null && textDy != null;
+
   bool get hasImage => imageUrl != null && imageUrl!.isNotEmpty;
 
   DateTime get expiresAt => createdAt.add(storyLifetime);
@@ -43,6 +59,10 @@ class Story {
         viewed: viewed ?? this.viewed,
         myReaction: clearReaction ? null : (myReaction ?? this.myReaction),
         imageUrl: imageUrl,
+        textDx: textDx,
+        textDy: textDy,
+        textScale: textScale,
+        bgColor: bgColor,
       );
 }
 

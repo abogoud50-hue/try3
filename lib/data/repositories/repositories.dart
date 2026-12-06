@@ -75,7 +75,14 @@ abstract class SocialRepository {
   Future<Set<String>> followingIds();
   Future<void> setFollow(String userId, bool follow);
   Future<List<StoryGroup>> stories();
-  Future<void> addStory(String text, {String? imageUrl});
+  Future<void> addStory(
+    String text, {
+    String? imageUrl,
+    double? textDx,
+    double? textDy,
+    double? textScale,
+    int? bgColor,
+  });
   Future<void> deleteStory(String id);
   Future<void> markStoryViewed(String id);
   Future<void> reactToStory(String id, String? emoji);
@@ -131,7 +138,14 @@ class NoopSocialRepository implements SocialRepository {
   @override
   Future<List<StoryGroup>> stories() async => const [];
   @override
-  Future<void> addStory(String text, {String? imageUrl}) async {}
+  Future<void> addStory(
+    String text, {
+    String? imageUrl,
+    double? textDx,
+    double? textDy,
+    double? textScale,
+    int? bgColor,
+  }) async {}
   @override
   Future<void> deleteStory(String id) async {}
   @override

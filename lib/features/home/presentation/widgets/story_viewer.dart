@@ -14,6 +14,7 @@ import '../../../../data/models/story.dart';
 import '../../../../data/providers.dart';
 import 'story_composer_screen.dart';
 import 'story_privacy_sheet.dart';
+import 'story_style.dart';
 
 const _storySeconds = 6;
 const _reactionEmojis = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
@@ -354,12 +355,64 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     }
   }
 
+  /// قصة بنص موضوع يدوياً: الصورة في الوسط والنص بالموضع والحجم اللذين
+  /// اختارهما صاحب القصة.
+  Widget _customLayout(Story s, Color fg) {
+    final cfg = AppStudio.config.value;
+    final w = MediaQuery.sizeOf(context).width;
+    final fontPx = cfg.dbl(s.hasImage ? 'storyTextSizeImg' : 'storyTextSize') *
+        s.textScale *
+        storyFontFactor(w);
+    return Stack(
+      children: [
+        if (s.hasImage)
+          Positioned.fill(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.network(
+                    s.imageUrl!,
+                    fit: BoxFit.contain,
+                    width: double.infinity,
+                    errorBuilder: (_, __, ___) => const AppIcon(
+                        Icons.broken_image_outlined,
+                        size: 56,
+                        color: Colors.white54),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: Align(
+            alignment: Alignment(s.textDx!, s.textDy!),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: w - 64),
+              child: Text(
+                s.text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: fontPx,
+                  fontWeight: FontWeight.w800,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// نص القصة: يُختصر إذا طال، و«عرض المزيد» يمدّده في مكانه
   /// داخل صندوق قابل للتمرير (بلا شاشة منبثقة).
-  Widget _storyText(Story s) {
+  Widget _storyText(Story s, Color fg) {
     final cfg = AppStudio.config.value;
     final style = TextStyle(
-      color: Colors.white,
+      color: fg,
       fontSize:
           cfg.dbl(s.hasImage ? 'storyTextSizeImg' : 'storyTextSize'),
       fontWeight: FontWeight.w800,
@@ -576,15 +629,18 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     final g = widget.group;
     final base = Color(g.user.colorValue);
     final s = _story;
+    final fg = storyForeground(s.bgColor);
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [base, Colors.black87],
-        ),
-      ),
+      decoration: s.bgColor != null
+          ? BoxDecoration(color: Color(s.bgColor!))
+          : BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [base, Colors.black87],
+              ),
+            ),
       child: Stack(
         children: [
           // المحتوى + اللمس
@@ -599,7 +655,9 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                 onPointerDown: _onDown,
                 onPointerUp: _onUp,
                 onPointerCancel: _onCancel,
-                child: Center(
+                child: s.hasCustomText && s.text.isNotEmpty
+                    ? _customLayout(s, fg)
+                    : Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 32),
                     child: Column(
@@ -621,7 +679,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                           ),
                         if (s.hasImage && s.text.isNotEmpty)
                           const SizedBox(height: 16),
-                        if (s.text.isNotEmpty) _storyText(s),
+                        if (s.text.isNotEmpty) _storyText(s, fg),
                       ],
                     ),
                   ),
@@ -657,19 +715,17 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                                             LinearProgressIndicator(
                                           value: _ac.value,
                                           minHeight: 3,
-                                          backgroundColor: Colors.white30,
+                                          backgroundColor: fg.withAlpha(60),
                                           valueColor:
-                                              const AlwaysStoppedAnimation(
-                                                  Colors.white),
+                                              AlwaysStoppedAnimation(fg),
                                         ),
                                       )
                                     : LinearProgressIndicator(
                                         value: k < _i ? 1 : 0,
                                         minHeight: 3,
-                                        backgroundColor: Colors.white30,
+                                        backgroundColor: fg.withAlpha(60),
                                         valueColor:
-                                            const AlwaysStoppedAnimation(
-                                                Colors.white),
+                                            AlwaysStoppedAnimation(fg),
                                       ),
                               ),
                             ),
@@ -692,22 +748,21 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                                 g.user.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: fg,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                               Text(
                                 timeAgoAr(s.createdAt),
-                                style: const TextStyle(
-                                    color: Colors.white70, fontSize: 12),
+                                style: TextStyle(
+                                    color: fg.withAlpha(180), fontSize: 12),
                               ),
                             ],
                           ),
                         ),
                         PopupMenuButton<String>(
-                          icon: const AppIcon(Icons.more_vert_rounded,
-                              color: Colors.white),
+                          icon: AppIcon(Icons.more_vert_rounded, color: fg),
                           onOpened: _hold,
                           onCanceled: _release,
                           onSelected: (v) {
@@ -743,8 +798,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                                 ],
                         ),
                         IconButton(
-                          icon: const AppIcon(Icons.close_rounded,
-                              color: Colors.white),
+                          icon: AppIcon(Icons.close_rounded, color: fg),
                           onPressed: widget.onClose,
                         ),
                       ],

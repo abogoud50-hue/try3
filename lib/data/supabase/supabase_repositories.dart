@@ -429,12 +429,19 @@ class SupabaseSocialRepository implements SocialRepository {
     final me = _myId;
     final since =
         DateTime.now().toUtc().subtract(storyLifetime).toIso8601String();
-    final rows = await _sb
+    Future<List<Map<String, dynamic>>> fetchRows(String cols) => _sb
         .from('stories')
-        .select('id,text,created_at,image_url,'
-            'author:profiles!author_id($_profileCols)')
+        .select('$cols author:profiles!author_id($_profileCols)')
         .gte('created_at', since)
         .order('created_at', ascending: true);
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await fetchRows(
+          'id,text,created_at,image_url,text_dx,text_dy,text_scale,bg_color,');
+    } catch (_) {
+      // احتياط: إن لم يُشغَّل update14.sql بعد تبقى القصص تعمل.
+      rows = await fetchRows('id,text,created_at,image_url,');
+    }
 
     // قصص أخفيتُها
     final hidden = <String>{};
@@ -491,6 +498,10 @@ class SupabaseSocialRepository implements SocialRepository {
           text: (r['text'] as String?) ?? '',
           createdAt: _time(r['created_at']),
           imageUrl: r['image_url'] as String?,
+          textDx: (r['text_dx'] as num?)?.toDouble(),
+          textDy: (r['text_dy'] as num?)?.toDouble(),
+          textScale: (r['text_scale'] as num?)?.toDouble() ?? 1.0,
+          bgColor: (r['bg_color'] as num?)?.toInt(),
           viewCount: counts[sid] ?? 0,
           viewed: u.id == me || viewed.contains(sid),
           myReaction: mine[sid],
@@ -510,10 +521,21 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<void> addStory(String text, {String? imageUrl}) async {
+  Future<void> addStory(
+    String text, {
+    String? imageUrl,
+    double? textDx,
+    double? textDy,
+    double? textScale,
+    int? bgColor,
+  }) async {
     await _sb.from('stories').insert({
       'text': text,
       if (imageUrl != null) 'image_url': imageUrl,
+      if (textDx != null) 'text_dx': textDx,
+      if (textDy != null) 'text_dy': textDy,
+      if (textScale != null) 'text_scale': textScale,
+      if (bgColor != null) 'bg_color': bgColor,
     });
   }
 
