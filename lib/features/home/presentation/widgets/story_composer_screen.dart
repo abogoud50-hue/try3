@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -9,9 +8,9 @@ import '../../../../app_studio.dart';
 import '../../../../core/icons/app_icons.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/theme/theme_x.dart';
-import '../../../../core/widgets/image_editor.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/providers.dart';
+import 'story_image_editor.dart';
 import 'story_privacy_sheet.dart';
 import 'story_style.dart';
 
@@ -52,11 +51,20 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
   String _font = AppFonts.plexKey;
   Color? _textColor;
 
-  /// موضع النص (محاذاة -1..1) وحجمه (معامل). يتحكم بهما المستخدم يدوياً.
-  double _ax = 0;
-  double _ay = 0;
+  /// مركز النص (-1..1 من الشاشة) وحجمه (معامل). يتحكم بهما المستخدم يدوياً.
+  double _tx = 0;
+  double _ty = 0;
   double _scale = 1;
-  double _startScale = 1;
+
+  /// إزاحة الصورة عن المركز (-1..1) وحجمها.
+  double _imgDx = 0;
+  double _imgDy = 0;
+  double _imgScale = 1;
+
+  /// العنصر الذي يتحكم به السحب/القرص/الشريط.
+  _Target _target = _Target.text;
+  double _s0 = 1;
+  int _lastCount = 0;
   bool _posTouched = false;
 
   @override
@@ -78,15 +86,21 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
   void _setImage(Uint8List? bytes) {
     setState(() {
       _image = bytes;
+      _imgDx = 0;
+      _imgDy = 0;
+      _imgScale = 1;
       if (bytes != null) {
         _mime = 'image/png';
         if (!_posTouched) {
-          _ax = 0;
-          _ay = 0.8; // التعليق أسفل الصورة افتراضياً
+          _tx = 0;
+          _ty = 0.7; // التعليق أسفل الصورة افتراضياً
         }
-      } else if (!_posTouched) {
-        _ax = 0;
-        _ay = 0;
+      } else {
+        _target = _Target.text;
+        if (!_posTouched) {
+          _tx = 0;
+          _ty = 0;
+        }
       }
     });
   }
@@ -101,15 +115,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
       if (x == null) return;
       final bytes = await x.readAsBytes();
       if (!mounted) return;
-      final edited = await openImageEditor(
-        context,
-        bytes,
-        initialRatio: AppStudio.config.value.str('editorStoryFrame'),
-        initialBackground: AppStudio.config.value.uiColor('editorBg'),
-        initialBlurBackground:
-            AppStudio.config.value.flag('editorBlurBgDefault'),
-        title: 'تعديل صورة القصة',
-      );
+      final edited = await openStoryImageEditor(context, bytes);
       if (!mounted || edited == null) return;
       _setImage(edited);
     } catch (_) {
@@ -244,9 +250,12 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
       await repo.addStory(
         _text.text.trim(),
         imageUrl: url,
-        textDx: hasText ? _ax : null,
-        textDy: hasText ? _ay : null,
+        textDx: _tx,
+        textDy: _ty,
         textScale: hasText ? _scale : null,
+        imgDx: _image != null ? _imgDx : null,
+        imgDy: _image != null ? _imgDy : null,
+        imgScale: _image != null ? _imgScale : null,
         textFont: hasText ? _font : null,
         textColor: hasText ? _textColor?.value : null,
         // ignore: deprecated_member_use
@@ -258,24 +267,50 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     } catch (_) {
       if (mounted) setState(() => _busy = false);
       messenger.showSnackBar(const SnackBar(
-          content: Text('تعذّر نشر القصة. تأكد من تشغيل update14.sql وupdate15.sql')));
+          content: Text('تعذّر نشر القصة. تأكد من تشغيل update14 وupdate15 وupdate16')));
     }
   }
 
-  // ── تحكم يدوي بالنص: سحب = موضع، قرص بإصبعين = حجم ──
-  void _onScaleStart(ScaleStartDetails d) => _startScale = _scale;
+  // ── تحكم يدوي: سحب = تحريك (أعلى/أسفل/يمين/يسار) وقرص = حجم، بلا تدوير ──
+  _Target _hitTarget(Offset global) {
+    if (_image == null) return _Target.text;
+    final rb = _boxKey.currentContext?.findRenderObject() as RenderBox?;
+    if (_text.text.isNotEmpty && rb != null && rb.attached) {
+      final r = (rb.localToGlobal(Offset.zero) & rb.size).inflate(18);
+      if (r.contains(global)) return _Target.text;
+    }
+    return _Target.image;
+  }
 
-  void _onScaleUpdate(ScaleUpdateDetails d, Size canvas) {
-    final box = _boxKey.currentContext?.size ?? const Size(80, 40);
-    final freeW = math.max(canvas.width - box.width, 40.0);
-    final freeH = math.max(canvas.height - box.height, 40.0);
+  double get _curScale => _target == _Target.text ? _scale : _imgScale;
+
+  void _onScaleStart(ScaleStartDetails d) {
+    setState(() => _target = _hitTarget(d.focalPoint));
+    _s0 = _curScale;
+    _lastCount = d.pointerCount;
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails d, Size screen) {
+    // عند إضافة/رفع إصبع تُعاد قيمة d.scale إلى 1: نثبّت الأساس من جديد
+    if (d.pointerCount != _lastCount) {
+      _lastCount = d.pointerCount;
+      _s0 = _curScale;
+    }
+    final dx = 2 * d.focalPointDelta.dx / screen.width;
+    final dy = 2 * d.focalPointDelta.dy / screen.height;
     setState(() {
       _posTouched = true;
-      if (d.pointerCount >= 2) {
-        _scale = (_startScale * d.scale).clamp(0.5, 3.0);
+      if (_target == _Target.text) {
+        _tx = (_tx + dx).clamp(-1.0, 1.0);
+        _ty = (_ty + dy).clamp(-1.0, 1.0);
+        if (d.pointerCount >= 2) _scale = (_s0 * d.scale).clamp(0.5, 3.0);
+      } else {
+        _imgDx = (_imgDx + dx).clamp(-1.5, 1.5);
+        _imgDy = (_imgDy + dy).clamp(-1.5, 1.5);
+        if (d.pointerCount >= 2) {
+          _imgScale = (_s0 * d.scale).clamp(0.3, 4.0);
+        }
       }
-      _ax = (_ax + 2 * d.focalPointDelta.dx / freeW).clamp(-1.0, 1.0);
-      _ay = (_ay + 2 * d.focalPointDelta.dy / freeH).clamp(-1.0, 1.0);
     });
   }
 
@@ -436,38 +471,57 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
           tool(Icons.swap_horiz_rounded, 'استبدال', _pickImage),
           tool(Icons.delete_outline_rounded, 'حذف', () => _setImage(null)),
         ],
-        if (_text.text.isNotEmpty) _sizeSlider(fg),
+        if (_image != null && _text.text.isNotEmpty)
+          tool(
+            Icons.open_with_rounded,
+            _target == _Target.text ? 'تحكم: نص' : 'تحكم: صورة',
+            () => setState(() => _target =
+                _target == _Target.text ? _Target.image : _Target.text),
+          ),
+        if ((_target == _Target.text && _text.text.isNotEmpty) ||
+            (_target == _Target.image && _image != null))
+          _sizeSlider(fg),
       ],
     );
   }
 
-  /// شريط حجم النص عمودي: الزائد في الأعلى والناقص في الأسفل.
-  Widget _sizeSlider(Color fg) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(Icons.add_rounded, size: 20, color: fg),
-          SizedBox(
-            width: 34,
-            height: 130,
-            child: RotatedBox(
-              quarterTurns: 3,
-              child: Slider(
-                value: _scale,
-                min: 0.5,
-                max: 3,
-                activeColor: fg,
-                inactiveColor: fg.withAlpha(50),
-                onChanged: (v) => setState(() => _scale = v),
-              ),
+  /// شريط الحجم عمودي (للعنصر المحدّد): الزائد في الأعلى والناقص في الأسفل.
+  Widget _sizeSlider(Color fg) {
+    final isText = _target == _Target.text;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIcon(Icons.add_rounded, size: 20, color: fg),
+        SizedBox(
+          width: 34,
+          height: 130,
+          child: RotatedBox(
+            quarterTurns: 3,
+            child: Slider(
+              value: isText ? _scale : _imgScale,
+              min: isText ? 0.5 : 0.3,
+              max: isText ? 3 : 4,
+              activeColor: fg,
+              inactiveColor: fg.withAlpha(50),
+              onChanged: (v) => setState(() {
+                if (isText) {
+                  _scale = v;
+                } else {
+                  _imgScale = v;
+                }
+              }),
             ),
           ),
-          AppIcon(Icons.remove_rounded, size: 20, color: fg),
-        ],
-      );
+        ),
+        AppIcon(Icons.remove_rounded, size: 20, color: fg),
+      ],
+    );
+  }
 
   Widget _canvas(Size screen, Color chromeFg) {
     final cfg = AppStudio.config.value;
     final w = screen.width;
+    final h = screen.height;
     final textFg = _textColor ?? chromeFg;
     final base = cfg.dbl(_image != null ? 'storyTextSizeImg' : 'storyTextSize');
     final fontPx = base * _scale * storyFontFactor(w);
@@ -476,83 +530,88 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
       behavior: HitTestBehavior.opaque,
       // قبل وضع الصورة: الضغط في أي مكان يفتح الكيبورد
       onTap: _image == null ? _focus.requestFocus : null,
+      onScaleStart: _onScaleStart,
+      onScaleUpdate: (d) => _onScaleUpdate(d, screen),
       child: Stack(
         children: [
           if (_image != null)
             Positioned.fill(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Image.memory(_image!,
-                        fit: BoxFit.contain, width: double.infinity),
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..translate(_imgDx * w / 2, _imgDy * h / 2)
+                  ..scale(_imgScale),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Image.memory(_image!,
+                          fit: BoxFit.contain, width: double.infinity),
+                    ),
                   ),
                 ),
               ),
             ),
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment(_ax, _ay),
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onScaleStart: _onScaleStart,
-                onScaleUpdate: (d) => _onScaleUpdate(d, screen),
-                child: Container(
-                  key: _boxKey,
-                  constraints: BoxConstraints(
-                    minWidth: 56,
-                    minHeight: 48,
-                    maxWidth: w - 64,
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // الأيقونة بدل العبارات التوضيحية
-                      if (_text.text.isEmpty)
-                        IgnorePointer(
-                          child: AppIcon(Icons.text_fields_rounded,
-                              size: 30, color: chromeFg.withAlpha(90)),
+          Positioned(
+            left: (_tx + 1) / 2 * w,
+            top: (_ty + 1) / 2 * h,
+            child: FractionalTranslation(
+              translation: const Offset(-0.5, -0.5),
+              child: Container(
+                key: _boxKey,
+                constraints: BoxConstraints(
+                  minWidth: 56,
+                  minHeight: 48,
+                  maxWidth: w - 64,
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // الأيقونة بدل العبارات التوضيحية
+                    if (_text.text.isEmpty)
+                      IgnorePointer(
+                        child: AppIcon(Icons.text_fields_rounded,
+                            size: 30, color: chromeFg.withAlpha(90)),
+                      ),
+                    IntrinsicWidth(
+                      child: TextField(
+                        controller: _text,
+                        focusNode: _focus,
+                        onChanged: (_) => setState(() {}),
+                        textAlign: TextAlign.center,
+                        minLines: 1,
+                        maxLines: null,
+                        maxLength: _maxLength,
+                        // لا عدّاد دائم؛ يُعرض بالأسفل أثناء الكتابة فقط
+                        buildCounter: (_,
+                                {required currentLength,
+                                required isFocused,
+                                required maxLength}) =>
+                            null,
+                        scrollPhysics: const NeverScrollableScrollPhysics(),
+                        cursorColor: textFg,
+                        style: AppFonts.style(
+                          _font,
+                          TextStyle(
+                            color: textFg,
+                            fontSize: fontPx,
+                            fontWeight: FontWeight.w800,
+                            height: 1.5,
+                          ),
                         ),
-                      IntrinsicWidth(
-                        child: TextField(
-                          controller: _text,
-                          focusNode: _focus,
-                          onChanged: (_) => setState(() {}),
-                          textAlign: TextAlign.center,
-                          minLines: 1,
-                          maxLines: null,
-                          maxLength: _maxLength,
-                          // لا عدّاد دائم؛ يُعرض بالأسفل أثناء الكتابة فقط
-                          buildCounter: (_,
-                                  {required currentLength,
-                                  required isFocused,
-                                  required maxLength}) =>
-                              null,
-                          scrollPhysics: const NeverScrollableScrollPhysics(),
-                          cursorColor: textFg,
-                          style: AppFonts.style(
-                            _font,
-                            TextStyle(
-                              color: textFg,
-                              fontSize: fontPx,
-                              fontWeight: FontWeight.w800,
-                              height: 1.5,
-                            ),
-                          ),
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            contentPadding:
-                                EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                          ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding:
+                              EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -572,3 +631,5 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     );
   }
 }
+
+enum _Target { text, image }

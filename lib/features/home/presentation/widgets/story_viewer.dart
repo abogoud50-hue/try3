@@ -356,59 +356,72 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     }
   }
 
-  /// قصة بنص موضوع يدوياً: الصورة في الوسط والنص بالموضع والحجم اللذين
-  /// اختارهما صاحب القصة.
+  /// قصة بتخطيط يدوي: الصورة والنص بالموضع والحجم اللذين اختارهما صاحب القصة.
   Widget _customLayout(Story s, Color fg) {
     final cfg = AppStudio.config.value;
-    final w = MediaQuery.sizeOf(context).width;
-    final fontPx = cfg.dbl(s.hasImage ? 'storyTextSizeImg' : 'storyTextSize') *
-        s.textScale *
-        storyFontFactor(w);
-    return Stack(
-      children: [
-        if (s.hasImage)
-          Positioned.fill(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: Image.network(
-                    s.imageUrl!,
-                    fit: BoxFit.contain,
-                    width: double.infinity,
-                    errorBuilder: (_, __, ___) => const AppIcon(
-                        Icons.broken_image_outlined,
-                        size: 56,
-                        color: Colors.white54),
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      final h = c.maxHeight;
+      final fontPx =
+          cfg.dbl(s.hasImage ? 'storyTextSizeImg' : 'storyTextSize') *
+              s.textScale *
+              storyFontFactor(w);
+      return Stack(
+        children: [
+          if (s.hasImage)
+            Positioned.fill(
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..translate(s.imgDx * w / 2, s.imgDy * h / 2)
+                  ..scale(s.imgScale),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Image.network(
+                        s.imageUrl!,
+                        fit: BoxFit.contain,
+                        width: double.infinity,
+                        errorBuilder: (_, __, ___) => const AppIcon(
+                            Icons.broken_image_outlined,
+                            size: 56,
+                            color: Colors.white54),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        Positioned.fill(
-          child: Align(
-            alignment: Alignment(s.textDx!, s.textDy!),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: w - 64),
-              child: Text(
-                s.text,
-                textAlign: TextAlign.center,
-                style: AppFonts.style(
-                  s.textFont ?? '',
-                  TextStyle(
-                    color: s.textColor != null ? Color(s.textColor!) : fg,
-                    fontSize: fontPx,
-                    fontWeight: FontWeight.w800,
-                    height: 1.5,
+          if (s.text.isNotEmpty)
+            Positioned(
+              left: (s.textDx! + 1) / 2 * w,
+              top: (s.textDy! + 1) / 2 * h,
+              child: FractionalTranslation(
+                translation: const Offset(-0.5, -0.5),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: w - 64),
+                  child: Text(
+                    s.text,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.style(
+                      s.textFont ?? '',
+                      TextStyle(
+                        color:
+                            s.textColor != null ? Color(s.textColor!) : fg,
+                        fontSize: fontPx,
+                        fontWeight: FontWeight.w800,
+                        height: 1.5,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-      ],
-    );
+        ],
+      );
+    });
   }
 
   /// نص القصة: يُختصر إذا طال، و«عرض المزيد» يمدّده في مكانه
@@ -659,7 +672,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                 onPointerDown: _onDown,
                 onPointerUp: _onUp,
                 onPointerCancel: _onCancel,
-                child: s.hasCustomText && s.text.isNotEmpty
+                child: s.hasCustomText
                     ? _customLayout(s, fg)
                     : Center(
                   child: Padding(

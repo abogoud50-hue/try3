@@ -117,7 +117,7 @@ class StoriesRow extends ConsumerWidget {
       }, enabled: canPreview),
       _MenuItem(Icons.add_circle_outline_rounded, 'إنشاء قصة',
           () => showStoryComposer(context)),
-      _MenuItem(Icons.lock_outline_rounded, 'تعديل الخصوصية',
+      _MenuItem(Icons.lock_outline_rounded, 'الخصوصية',
           () => showStoryPrivacySheet(context)),
     ];
 
@@ -292,11 +292,11 @@ class _OwnStoryMenu extends StatelessWidget {
   final Offset center;
   final List<_MenuItem> items;
 
-  static const double _chipW = 150;
-  static const double _chipH = 42;
+  static const double _chipW = 118;
+  static const double _chipH = 34;
 
   // إزاحات الشرائح بالنسبة لمركز الدائرة نحو منتصف الشاشة: سلّم مائل.
-  static const _offsets = <Offset>[Offset(124, -2), Offset(90, 50), Offset(44, 100)];
+  static const _offsets = <Offset>[Offset(100, -2), Offset(82, 44), Offset(40, 84)];
 
   @override
   Widget build(BuildContext context) {
@@ -363,7 +363,7 @@ class _OptionChip extends StatelessWidget {
         child: Opacity(
           opacity: item.enabled ? 1 : 0.5,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: context.colors.surface,
               borderRadius: BorderRadius.circular(20),
@@ -372,15 +372,15 @@ class _OptionChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon(item.icon, size: 18, color: c),
-                const SizedBox(width: 8),
+                AppIcon(item.icon, size: 15, color: c),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     item.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.textStyles.labelLarge
-                        ?.copyWith(color: c, fontWeight: FontWeight.w700),
+                    style: context.textStyles.labelMedium?.copyWith(
+                        color: c, fontSize: 12, fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
