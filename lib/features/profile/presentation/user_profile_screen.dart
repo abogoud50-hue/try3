@@ -416,9 +416,6 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   }
 
   List<Widget> _content() {
-    if (_tab == 1) return [const ProfileEmpty('لا توجد ردود بعد')];
-    if (_tab == 2) return [const ProfileEmpty('لا توجد إعادة نشر بعد')];
-
     final posts = _posts;
     if (posts == null) {
       return const [
@@ -428,13 +425,17 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         ),
       ];
     }
-    final shown =
-        _tab == 3 ? posts.where((x) => x.imageUrl != null).toList() : posts;
-    if (shown.isEmpty) {
-      return [ProfileEmpty(_tab == 3 ? 'لا توجد وسائط بعد' : 'لا توجد منشورات بعد')];
+    if (_tab == 1) {
+      final urls = [
+        for (final x in posts)
+          if (x.imageUrl != null) x.imageUrl!
+      ];
+      if (urls.isEmpty) return [const ProfileEmpty('لا توجد صور بعد')];
+      return [ProfileImagesGrid(urls: urls)];
     }
+    if (posts.isEmpty) return [const ProfileEmpty('لا توجد منشورات بعد')];
     return [
-      for (final post in shown)
+      for (final post in posts)
         PostCard(key: ValueKey(post.id), post: post, onLike: () => _like(post)),
     ];
   }

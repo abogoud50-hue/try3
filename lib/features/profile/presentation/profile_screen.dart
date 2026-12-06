@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../app_studio.dart';
 import '../../../core/config/supabase_config.dart';
@@ -13,7 +14,9 @@ import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/tab_refresh.dart';
 import '../../../core/utils/ui.dart';
+import '../../../core/widgets/post_content.dart' show showImageViewer;
 import '../../../core/widgets/user_avatar.dart';
+import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
 import '../../../data/supabase/auth_actions.dart';
 import '../../home/presentation/widgets/post_card.dart';
@@ -63,6 +66,76 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(builder: (_) => const EditProfileScreen()),
     );
+  }
+
+  bool _coverBusy = false;
+  static const int _maxCoverBytes = 5 * 1024 * 1024;
+
+  void _toast(String msg) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg)));
+
+  Future<void> _saveCover(ProfileEdit edit, String okMsg) async {
+    setState(() => _coverBusy = true);
+    try {
+      await ref.read(profileRepositoryProvider).update(edit);
+      ref.invalidate(userRepositoryProvider);
+      ref.invalidate(myProfileProvider);
+      await ref.read(myProfileProvider.future);
+      _toast(okMsg);
+    } catch (_) {
+      _toast('تعذّر تحديث الغلاف');
+    } finally {
+      if (mounted) setState(() => _coverBusy = false);
+    }
+  }
+
+  Future<void> _pickCover() async {
+    try {
+      final x = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1800,
+        imageQuality: 85,
+      );
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.length > _maxCoverBytes) {
+        _toast('الصورة كبيرة (الحد الأقصى ٥ ميجا)');
+        return;
+      }
+      final mime = x.mimeType ??
+          (x.path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+      await _saveCover(
+          ProfileEdit(coverBytes: bytes, coverMime: mime), 'تم تحديث الغلاف');
+    } catch (_) {
+      _toast('تعذّر اختيار الصورة');
+    }
+  }
+
+  void _onCoverTap(TapUpDetails d, String? url) {
+    if (_coverBusy) return;
+    if (url == null || url.isEmpty) {
+      // لا غلاف: الضغط على الكتابة أو الغلاف كله يفتح «تحميل صورة غلاف»
+      showCoverMenu(context, center: d.globalPosition, items: [
+        CoverMenuItem(
+            Icons.add_photo_alternate_outlined, 'تحميل صورة غلاف', _pickCover),
+      ]);
+    } else {
+      showImageViewer(context, url);
+    }
+  }
+
+  void _onCoverLongPress(LongPressStartDetails d, String? url) {
+    if (_coverBusy || url == null || url.isEmpty) return;
+    showCoverMenu(context, center: d.globalPosition, items: [
+      CoverMenuItem(Icons.image_outlined, 'تغيير صورة الغلاف', _pickCover),
+      CoverMenuItem(
+        Icons.delete_outline_rounded,
+        'حذف صورة الغلاف',
+        () => _saveCover(
+            const ProfileEdit(removeCover: true), 'تم حذف صورة الغلاف'),
+      ),
+    ]);
   }
 
   void _share(String handle) {
@@ -220,34 +293,84 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            // ── الخلفية + الصورة الشخصية ──
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                SizedBox(
-                  height: 120 + topPad,
-                  width: double.infinity,
-                  child: ProfileCover(url: profile?.coverUrl),
-                ),
-                PositionedDirectional(
-                  top: topPad + 8,
-                  end: 12,
-                  child: ProfileRoundButton(
-                    icon: Icons.more_horiz_rounded,
-                    onTap: _openMenu,
+            // ── الغلاف (منزّل قليلاً) + الصورة الشخصية ──
+            SizedBox(
+              width: double.infinity,
+              height: topPad + 10 + 120,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    top: topPad + 10,
+                    left: 0,
+                    right: 0,
+                    height: 120,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => _onCoverTap(d, profile?.coverUrl),
+                      onLongPressStart: (d) =>
+                          _onCoverLongPress(d, profile?.coverUrl),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ProfileCover(url: profile?.coverUrl),
+                          if (_coverBusy)
+                            ColoredBox(
+                              color: Colors.black.withAlpha(90),
+                              child: const Center(
+                                child: SizedBox(
+                                  width: 26,
+                                  height: 26,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2.5, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-                PositionedDirectional(
-                  bottom: -42,
-                  start: 16,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration:
-                        BoxDecoration(shape: BoxShape.circle, color: bg),
-                    child: UserAvatar(user: user, radius: 40),
+                  // مشاركة: صغيرة في الزاوية المقابلة للخيارات
+                  PositionedDirectional(
+                    top: topPad + 18,
+                    start: 12,
+                    child: ProfileRoundButton(
+                      icon: Icons.share_outlined,
+                      size: 30,
+                      iconSize: 17,
+                      onTap: () => _share(user.handle),
+                    ),
                   ),
-                ),
-              ],
+                  // قلم التعديل بجانب الخيارات
+                  PositionedDirectional(
+                    top: topPad + 18,
+                    end: 12,
+                    child: Row(
+                      children: [
+                        ProfileRoundButton(
+                          icon: Icons.edit_outlined,
+                          onTap: _edit,
+                        ),
+                        const SizedBox(width: 8),
+                        ProfileRoundButton(
+                          icon: Icons.more_horiz_rounded,
+                          onTap: _openMenu,
+                        ),
+                      ],
+                    ),
+                  ),
+                  PositionedDirectional(
+                    bottom: -42,
+                    start: 16,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration:
+                          BoxDecoration(shape: BoxShape.circle, color: bg),
+                      child: UserAvatar(user: user, radius: 40),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 50),
             Padding(
@@ -303,24 +426,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ProfileCount(profile?.friendsCount ?? 0, 'صديق'),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ProfilePillButton(
-                          label: 'مشاركة',
-                          onTap: () => _share(user.handle),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ProfilePillButton(
-                          label: 'تعديل الملف الشخصي',
-                          onTap: _edit,
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),
@@ -338,9 +443,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   List<Widget> _content() {
-    if (_tab == 1) return [const ProfileEmpty('لا توجد ردود بعد')];
-    if (_tab == 2) return [const ProfileEmpty('لا توجد إعادة نشر بعد')];
-
     final posts = ref.watch(myPostsProvider);
     return posts.when(
       loading: () => const [
@@ -365,15 +467,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       ],
       data: (list) {
-        final shown =
-            _tab == 3 ? list.where((p) => p.imageUrl != null).toList() : list;
-        if (shown.isEmpty) {
-          return [
-            ProfileEmpty(_tab == 3 ? 'لا توجد وسائط بعد' : 'لم تنشر شيئاً بعد'),
+        if (_tab == 1) {
+          final urls = [
+            for (final p in list)
+              if (p.imageUrl != null) p.imageUrl!
           ];
+          if (urls.isEmpty) return [const ProfileEmpty('لا توجد صور بعد')];
+          return [ProfileImagesGrid(urls: urls)];
         }
+        if (list.isEmpty) return [const ProfileEmpty('لم تنشر شيئاً بعد')];
         return [
-          for (final p in shown)
+          for (final p in list)
             PostCard(
               key: ValueKey(p.id),
               post: p,
