@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
@@ -9,7 +10,7 @@ import 'bootstrap.dart';
 import 'core/theme/theme_controller.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) usePathUrlStrategy(); // روابط نظيفة /p/<id> بدل #/
   await bootstrap();
   await AppStudio.init();
   await ThemeController.init();

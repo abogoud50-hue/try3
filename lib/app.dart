@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +16,12 @@ class MaramApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    if (kIsWeb) {
+      // على الويب: زر الرجوع يغلق النافذة/الشاشة العليا خطوة واحدة
+      // بدل التنقل في سجل المتصفح.
+      WidgetsBinding.instance.addPostFrameCallback(
+          (_) => SystemNavigator.selectSingleEntryHistory());
+    }
 
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeController.mode,

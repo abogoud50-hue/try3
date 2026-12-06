@@ -9,6 +9,7 @@ import '../../features/messages/presentation/chat_screen.dart';
 
 import '../../features/explore/presentation/explore_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/home/presentation/post_link_screen.dart';
 import '../../features/messages/presentation/messages_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
@@ -16,6 +17,18 @@ import '../../features/requests/presentation/requests_screen.dart';
 import '../../features/search/presentation/search_screen.dart';
 import '../../features/shell/presentation/main_shell.dart';
 import '../../features/welcome/presentation/welcome_screen.dart';
+
+/// وجهة تُفتح بعد تسجيل الدخول (مثلاً رابط منشور فُتح قبل الدخول).
+class PendingLink {
+  const PendingLink._();
+  static String? value;
+
+  static String? take() {
+    final v = value;
+    value = null;
+    return v;
+  }
+}
 
 class AppRoutes {
   const AppRoutes._();
@@ -30,6 +43,7 @@ class AppRoutes {
   static const search = '/search';
   static const auth = '/auth';
   static const chat = '/chat';
+  static const post = '/p';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -40,8 +54,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loggedIn = Supabase.instance.client.auth.currentSession != null;
       final loc = state.matchedLocation;
       final open = loc == AppRoutes.welcome || loc == AppRoutes.auth;
-      if (!loggedIn && !open) return AppRoutes.welcome;
-      if (loggedIn && open) return AppRoutes.home;
+      final isPostLink = loc.startsWith('${AppRoutes.post}/');
+      if (!loggedIn && !open && !isPostLink) return AppRoutes.welcome;
+      if (loggedIn && open) return PendingLink.value ?? AppRoutes.home;
       return null;
     },
     routes: [
@@ -55,6 +70,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           startInLogin: state.uri.queryParameters['login'] == '1',
           preAccepted: state.uri.queryParameters['consent'] == '1',
         ),
+      ),
+      GoRoute(
+        path: '${AppRoutes.post}/:id',
+        builder: (context, state) =>
+            PostLinkScreen(postId: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: AppRoutes.chat,

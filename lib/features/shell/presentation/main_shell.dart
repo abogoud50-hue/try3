@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../app_studio.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/arabic_numbers.dart';
+import '../../../core/utils/tab_refresh.dart';
 import '../../../data/providers.dart';
-import '../../home/application/feed_notifier.dart';
 import '../../home/presentation/widgets/composer_sheet.dart';
 import '../../../core/icons/app_icons.dart';
 
@@ -21,8 +21,7 @@ DateTime _lastTapAt = DateTime.fromMillisecondsSinceEpoch(0);
 void _refreshBranch(WidgetRef ref, int branch) {
   switch (_kBranchIds[branch]) {
     case 'home':
-      ref.read(feedProvider.notifier).refresh();
-      ref.invalidate(storiesProvider);
+      homeReselect.value++;
     case 'explore':
       ref.invalidate(trendingProvider);
       ref.invalidate(suggestedUsersProvider);
@@ -30,7 +29,7 @@ void _refreshBranch(WidgetRef ref, int branch) {
     case 'messages':
       ref.invalidate(conversationsProvider);
     case 'profile':
-      ref.invalidate(myProfileProvider);
+      profileReselect.value++;
   }
 }
 
@@ -105,7 +104,7 @@ class MainShell extends ConsumerWidget {
           final now = DateTime.now();
           final double = b == index &&
               _lastTapBranch == b &&
-              now.difference(_lastTapAt) < const Duration(milliseconds: 450);
+              now.difference(_lastTapAt) < const Duration(milliseconds: 700);
           _lastTapBranch = b;
           _lastTapAt = now;
           navigationShell.goBranch(b, initialLocation: b == index);

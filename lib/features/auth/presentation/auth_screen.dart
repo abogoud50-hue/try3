@@ -263,7 +263,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         return;
       }
       ref.invalidate(currentUserProvider);
-      if (mounted) context.go(AppRoutes.home);
+      if (mounted) context.go(PendingLink.take() ?? AppRoutes.home);
     } on AuthException {
       _err('الرمز غير صحيح أو منتهي الصلاحية');
     } catch (_) {
@@ -458,7 +458,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       }
       await sb.auth.signInWithPassword(email: email, password: pass);
       ref.invalidate(currentUserProvider);
-      if (mounted) context.go(AppRoutes.home);
+      if (mounted) context.go(PendingLink.take() ?? AppRoutes.home);
     } on AuthException catch (e) {
       final m = e.message.toLowerCase();
       if (m.contains('not confirmed')) {

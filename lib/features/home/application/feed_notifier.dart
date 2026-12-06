@@ -55,12 +55,12 @@ class FeedNotifier extends AsyncNotifier<List<Post>> {
     hide(id);
   }
 
-  void bumpComments(String id) {
+  void bumpComments(String id, [int by = 1]) {
     final current = state.valueOrNull;
     if (current == null) return;
     state = AsyncData([
       for (final p in current)
-        if (p.id == id) p.copyWith(comments: p.comments + 1) else p,
+        if (p.id == id) p.copyWith(comments: p.comments + by < 0 ? 0 : p.comments + by) else p,
     ]);
   }
 

@@ -32,6 +32,22 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  final _refreshKey = GlobalKey<RefreshIndicatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    profileReselect.addListener(_onReselect);
+  }
+
+  @override
+  void dispose() {
+    profileReselect.removeListener(_onReselect);
+    super.dispose();
+  }
+
+  void _onReselect() => _refreshKey.currentState?.show();
+
   int _tab = 0;
 
   Future<void> _refresh() async {
@@ -196,6 +212,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Scaffold(
       body: RefreshIndicator(
+        key: _refreshKey,
         onRefresh: _refresh,
         edgeOffset: topPad,
         child: ListView(

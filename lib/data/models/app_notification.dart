@@ -3,6 +3,7 @@ import 'app_user.dart';
 enum NotificationType {
   like,
   comment,
+  reply,
   follow,
   mention,
   friendRequest,
@@ -22,6 +23,7 @@ NotificationType notificationTypeFrom(Object? v) => switch (v) {
 String notificationSentence(NotificationType t, String name) => switch (t) {
       NotificationType.like => 'أعجب $name بمنشورك',
       NotificationType.comment => 'علّق $name على منشورك',
+      NotificationType.reply => 'قام $name بالرد على تعليقك',
       NotificationType.follow => 'بدأ $name بمتابعتك',
       NotificationType.mention => 'ذكرك $name في منشور',
       NotificationType.friendRequest => 'أرسل $name لك طلب صداقة',

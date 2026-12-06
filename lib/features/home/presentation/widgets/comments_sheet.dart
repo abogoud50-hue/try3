@@ -48,6 +48,8 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   List<PostComment>? _items;
   bool _sending = false;
   PostComment? _replyTo;
+  PostComment? _editing;
+  final Set<String> _expanded = {};
   final _focus = FocusNode();
   final _hlKey = GlobalKey();
 
@@ -69,7 +71,15 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       final list =
           await ref.read(socialRepositoryProvider).comments(widget.post.id);
       if (!mounted) return;
-      setState(() => _items = list);
+      setState(() {
+        _items = list;
+        final hl = widget.highlightCommentId;
+        if (hl != null) {
+          for (final c in list) {
+            if (c.id == hl && c.parentId != null) _expanded.add(c.parentId!);
+          }
+        }
+      });
       if (widget.highlightCommentId != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final c = _hlKey.currentContext;
@@ -85,29 +95,90 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   }
 
   Future<void> _send() async {
-    final text = _ctrl.text.trim();
+    var text = _ctrl.text.trim();
     if (text.isEmpty || _sending) return;
+    final repo = ref.read(socialRepositoryProvider);
     setState(() => _sending = true);
     try {
-      // الرد على رد يُربط بالتعليق الأصلي (مستوى واحد)
-      final parent = _replyTo == null
-          ? null
-          : (_replyTo!.parentId ?? _replyTo!.id);
-      await ref
-          .read(socialRepositoryProvider)
-          .addComment(widget.post.id, text, parentId: parent);
-      _ctrl.clear();
-      _replyTo = null;
-      ref.read(feedProvider.notifier).bumpComments(widget.post.id);
-      await _load();
+      final editing = _editing;
+      if (editing != null) {
+        await repo.editComment(editing.id, text);
+        final list = _items;
+        final idx = list?.indexWhere((x) => x.id == editing.id) ?? -1;
+        if (list != null && idx >= 0) list[idx] = list[idx].withText(text);
+        _ctrl.clear();
+        _editing = null;
+      } else {
+        final target = _replyTo;
+        String? parent;
+        if (target != null) {
+          // الرد على رد يُربط بالتعليق الأصلي (مستوى واحد) مع وسم صاحب التعليق
+          parent = target.parentId ?? target.id;
+          final tag = '@${target.author.handle}';
+          if (target.author.handle.isNotEmpty && !text.startsWith(tag)) {
+            text = '$tag $text';
+          }
+          if (text.trim() == tag) {
+            setState(() => _sending = false);
+            return;
+          }
+        }
+        await repo.addComment(widget.post.id, text, parentId: parent);
+        _ctrl.clear();
+        _replyTo = null;
+        if (parent != null) _expanded.add(parent);
+        ref.read(feedProvider.notifier).bumpComments(widget.post.id);
+        await _load();
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذّر إرسال التعليق')),
+          SnackBar(
+              content: Text(_editing != null
+                  ? 'تعذّر تعديل التعليق. تأكد من تشغيل update12.sql'
+                  : 'تعذّر إرسال التعليق')),
         );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _delete(PostComment c) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف التعليق؟'),
+        content: Text(c.parentId == null
+            ? 'سيُحذف التعليق مع كل الردود عليه.'
+            : 'لا يمكن التراجع عن الحذف.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(socialRepositoryProvider).deleteComment(c.id);
+      final list = _items;
+      if (list == null || !mounted) return;
+      final removed = list.where((x) => x.id == c.id || x.parentId == c.id).length;
+      setState(() {
+        list.removeWhere((x) => x.id == c.id || x.parentId == c.id);
+        if (_replyTo?.id == c.id) _replyTo = null;
+        if (_editing?.id == c.id) _editing = null;
+      });
+      ref.read(feedProvider.notifier).bumpComments(widget.post.id, -removed);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('تعذّر حذف التعليق')));
+      }
     }
   }
 
@@ -129,8 +200,37 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   }
 
   void _startReply(PostComment c) {
-    setState(() => _replyTo = c);
+    setState(() {
+      _replyTo = c;
+      _editing = null;
+    });
+    // وسم تلقائي لصاحب التعليق في بداية الرد
+    final tag = c.author.handle.isEmpty ? '' : '@${c.author.handle} ';
+    _ctrl.value = TextEditingValue(
+      text: tag,
+      selection: TextSelection.collapsed(offset: tag.length),
+    );
     _focus.requestFocus();
+  }
+
+  void _startEdit(PostComment c) {
+    setState(() {
+      _editing = c;
+      _replyTo = null;
+    });
+    _ctrl.value = TextEditingValue(
+      text: c.text,
+      selection: TextSelection.collapsed(offset: c.text.length),
+    );
+    _focus.requestFocus();
+  }
+
+  void _cancelCompose() {
+    setState(() {
+      _replyTo = null;
+      _editing = null;
+    });
+    _ctrl.clear();
   }
 
   Widget _tile(PostComment c, {required bool isReply}) {
@@ -189,6 +289,23 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                     Text(' ${timeAgoAr(c.createdAt)}',
                         style: context.textStyles.labelSmall
                             ?.copyWith(color: context.muted)),
+                    if (c.editedAt != null)
+                      Text(' · معدّل',
+                          style: context.textStyles.labelSmall
+                              ?.copyWith(color: context.muted)),
+                    if (c.author.id == ref.watch(currentUserProvider).id)
+                      PopupMenuButton<String>(
+                        padding: EdgeInsets.zero,
+                        iconSize: 18,
+                        icon: AppIcon(Icons.more_horiz_rounded,
+                            size: 18, color: context.muted),
+                        onSelected: (v) =>
+                            v == 'edit' ? _startEdit(c) : _delete(c),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                          PopupMenuItem(value: 'delete', child: Text('حذف')),
+                        ],
+                      ),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -243,8 +360,33 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     return [
       for (final r in roots) ...[
         _tile(r, isReply: false),
-        for (final x in byParent[r.id] ?? const <PostComment>[])
-          _tile(x, isReply: true),
+        if ((byParent[r.id] ?? const <PostComment>[]).isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 52, end: 16),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () => setState(() => _expanded.contains(r.id)
+                    ? _expanded.remove(r.id)
+                    : _expanded.add(r.id)),
+                icon: AppIcon(
+                    _expanded.contains(r.id)
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 18),
+                label: Text(_expanded.contains(r.id)
+                    ? 'إخفاء الردود'
+                    : 'عرض الردود (${toArabicDigits(byParent[r.id]!.length)})'),
+              ),
+            ),
+          ),
+          if (_expanded.contains(r.id))
+            for (final x in byParent[r.id]!) _tile(x, isReply: true),
+        ],
       ],
     ];
   }
@@ -255,7 +397,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     final h = MediaQuery.of(context).size.height;
     // يمتد لأعلى الشاشة، إلا إذا كان العدد قليلاً
     final wanted =
-        items == null ? h * 0.6 : 170.0 + items.length * 92 + (_replyTo != null ? 40 : 0);
+        items == null ? h * 0.6 : 170.0 + items.length * 92 + ((_replyTo != null || _editing != null) ? 40 : 0);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SizedBox(
@@ -277,19 +419,22 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                       : ListView(children: _threads(items)),
             ),
             const Divider(height: 1),
-            if (_replyTo != null)
+            if (_replyTo != null || _editing != null)
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 0),
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('رد على ${_replyTo!.author.firstName}',
+                      child: Text(
+                          _editing != null
+                              ? 'تعديل التعليق'
+                              : 'رد على ${_replyTo!.author.firstName}',
                           style: context.textStyles.labelMedium
                               ?.copyWith(color: context.muted)),
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => setState(() => _replyTo = null),
+                      onPressed: _cancelCompose,
                       icon: const AppIcon(Icons.close_rounded, size: 18),
                     ),
                   ],
@@ -309,7 +454,11 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 9),
-                        hintText: _replyTo == null ? 'اكتب تعليقاً...' : 'اكتب رداً...',
+                        hintText: _editing != null
+                            ? 'عدّل تعليقك...'
+                            : _replyTo == null
+                                ? 'اكتب تعليقاً...'
+                                : 'اكتب رداً...',
                         counterText: '',
                       ),
                       onSubmitted: (_) => _send(),

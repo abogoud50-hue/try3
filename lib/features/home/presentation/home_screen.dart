@@ -3,15 +3,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/theme_x.dart';
+import '../../../core/utils/tab_refresh.dart';
 import '../../../core/widgets/maram_logo.dart';
+import '../../../data/providers.dart';
 import '../application/feed_notifier.dart';
 import 'widgets/composer_card.dart';
 import 'widgets/post_card.dart';
 import 'widgets/stories_row.dart';
 import 'widgets/top_bar_actions.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final _refreshKey = GlobalKey<RefreshIndicatorState>();
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    homeReselect.addListener(_onReselect);
+  }
+
+  @override
+  void dispose() {
+    homeReselect.removeListener(_onReselect);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// ضغطتان على أيقونة الرئيسية: صعود لأعلى + تحديث ظاهر.
+  Future<void> _onReselect() async {
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      await _scroll.animateTo(0,
+          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
+    _refreshKey.currentState?.show();
+  }
 
   /// يكبر شريط العنوان تلقائياً مع تكبير الشعار من الاستوديو.
   static double _barHeight(AppCfg cfg) {
@@ -20,13 +52,18 @@ class HomeScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final feed = ref.watch(feedProvider);
 
     return Scaffold(
       body: RefreshIndicator(
-        onRefresh: () => ref.read(feedProvider.notifier).refresh(),
+        key: _refreshKey,
+        onRefresh: () async {
+          ref.invalidate(storiesProvider);
+          await ref.read(feedProvider.notifier).refresh();
+        },
         child: CustomScrollView(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             ValueListenableBuilder<AppCfg>(

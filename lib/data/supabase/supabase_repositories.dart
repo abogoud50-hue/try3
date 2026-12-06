@@ -213,6 +213,7 @@ class SupabaseNotificationRepository implements NotificationRepository {
                   ? 'ذكرك ${user.name} في تعليق'
                   : notificationSentence(type, user.name),
               preview: (type == NotificationType.comment ||
+                          type == NotificationType.reply ||
                           type == NotificationType.mention ||
                           type == NotificationType.storyReaction) &&
                       body.isNotEmpty
@@ -248,7 +249,7 @@ class SupabaseSocialRepository implements SocialRepository {
   Future<List<PostComment>> comments(String postId) async {
     final rows = await _sb
         .from('comments')
-        .select('id,text,created_at,parent_id,'
+        .select('id,text,created_at,parent_id,edited_at,'
             'author:profiles!author_id($_profileCols)')
         .eq('post_id', postId)
         .order('created_at', ascending: true)
@@ -280,6 +281,7 @@ class SupabaseSocialRepository implements SocialRepository {
             text: r['text'] as String,
             createdAt: _time(r['created_at']),
             parentId: r['parent_id'] as String?,
+            editedAt: r['edited_at'] == null ? null : _time(r['edited_at']),
             likes: likes[r['id']] ?? 0,
             dislikes: dislikes[r['id']] ?? 0,
             myReaction: mine[r['id']] ?? 0,
@@ -295,6 +297,23 @@ class SupabaseSocialRepository implements SocialRepository {
       'text': text,
       if (parentId != null) 'parent_id': parentId,
     });
+  }
+
+  @override
+  Future<void> editComment(String commentId, String text) async {
+    await _sb.from('comments').update({'text': text}).eq('id', commentId);
+  }
+
+  @override
+  Future<void> deleteComment(String commentId) async {
+    await _sb.from('comments').delete().eq('id', commentId);
+  }
+
+  @override
+  Future<Post?> publicPost(String id) async {
+    final r = await _sb.rpc('public_post', params: {'p_id': id});
+    if (r is! Map) return null;
+    return _postFromFeed({...Map<String, dynamic>.from(r), 'liked_by_me': false});
   }
 
   @override

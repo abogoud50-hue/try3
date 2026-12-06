@@ -75,6 +75,7 @@ class _NotificationTile extends ConsumerWidget {
   IconData get _icon => switch (item.type) {
         NotificationType.like => Icons.favorite_rounded,
         NotificationType.comment => Icons.mode_comment_rounded,
+        NotificationType.reply => Icons.reply_rounded,
         NotificationType.follow => Icons.person_add_alt_1_rounded,
         NotificationType.mention => Icons.alternate_email_rounded,
         NotificationType.friendRequest => Icons.group_add_rounded,
@@ -85,6 +86,7 @@ class _NotificationTile extends ConsumerWidget {
   Color get _color => switch (item.type) {
         NotificationType.like => AppColors.rose,
         NotificationType.comment => AppColors.violet,
+        NotificationType.reply => AppColors.violet,
         NotificationType.follow => const Color(0xFF0E9F6E),
         NotificationType.mention => AppColors.amber,
         NotificationType.friendRequest => const Color(0xFF0E9F6E),
@@ -163,7 +165,8 @@ class _NotificationTile extends ConsumerWidget {
             : item.type == NotificationType.friendAccept ||
                     item.type == NotificationType.follow
                 ? () => openUserProfile(context, item.user)
-                : (item.type == NotificationType.comment ||
+                                : (item.type == NotificationType.comment ||
+                            item.type == NotificationType.reply ||
                             item.type == NotificationType.mention) &&
                         item.postId != null
                     ? () async {
