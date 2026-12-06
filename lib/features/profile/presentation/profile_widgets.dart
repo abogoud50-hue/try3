@@ -332,32 +332,53 @@ class ProfileAvatar extends StatelessWidget {
   }
 }
 
-/// شريحة معلومة صغيرة (موقع، ميلاد، انضمام).
-class ProfileChip extends StatelessWidget {
-  const ProfileChip(this.icon, this.text);
+/// شريحة معلومة صغيرة. إن وُجد [detail] فالضغط عليها يبدّل بين النص المختصر والتفصيل.
+class ProfileChip extends StatefulWidget {
+  const ProfileChip(this.icon, this.text, {this.detail});
 
   final IconData icon;
   final String text;
+  final String? detail;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: context.colors.onSurface.withAlpha(14),
-          borderRadius: BorderRadius.circular(20),
+  State<ProfileChip> createState() => _ProfileChipState();
+}
+
+class _ProfileChipState extends State<ProfileChip> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.detail;
+    final shown = (_open && d != null) ? d : widget.text;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: d == null ? null : () => setState(() => _open = !_open),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: context.colors.onSurface.withAlpha(14),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(widget.icon, size: 15, color: context.muted),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(shown,
+                    style: TextStyle(color: context.muted, fontSize: 13)),
+              ),
+            ],
+          ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(icon, size: 15, color: context.muted),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(text,
-                  style: TextStyle(color: context.muted, fontSize: 13)),
-            ),
-          ],
-        ),
-      );
+      ),
+    );
+  }
 }
 
 /// بطاقة تعريف واحدة: النبذة + شرائح المعلومات.
@@ -373,11 +394,7 @@ class ProfileInfoCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.hairline, width: 1.5),
-        borderRadius: BorderRadius.circular(18),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
