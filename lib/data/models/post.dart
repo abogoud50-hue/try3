@@ -11,6 +11,7 @@ class Post {
     this.isLiked = false,
     this.imageUrl,
     this.imageRatio = 'auto',
+    this.visibility = 'public',
   });
 
   final String id;
@@ -22,8 +23,11 @@ class Post {
   final bool isLiked;
   final String? imageUrl;
   final String imageRatio; // auto | square | wide | tall
+  final String visibility; // public | friends
 
-  Post copyWith({int? likes, int? comments, bool? isLiked}) => Post(
+  Post copyWith(
+          {int? likes, int? comments, bool? isLiked, String? visibility}) =>
+      Post(
         id: id,
         author: author,
         text: text,
@@ -33,5 +37,6 @@ class Post {
         isLiked: isLiked ?? this.isLiked,
         imageUrl: imageUrl,
         imageRatio: imageRatio,
+        visibility: visibility ?? this.visibility,
       );
 }

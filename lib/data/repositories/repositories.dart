@@ -27,6 +27,8 @@ abstract class PostRepository {
       String imageRatio = 'auto'});
   Future<List<TrendingTopic>> trendingTopics();
   Future<void> deletePost(String id);
+  Future<void> setVisibility(String id, String visibility);
+  Future<void> reportPost(String id, String reason);
 }
 
 abstract class ProfileRepository {

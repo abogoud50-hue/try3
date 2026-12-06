@@ -41,6 +41,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/app_config.json
+    - assets/images/default_avatar.jpg
     - assets/fonts/OFL.txt
 
   # IBM Plex Sans Arabic (SIL OFL 1.1) — مُضمَّن داخل التطبيق من assets/fonts/

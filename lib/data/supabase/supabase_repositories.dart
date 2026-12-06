@@ -90,12 +90,23 @@ Post _postFromFeed(Map<String, dynamic> r) => Post(
       isLiked: r['liked_by_me'] == true,
       imageUrl: r['image_url'] as String?,
       imageRatio: (r['image_ratio'] as String?) ?? 'auto',
+      visibility: (r['visibility'] as String?) ?? 'public',
     );
 
 class SupabasePostRepository implements PostRepository {
   @override
   Future<void> deletePost(String id) async {
     await Supabase.instance.client.from('posts').delete().eq('id', id);
+  }
+
+  @override
+  Future<void> setVisibility(String id, String visibility) async {
+    await _sb.from('posts').update({'visibility': visibility}).eq('id', id);
+  }
+
+  @override
+  Future<void> reportPost(String id, String reason) async {
+    await _sb.from('post_reports').insert({'post_id': id, 'reason': reason});
   }
 
   SupabasePostRepository({required this.me});
@@ -134,6 +145,7 @@ class SupabasePostRepository implements PostRepository {
       createdAt: _time(row['created_at']),
       imageUrl: imageUrl,
       imageRatio: imageRatio,
+      visibility: visibility,
     );
   }
 

@@ -50,6 +50,17 @@ class FeedNotifier extends AsyncNotifier<List<Post>> {
     state = AsyncData([for (final p in current) if (p.id != id) p]);
   }
 
+  /// تغيير خصوصية منشوري (للجميع / الأصدقاء).
+  Future<void> setVisibility(String id, String visibility) async {
+    await ref.read(postRepositoryProvider).setVisibility(id, visibility);
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([
+      for (final p in current)
+        if (p.id == id) p.copyWith(visibility: visibility) else p,
+    ]);
+  }
+
   Future<void> deletePost(String id) async {
     await ref.read(postRepositoryProvider).deletePost(id);
     hide(id);

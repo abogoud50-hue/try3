@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../app_studio.dart';
 
 import '../../../../core/icons/app_icons.dart';
 import '../../../../core/utils/arabic_numbers.dart';
@@ -185,6 +188,8 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   // يُضبط عند اللمس على زر «عرض المزيد» كي لا يُعدّ نقرة تنقل بين القصص.
   bool _onMoreArea = false;
   bool _ignoreGesture = false;
+  // النص الطويل: يتمدّد في مكانه ويُمرَّر بدل الشاشة المنبثقة.
+  bool _expanded = false;
 
   @override
   void initState() {
@@ -215,6 +220,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
       if (_ac.value >= 1.0) _ac.value = 0;
       _startStory(fromStart: false);
     } else if (!widget.active && old.active) {
+      _expanded = false;
       _ac.stop();
     }
   }
@@ -254,8 +260,15 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     }
   }
 
+  void _collapseText() {
+    if (!_expanded) return;
+    _expanded = false;
+    _release();
+  }
+
   void _advance() {
     if (!mounted) return;
+    _collapseText();
     if (_i >= _items.length - 1) {
       widget.onNextGroup();
     } else {
@@ -265,6 +278,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   }
 
   void _back() {
+    _collapseText();
     if (_i > 0) {
       setState(() => _i--);
       _startStory();
@@ -340,15 +354,19 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     }
   }
 
-  /// نص القصة: يُختصر إذا طال، مع «عرض المزيد» لقراءته كاملاً.
+  /// نص القصة: يُختصر إذا طال، و«عرض المزيد» يمدّده في مكانه
+  /// داخل صندوق قابل للتمرير (بلا شاشة منبثقة).
   Widget _storyText(Story s) {
+    final cfg = AppStudio.config.value;
     final style = TextStyle(
       color: Colors.white,
-      fontSize: s.hasImage ? 18 : 26,
+      fontSize:
+          cfg.dbl(s.hasImage ? 'storyTextSizeImg' : 'storyTextSize'),
       fontWeight: FontWeight.w800,
       height: 1.5,
     );
-    final lines = s.hasImage ? 4 : 8;
+    final lines =
+        cfg.dbl(s.hasImage ? 'storyMoreLinesImg' : 'storyMoreLines').round();
     return LayoutBuilder(builder: (context, c) {
       final painter = TextPainter(
         text: TextSpan(text: s.text, style: style),
@@ -359,21 +377,11 @@ class _GroupPageState extends ConsumerState<_GroupPage>
       final over = painter.didExceedMaxLines;
       painter.dispose();
 
-      final text = Text(
-        s.text,
-        textAlign: TextAlign.center,
-        maxLines: over ? lines : null,
-        overflow: over ? TextOverflow.ellipsis : null,
-        style: style,
-      );
-      if (!over) return text;
+      if (!over) {
+        return Text(s.text, textAlign: TextAlign.center, style: style);
+      }
 
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          text,
-          const SizedBox(height: 6),
-          Listener(
+      Widget toggle(String label, VoidCallback onTap) => Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) => _onMoreArea = true,
             child: TextButton(
@@ -383,43 +391,75 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                 padding:
                     const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
               ),
-              onPressed: () => _showFullText(s),
-              child: const Text('عرض المزيد',
-                  style: TextStyle(fontWeight: FontWeight.w800)),
+              onPressed: onTap,
+              child: Text(label,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          );
+
+      if (!_expanded) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              s.text,
+              textAlign: TextAlign.center,
+              maxLines: lines,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+            const SizedBox(height: 6),
+            toggle('عرض المزيد', () {
+              _hold();
+              setState(() => _expanded = true);
+            }),
+          ],
+        );
+      }
+
+      final maxH = MediaQuery.of(context).size.height * cfg.dbl('storyExpandedHeight');
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // لمس الصندوق لا يُعدّ نقرة تنقّل، والسحب يمرّر النص.
+          Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (_) => _onMoreArea = true,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxH),
+              child: ShaderMask(
+                shaderCallback: (r) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.white,
+                    Colors.white,
+                    Colors.transparent,
+                  ],
+                  stops: [0.0, 0.05, 0.93, 1.0],
+                ).createShader(r),
+                blendMode: BlendMode.dstIn,
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Text(s.text,
+                        textAlign: TextAlign.center, style: style),
+                  ),
+                ),
+              ),
             ),
           ),
+          const SizedBox(height: 6),
+          toggle('عرض أقل', () {
+            _collapseText();
+            setState(() {});
+          }),
         ],
       );
     });
-  }
-
-  Future<void> _showFullText(Story s) async {
-    _hold();
-    await showModalBottomSheet<void>(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (ctx) => ConstrainedBox(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: SizedBox(
-            width: double.infinity,
-            child: Text(
-              s.text,
-              style: Theme.of(ctx)
-                  .textTheme
-                  .bodyLarge
-                  ?.copyWith(height: 1.7),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (mounted) _release();
   }
 
   Future<void> _showViewers() async {

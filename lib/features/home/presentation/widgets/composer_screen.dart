@@ -1,12 +1,15 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../app_studio.dart';
 import '../../../../core/icons/app_icons.dart';
 import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/arabic_numbers.dart';
+import '../../../../core/widgets/image_editor.dart';
 import '../../../../core/widgets/post_content.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
@@ -68,9 +71,16 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       if (x == null) return;
       final bytes = await x.readAsBytes();
       if (!mounted) return;
+      final edited = await openImageEditor(context, bytes,
+          allowRatio: false,
+          initialBackground: AppStudio.config.value.uiColor('editorBg'),
+          initialBlurBackground:
+              AppStudio.config.value.flag('editorBlurBgDefault'),
+          title: 'تعديل صورة المنشور');
+      if (!mounted || edited == null) return;
       setState(() {
-        _imageBytes = bytes;
-        _imageMime = _mimeOf(x);
+        _imageBytes = edited;
+        _imageMime = 'image/png';
       });
     } catch (_) {
       if (mounted) {
@@ -79,6 +89,18 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
         );
       }
     }
+  }
+
+  Future<void> _editImage() async {
+    final cur = _imageBytes;
+    if (cur == null) return;
+    final edited = await openImageEditor(context, cur,
+        allowRatio: false, title: 'تعديل صورة المنشور');
+    if (!mounted || edited == null) return;
+    setState(() {
+      _imageBytes = edited;
+      _imageMime = 'image/png';
+    });
   }
 
   Future<void> _mention() async {
@@ -152,51 +174,118 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     if (discard == true && mounted) Navigator.of(context).pop();
   }
 
-  Widget _visibilityChip(BuildContext context) {
-    final isPublic = _visibility == 'public';
-    return PopupMenuButton<String>(
-      enabled: !_publishing,
-      initialValue: _visibility,
-      onSelected: (v) => setState(() => _visibility = v),
-      itemBuilder: (_) => const [
-        PopupMenuItem(
-          value: 'public',
-          child: Row(children: [
-            AppIcon(Icons.public_rounded, size: 18),
-            SizedBox(width: 10),
-            Text('للجميع'),
-          ]),
-        ),
-        PopupMenuItem(
-          value: 'friends',
-          child: Row(children: [
-            AppIcon(Icons.group_rounded, size: 18),
-            SizedBox(width: 10),
-            Text('الأصدقاء'),
-          ]),
-        ),
-      ],
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: context.colors.primary.withAlpha(120)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+  final GlobalKey _chipKey = GlobalKey();
+
+  static const _visOptions = <String, (IconData, String)>{
+    'public': (Icons.public_rounded, 'للجميع'),
+    'friends': (Icons.group_rounded, 'الأصدقاء'),
+  };
+
+  /// شريحة الخصوصية بشكلها الواحد (تُستخدم في الشريط وفي القائمة الممتدة).
+  Widget _chipFace(BuildContext context, String key,
+      {bool selected = false, bool arrow = false}) {
+    final (icon, label) = _visOptions[key]!;
+    final c = context.colors.primary;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.withAlpha(selected ? 220 : 120)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(icon, size: 15, color: c),
+          const SizedBox(width: 5),
+          Text(label,
+              style: context.textStyles.labelMedium
+                  ?.copyWith(color: c, fontWeight: FontWeight.w700)),
+          if (arrow)
+            AppIcon(Icons.arrow_drop_down_rounded, size: 20, color: c)
+          else
+            const SizedBox(width: 14),
+        ],
+      ),
+    );
+  }
+
+  /// عند الضغط: تمتد الشريحة نفسها للأسفل بخيارات من نفس الشكل،
+  /// وتصبح الخلفية ضبابية.
+  Future<void> _openVisibilityMenu() async {
+    final box = _chipKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final topLeft = box.localToGlobal(Offset.zero);
+    final rect = topLeft & box.size;
+
+    final picked = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: Colors.black.withAlpha(40),
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (ctx, _, __) {
+        final keys = [
+          _visibility,
+          ..._visOptions.keys.where((k) => k != _visibility),
+        ];
+        return Stack(
           children: [
-            AppIcon(isPublic ? Icons.public_rounded : Icons.group_rounded,
-                size: 15, color: context.colors.primary),
-            const SizedBox(width: 5),
-            Text(isPublic ? 'للجميع' : 'الأصدقاء',
-                style: context.textStyles.labelMedium?.copyWith(
-                    color: context.colors.primary,
-                    fontWeight: FontWeight.w700)),
-            AppIcon(Icons.arrow_drop_down_rounded,
-                size: 20, color: context.colors.primary),
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(ctx).pop(),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: AppStudio.config.value.dbl('privacyBlur'),
+                    sigmaY: AppStudio.config.value.dbl('privacyBlur'),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+            Positioned(
+              left: rect.left,
+              top: rect.top,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 0; i < keys.length; i++)
+                      Padding(
+                        padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+                        child: GestureDetector(
+                          onTap: () => Navigator.of(ctx).pop(keys[i]),
+                          child: _chipFace(ctx, keys[i],
+                              selected: i == 0, arrow: i == 0),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ],
+        );
+      },
+      transitionBuilder: (_, anim, __, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+        child: ScaleTransition(
+          alignment: Alignment.topLeft,
+          scale: Tween(begin: 0.96, end: 1.0).animate(
+              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+          child: child,
         ),
       ),
+    );
+    if (picked != null && mounted) setState(() => _visibility = picked);
+  }
+
+  Widget _visibilityChip(BuildContext context) {
+    return GestureDetector(
+      key: _chipKey,
+      onTap: _publishing ? null : _openVisibilityMenu,
+      child: _chipFace(context, _visibility, arrow: true),
     );
   }
 
@@ -218,6 +307,22 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                       child: Image.memory(bytes,
                           width: double.infinity, fit: BoxFit.cover),
                     ),
+            ),
+            PositionedDirectional(
+              top: 8,
+              start: 8,
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: Colors.black54,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  iconSize: 18,
+                  color: Colors.white,
+                  tooltip: 'تعديل الصورة',
+                  icon: const AppIcon(Icons.tune_rounded),
+                  onPressed: _publishing ? null : _editImage,
+                ),
+              ),
             ),
             PositionedDirectional(
               top: 8,

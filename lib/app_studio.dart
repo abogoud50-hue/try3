@@ -142,6 +142,7 @@ const Map<String, dynamic> kUiDefaults = {
   'postAvatarSize': 22.0, // نصف قطر صورة الناشر
   'postActionIconSize': 22.0,
   'postImageRadius': 16.0,
+  'avatarDefaultImage': true, // صورة افتراضية موحّدة لمن ليس لديه صورة
   'avatarFigure': true,
   'avatarSkin': '#E8B48F',
   'avatarMaleHair': '#2B1B12',
@@ -156,6 +157,28 @@ const Map<String, dynamic> kUiDefaults = {
   'logoNameScale': 1.0,
   'logoNameDx': 0.0,
   'logoNameDy': 0.0,
+  // ألوان الشعار المستقلة (لا تتأثر بألوان التطبيق عند تفعيلها)
+  'logoCustomColors': false,
+  'logoBgA': '#6A3DF0',
+  'logoBgB': '#FF4F8B',
+  'logoLetterColor': '#FFFFFF',
+  'logoNameColor': '#17142B',
+  'logoSubColor': '#6A3DF0',
+  'logoDarkBgA': '#B9A3FF',
+  'logoDarkBgB': '#FF4F8B',
+  'logoDarkLetterColor': '#FFFFFF',
+  'logoDarkNameColor': '#F2EFFF',
+  'logoDarkSubColor': '#B9A3FF',
+  // القصص والمحرر (تبويب «القصص والمحرر» في الاستوديو)
+  'storyMoreLines': 8.0, // أسطر النص قبل «عرض المزيد» (قصة نصية)
+  'storyMoreLinesImg': 4.0, // أسطر النص قبل «عرض المزيد» (قصة بصورة)
+  'storyTextSize': 26.0,
+  'storyTextSizeImg': 18.0,
+  'storyExpandedHeight': 0.42, // ارتفاع صندوق التمرير (نسبة من الشاشة)
+  'editorStoryFrame': '9:16', // إطار القص الافتراضي للقصة
+  'editorBg': '#000000', // لون خلفية المحرر الافتراضي
+  'editorBlurBgDefault': false, // خلفية ضبابية افتراضياً
+  'privacyBlur': 8.0, // قوة ضبابية خلفية قائمة الخصوصية
   // الشريط العلوي (تبويب «الشريط العلوي» في الاستوديو)
   'showRequestsBtn': true,
   'showThemeBtn': true,
@@ -710,7 +733,7 @@ class StudioEditor extends StatelessWidget {
     return ValueListenableBuilder<AppCfg>(
       valueListenable: AppStudio.config,
       builder: (context, c, _) => DefaultTabController(
-        length: 9,
+        length: 10,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('استوديو التخصيص'),
@@ -758,6 +781,7 @@ class StudioEditor extends StatelessWidget {
                 Tab(text: 'الشريط العلوي'),
                 Tab(text: 'الأيقونات'),
                 Tab(text: 'المنشور'),
+                Tab(text: 'القصص والمحرر'),
                 Tab(text: 'الأقسام'),
                 Tab(text: 'الرئيسية'),
                 Tab(text: 'الواجهة'),
@@ -770,6 +794,7 @@ class StudioEditor extends StatelessWidget {
                   _TopBarTab(c),
                   IconsTab(c),
                   _PostTab(c),
+                  _StoryTab(c),
                   _SectionsTab(c),
                   _HomeTab(c),
                   _UiTab(c),
@@ -1195,6 +1220,9 @@ class _LogoTab extends StatelessWidget {
   static const _keys = [
     'logoScale', 'logoDx', 'logoDy', 'logoNameFont',
     'logoNameScale', 'logoNameDx', 'logoNameDy',
+    'logoCustomColors', 'logoBgA', 'logoBgB', 'logoLetterColor',
+    'logoNameColor', 'logoSubColor', 'logoDarkBgA', 'logoDarkBgB',
+    'logoDarkLetterColor', 'logoDarkNameColor', 'logoDarkSubColor',
   ];
 
   Widget _slider(String label, String k, double min, double max,
@@ -1278,10 +1306,215 @@ class _LogoTab extends StatelessWidget {
         _slider('حجم الاسم', 'logoNameScale', 0.5, 2.0, unit: '×'),
         _slider('الموضع أفقياً (يسار/يمين)', 'logoNameDx', -80, 80),
         _slider('الموضع عمودياً (أعلى/أسفل)', 'logoNameDy', -40, 40),
+        const Divider(height: 28),
+        const Text('ألوان الشعار',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('ألوان مستقلة للشعار'),
+          subtitle: const Text('عند التفعيل لا يتأثر الشعار بألوان التطبيق'),
+          value: c.flag('logoCustomColors'),
+          onChanged: (v) =>
+              AppStudio.update((x) => x.ui['logoCustomColors'] = v),
+        ),
+        if (c.flag('logoCustomColors')) ...[
+          const Text('الوضع الفاتح',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          _LogoColorPick(c, 'logoBgA', 'خلفية الأيقونة (بداية التدرج)'),
+          _LogoColorPick(c, 'logoBgB', 'خلفية الأيقونة (نهاية التدرج)'),
+          _LogoColorPick(c, 'logoLetterColor', 'لون الحرف'),
+          _LogoColorPick(c, 'logoNameColor', 'لون الاسم'),
+          _LogoColorPick(c, 'logoSubColor', 'لون الاسم الإنجليزي'),
+          const Divider(height: 24),
+          const Text('الوضع الداكن',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          _LogoColorPick(c, 'logoDarkBgA', 'خلفية الأيقونة (بداية التدرج)'),
+          _LogoColorPick(c, 'logoDarkBgB', 'خلفية الأيقونة (نهاية التدرج)'),
+          _LogoColorPick(c, 'logoDarkLetterColor', 'لون الحرف'),
+          _LogoColorPick(c, 'logoDarkNameColor', 'لون الاسم'),
+          _LogoColorPick(c, 'logoDarkSubColor', 'لون الاسم الإنجليزي'),
+        ],
         const SizedBox(height: 8),
         OutlinedButton.icon(
           icon: const Icon(Icons.restore),
           label: const Text('إعادة ضبط الشعار'),
+          onPressed: () => AppStudio.update((x) {
+            for (final k in _keys) {
+              x.ui.remove(k);
+            }
+          }),
+        ),
+      ],
+    );
+  }
+}
+
+/// اختيار لون للشعار: ألوان جاهزة + إدخال HEX يدوي.
+class _LogoColorPick extends StatelessWidget {
+  final AppCfg c;
+  final String k, label;
+  const _LogoColorPick(this.c, this.k, this.label);
+
+  static const _palette = [
+    '#6A3DF0', '#FF4F8B', '#B9A3FF', '#FFB300', '#291B17', '#3C504A',
+    '#17142B', '#F2EFFF', '#FFFFFF', '#000000', '#4C6FFF', '#2E7D32',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = c.str(k);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final h in _palette)
+                GestureDetector(
+                  onTap: () => AppStudio.update((x) => x.ui[k] = h),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: Color(
+                          0xFF000000 | int.parse(h.substring(1), radix: 16)),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        width: 3,
+                        color: cur.toLowerCase() == h.toLowerCase()
+                            ? Colors.black
+                            : Colors.black26,
+                      ),
+                    ),
+                  ),
+                ),
+              SizedBox(
+                width: 96,
+                child: TextFormField(
+                  key: ValueKey('$k$cur'),
+                  initialValue: cur,
+                  maxLength: 7,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    counterText: '',
+                    labelText: 'HEX',
+                  ),
+                  onFieldSubmitted: (v) {
+                    final t = v.startsWith('#') ? v : '#$v';
+                    if (RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(t)) {
+                      AppStudio.update((x) => x.ui[k] = t.toUpperCase());
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// --- القصص والمحرر ---
+class _StoryTab extends StatelessWidget {
+  final AppCfg c;
+  const _StoryTab(this.c);
+
+  static const _keys = [
+    'storyMoreLines', 'storyMoreLinesImg', 'storyTextSize',
+    'storyTextSizeImg', 'storyExpandedHeight', 'editorStoryFrame',
+    'editorBg', 'editorBlurBgDefault', 'privacyBlur',
+  ];
+
+  Widget _slider(String label, String k, double min, double max,
+      {int digits = 0, int? div}) {
+    final v = c.dbl(k).clamp(min, max).toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$label: ${v.toStringAsFixed(digits)}'),
+        Slider(
+          value: v,
+          min: min,
+          max: max,
+          divisions: div,
+          onChanged: (x) => AppStudio.update((u) => u.ui[k] = x),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = c.str('editorStoryFrame');
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        const Text('نص القصة («عرض المزيد»)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const Text(
+          'النص الطويل يتمدّد في مكانه ويُمرَّر داخل صندوق بدل الشاشة المنبثقة.',
+          style: TextStyle(fontSize: 12),
+        ),
+        _slider('أسطر قبل «عرض المزيد» (نص فقط)', 'storyMoreLines', 3, 14,
+            div: 11),
+        _slider('أسطر قبل «عرض المزيد» (مع صورة)', 'storyMoreLinesImg', 2, 8,
+            div: 6),
+        _slider('حجم الخط (نص فقط)', 'storyTextSize', 16, 40, div: 24),
+        _slider('حجم الخط (مع صورة)', 'storyTextSizeImg', 12, 28, div: 16),
+        _slider('ارتفاع صندوق التمرير', 'storyExpandedHeight', 0.25, 0.7,
+            digits: 2),
+        const Divider(height: 28),
+        const Text('محرر الصور (قصة + منشور)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text('إطار القص الافتراضي للقصة'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final e in const {
+              'original': 'الأصلي',
+              '1:1': '1:1',
+              '4:5': '4:5',
+              '16:9': '16:9',
+              '9:16': '9:16',
+            }.entries)
+              ChoiceChip(
+                label: Text(e.value),
+                selected: frame == e.key,
+                onSelected: (_) =>
+                    AppStudio.update((x) => x.ui['editorStoryFrame'] = e.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('خلفية ضبابية افتراضياً'),
+          value: c.flag('editorBlurBgDefault'),
+          onChanged: (v) =>
+              AppStudio.update((x) => x.ui['editorBlurBgDefault'] = v),
+        ),
+        _Swatches(c, 'editorBg', 'لون خلفية المحرر الافتراضي',
+            ['#000000', '#FFFFFF', '#1A1A1A', '#6A3DF0', '#FF4F8B', '#291B17']),
+        const Divider(height: 28),
+        const Text('قائمة الخصوصية (للجميع / الأصدقاء)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        _slider('قوة ضبابية الخلفية', 'privacyBlur', 0, 20, div: 20),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.restore),
+          label: const Text('إعادة ضبط القصص والمحرر'),
           onPressed: () => AppStudio.update((x) {
             for (final k in _keys) {
               x.ui.remove(k);
@@ -1691,6 +1924,15 @@ class _UiTab extends StatelessWidget {
           ],
           const Text('صور الملف الشخصي',
               style: TextStyle(fontWeight: FontWeight.bold)),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('صورة افتراضية موحّدة لمن بلا صورة'),
+            subtitle: const Text('تتقدّم على الخيارين التاليين'),
+            value: c.flag('avatarDefaultImage'),
+            onChanged: (v) =>
+                AppStudio.update((x) => x.ui['avatarDefaultImage'] = v),
+          ),
           SwitchListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,

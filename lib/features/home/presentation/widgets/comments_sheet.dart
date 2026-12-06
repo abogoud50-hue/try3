@@ -236,39 +236,44 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
 
   Widget _tile(PostComment c, {required bool isReply}) {
     final hl = c.id == widget.highlightCommentId;
-    Widget action(IconData icon, bool on, int n, VoidCallback onTap) =>
-        InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(icon,
-                    size: 17,
-                    color: on ? context.colors.primary : context.muted),
-                if (n > 0) ...[
-                  const SizedBox(width: 3),
-                  Text(toArabicDigits(n),
-                      style: context.textStyles.labelSmall?.copyWith(
-                          color: on ? context.colors.primary : context.muted)),
-                ],
-              ],
-            ),
+    // قلب على طرف التعليق المقابل للصورة (نمط إنستغرام).
+    Widget heart() {
+      final on = c.myReaction == 1;
+      return InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => _react(c, 1),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(
+                on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                size: 18,
+                color: on ? Colors.redAccent : context.muted,
+              ),
+              if (c.likes > 0)
+                Text(toArabicDigits(c.likes),
+                    style: context.textStyles.labelSmall?.copyWith(
+                        color: on ? Colors.redAccent : context.muted)),
+            ],
           ),
-        );
+        ),
+      );
+    }
 
     final mine = c.author.id == ref.watch(currentUserProvider).id;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // الضغط على أي مكان من التعليق يفتح الرد
+      onTap: () => _startReply(c),
       onLongPress: mine ? () => _showOptions(c) : null,
       child: Container(
       key: hl ? _hlKey : null,
       color: hl ? context.colors.primary.withAlpha(28) : null,
       padding: EdgeInsetsDirectional.only(
-          start: isReply ? 52 : 16, end: mine ? 4 : 16, top: 8, bottom: 4),
+          start: isReply ? 52 : 16, end: 8, top: 8, bottom: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -303,47 +308,33 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 ),
                 const SizedBox(height: 2),
                 MentionText(c.text),
-                Row(
-                  children: [
-                    action(
-                        c.myReaction == 1
-                            ? Icons.thumb_up_alt_rounded
-                            : Icons.thumb_up_alt_outlined,
-                        c.myReaction == 1,
-                        c.likes,
-                        () => _react(c, 1)),
-                    action(
-                        c.myReaction == -1
-                            ? Icons.thumb_down_alt_rounded
-                            : Icons.thumb_down_alt_outlined,
-                        c.myReaction == -1,
-                        c.dislikes,
-                        () => _react(c, -1)),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 30),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        foregroundColor: context.muted,
-                      ),
-                      onPressed: () => _startReply(c),
-                      child: const Text('رد'),
-                    ),
-                  ],
+                // زر «رد» للإرشاد؛ والضغط على أي مكان من التعليق يفتح الرد أيضاً
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 30),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    alignment: AlignmentDirectional.centerStart,
+                    foregroundColor: context.muted,
+                  ),
+                  onPressed: () => _startReply(c),
+                  child: const Text('رد'),
                 ),
               ],
             ),
           ),
-          // زر الخيارات في الطرف المقابل للصورة
+          // الطرف المقابل للصورة: القلب (وزر الخيارات لتعليقاتي)
           if (mine)
             IconButton(
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
               tooltip: 'خيارات التعليق',
               icon: AppIcon(Icons.more_horiz_rounded,
                   size: 20, color: context.muted),
               onPressed: () => _showOptions(c),
             ),
+          heart(),
         ],
       ),
       ),

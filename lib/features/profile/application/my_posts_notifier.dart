@@ -13,6 +13,15 @@ class MyPostsNotifier extends AsyncNotifier<List<Post>> {
     return ref.watch(profileRepositoryProvider).myPosts();
   }
 
+  void setVisibilityLocal(String id, String visibility) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([
+      for (final p in current)
+        if (p.id == id) p.copyWith(visibility: visibility) else p,
+    ]);
+  }
+
   void toggleLike(String id) {
     final current = state.valueOrNull;
     if (current == null) return;

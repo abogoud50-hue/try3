@@ -27,8 +27,24 @@ class AppLogo extends StatelessWidget {
 
   Widget _build(BuildContext context, AppCfg cfg) {
     final brightness = Theme.of(context).brightness;
-    final brandPrimary = cfg.brandPrimary(brightness);
-    final brandSecondary = cfg.brandSecondary(brightness);
+    final isDark = brightness == Brightness.dark;
+    final custom = cfg.flag('logoCustomColors') && !light;
+    String pick(String l, String d) => isDark ? d : l;
+    final brandPrimary = custom
+        ? cfg.uiColor(pick('logoBgA', 'logoDarkBgA'))
+        : cfg.brandPrimary(brightness);
+    final brandSecondary = custom
+        ? cfg.uiColor(pick('logoBgB', 'logoDarkBgB'))
+        : cfg.brandSecondary(brightness);
+    final letterColor = custom
+        ? cfg.uiColor(pick('logoLetterColor', 'logoDarkLetterColor'))
+        : Colors.white;
+    final nameColor = custom
+        ? cfg.uiColor(pick('logoNameColor', 'logoDarkNameColor'))
+        : null;
+    final subColor = custom
+        ? cfg.uiColor(pick('logoSubColor', 'logoDarkSubColor'))
+        : null;
     final sz = size * cfg.dbl('logoScale');
     final nameScale = cfg.dbl('logoNameScale');
     final nameFont = cfg.str('logoNameFont');
@@ -50,7 +66,7 @@ class AppLogo extends StatelessWidget {
                   end: Alignment.bottomLeft,
                   colors: [brandPrimary, brandSecondary],
                 ),
-          color: light ? Colors.white : null,
+          color: light ? Colors.white : nameColor,
           boxShadow: [
             BoxShadow(
               color: brandPrimary.withAlpha(light ? 60 : 90),
@@ -65,7 +81,7 @@ class AppLogo extends StatelessWidget {
             fontSize: sz * 0.66,
             fontWeight: FontWeight.w900,
             height: 1,
-            color: light ? brandPrimary : Colors.white,
+            color: light ? brandPrimary : letterColor,
           ),
         ),
       ),
@@ -105,7 +121,7 @@ class AppLogo extends StatelessWidget {
                     letterSpacing: sz * 0.07,
                     fontWeight: FontWeight.w700,
                     height: 1.1,
-                    color: light ? Colors.white70 : brandPrimary,
+                    color: light ? Colors.white70 : (subColor ?? brandPrimary),
                   ),
                 ),
               ),

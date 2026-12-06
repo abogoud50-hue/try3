@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../app_studio.dart';
 import '../../../../core/icons/app_icons.dart';
+import '../../../../core/widgets/image_editor.dart';
 import '../../../../data/providers.dart';
 import 'story_privacy_sheet.dart';
 
@@ -51,18 +53,40 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
       if (x == null) return;
       final bytes = await x.readAsBytes();
       if (!mounted) return;
-      final name = x.name.toLowerCase();
+      final edited = await openImageEditor(
+        context,
+        bytes,
+        initialRatio: AppStudio.config.value.str('editorStoryFrame'),
+        initialBackground: AppStudio.config.value.uiColor('editorBg'),
+        initialBlurBackground:
+            AppStudio.config.value.flag('editorBlurBgDefault'),
+        title: 'تعديل صورة القصة',
+      );
+      if (!mounted || edited == null) return;
       setState(() {
-        _image = bytes;
-        _mime = name.endsWith('.png')
-            ? 'image/png'
-            : name.endsWith('.webp')
-                ? 'image/webp'
-                : 'image/jpeg';
+        _image = edited;
+        _mime = 'image/png';
       });
     } catch (_) {
       _toast('تعذّر اختيار الصورة');
     }
+  }
+
+  /// إعادة فتح المحرر على الصورة الحالية (قص، تكبير، خلفية…).
+  Future<void> _editImage() async {
+    final cur = _image;
+    if (cur == null) return;
+    final edited = await openImageEditor(
+      context,
+      cur,
+      initialRatio: 'original',
+      title: 'تعديل صورة القصة',
+    );
+    if (!mounted || edited == null) return;
+    setState(() {
+      _image = edited;
+      _mime = 'image/png';
+    });
   }
 
   bool get _canPublish =>
@@ -182,6 +206,15 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
                           color: Colors.white),
                       label: Text(_image == null ? 'إضافة صورة' : 'تغيير الصورة'),
                     ),
+                    if (_image != null)
+                      TextButton.icon(
+                        style:
+                            TextButton.styleFrom(foregroundColor: Colors.white),
+                        onPressed: _busy ? null : _editImage,
+                        icon: const AppIcon(Icons.tune_rounded,
+                            color: Colors.white),
+                        label: const Text('تعديل'),
+                      ),
                     if (_image != null)
                       TextButton.icon(
                         style:

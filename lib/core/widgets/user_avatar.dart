@@ -63,9 +63,30 @@ class UserAvatar extends StatelessWidget {
 
   Widget _generated() => ValueListenableBuilder<AppCfg>(
         valueListenable: AppStudio.config,
-        builder: (context, cfg, _) =>
-            cfg.flag('avatarFigure') ? _figure(cfg) : _initial(),
+        builder: (context, cfg, _) => cfg.flag('avatarDefaultImage')
+            ? _defaultImage()
+            : cfg.flag('avatarFigure')
+                ? _figure(cfg)
+                : _initial(),
       );
+
+  /// الصورة الافتراضية الموحّدة. إن تعذّر تحميلها نرجع للحرف الأول.
+  Widget _defaultImage() {
+    final size = radius * 2;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ClipOval(
+        child: Image.asset(
+          'assets/images/default_avatar.jpg',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _initial(),
+        ),
+      ),
+    );
+  }
 
   Widget _figure(AppCfg cfg) {
     final female = _isFemale(user);

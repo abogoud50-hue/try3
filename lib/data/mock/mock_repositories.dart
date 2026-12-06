@@ -33,6 +33,12 @@ class MockPostRepository implements PostRepository {
   Future<void> deletePost(String id) async {}
 
   @override
+  Future<void> setVisibility(String id, String visibility) async {}
+
+  @override
+  Future<void> reportPost(String id, String reason) async {}
+
+  @override
   Future<List<Post>> fetchFeed() async {
     await _latency(500);
     return MockData.feed();
