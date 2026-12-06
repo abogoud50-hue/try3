@@ -9,7 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/name_rules.dart';
-import '../../../core/widgets/maram_logo.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../data/providers.dart';
 import 'legal_dialogs.dart';
 import '../../../core/icons/app_icons.dart';
@@ -517,7 +517,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const MaramLogo(size: 32, showWordmark: false),
+            const AppLogo(size: 32, showWordmark: false),
             const SizedBox(width: 10),
             Text(_forgot > 0
                 ? 'استعادة كلمة المرور'

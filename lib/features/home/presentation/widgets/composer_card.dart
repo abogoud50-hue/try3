@@ -5,7 +5,7 @@ import '../../../../app_studio.dart';
 import '../../../../core/theme/theme_x.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/providers.dart';
-import 'composer_sheet.dart';
+import 'composer_screen.dart';
 import '../../../../core/icons/app_icons.dart';
 
 class ComposerCard extends ConsumerWidget {
@@ -30,7 +30,7 @@ class ComposerCard extends ConsumerWidget {
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(24),
-            onTap: sepWrite ? null : () => showComposerSheet(context),
+            onTap: sepWrite ? null : () => openComposer(context),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(
@@ -41,15 +41,16 @@ class ComposerCard extends ConsumerWidget {
                   ],
                   Expanded(
                     child: Text(
-                      'شاركنا ما يدور في خاطرك…',
+                      'شارك ما تفكر به مع الآخرين',
                       style: context.textStyles.bodyMedium
                           ?.copyWith(color: context.muted),
                     ),
                   ),
                   if (sepWrite)
                     IconButton(
-                      onPressed: () => showComposerSheet(context),
-                      icon: AppIcon(Icons.edit_rounded, color: cfg.primary),
+                      onPressed: () => openComposer(context),
+                      icon: AppIcon(Icons.edit_rounded,
+                          color: cfg.brandPrimary(Theme.of(context).brightness)),
                     ),
                 ],
               ),

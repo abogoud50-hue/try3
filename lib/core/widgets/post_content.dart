@@ -65,6 +65,63 @@ class _MentionTextState extends State<MentionText> {
   }
 }
 
+/// نص منشور يُختصر إذا زاد عن [maxLines] سطر، مع زر «عرض المزيد».
+class ExpandableMentionText extends StatefulWidget {
+  const ExpandableMentionText(this.text,
+      {super.key, this.style, this.maxLines = 5});
+
+  final String text;
+  final TextStyle? style;
+  final int maxLines;
+
+  @override
+  State<ExpandableMentionText> createState() => _ExpandableMentionTextState();
+}
+
+class _ExpandableMentionTextState extends State<ExpandableMentionText> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final base = DefaultTextStyle.of(context).style.merge(widget.style);
+      final painter = TextPainter(
+        text: TextSpan(text: widget.text, style: base),
+        maxLines: widget.maxLines,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: c.maxWidth);
+      final overflows = painter.didExceedMaxLines;
+      painter.dispose();
+
+      if (!overflows) return MentionText(widget.text, style: widget.style);
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MentionText(widget.text,
+              style: widget.style,
+              maxLines: _expanded ? null : widget.maxLines),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 2),
+              child: Text(
+                _expanded ? 'عرض أقل' : 'عرض المزيد',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+}
+
 /// نسب عرض الصورة التي يختارها الناشر.
 const kImageRatios = <String, String>{
   'auto': 'تلقائي',

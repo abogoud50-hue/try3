@@ -13,19 +13,25 @@ class AppTheme {
     final isDark = brightness == Brightness.dark;
     final cfg = AppStudio.config.value;
 
+    final primary = isDark ? cfg.effDarkPrimary : cfg.primary;
+    final secondary = isDark ? cfg.effDarkSecondary : cfg.secondary;
+    final background = isDark ? cfg.effDarkBackground : cfg.background;
+    final onSurface = isDark ? cfg.effDarkText : cfg.text;
+    // لون الكتابة فوق اللون الأساسي: يُحسب حسب سطوعه ليبقى مقروءاً.
+    final onPrimary =
+        ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+            ? Colors.white
+            : AppColors.night;
+
     final scheme = ColorScheme.fromSeed(
-      seedColor: cfg.primary,
+      seedColor: primary,
       brightness: brightness,
     ).copyWith(
-      primary: isDark
-          ? (cfg.primary == AppColors.violet
-              ? AppColors.violetSoft
-              : Color.lerp(cfg.primary, Colors.white, 0.5)!)
-          : cfg.primary,
-      onPrimary: isDark ? AppColors.night : Colors.white,
-      secondary: cfg.secondary,
-      surface: isDark ? AppColors.night : Colors.white,
-      onSurface: isDark ? const Color(0xFFF2EFFF) : cfg.text,
+      primary: primary,
+      onPrimary: onPrimary,
+      secondary: secondary,
+      surface: isDark ? background : Colors.white,
+      onSurface: onSurface,
     );
 
     final family = AppFonts.embeddedFamily(cfg.font);
@@ -39,8 +45,6 @@ class AppTheme {
       displayColor: scheme.onSurface,
       fontSizeFactor: cfg.bodySize / 14,
     );
-    final background = isDark ? AppColors.night : cfg.background;
-
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,

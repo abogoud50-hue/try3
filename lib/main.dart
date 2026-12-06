@@ -15,7 +15,7 @@ Future<void> main() async {
   await AppStudio.init();
   await ThemeController.init();
   _registerFontLicense();
-  runApp(const ProviderScope(child: MaramApp()));
+  runApp(const ProviderScope(child: SocialApp()));
 }
 
 /// يعرض ترخيص خط IBM Plex Sans Arabic (SIL OFL 1.1) في صفحة التراخيص.

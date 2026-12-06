@@ -182,6 +182,9 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   final Set<String> _marked = {};
   Offset? _downPos;
   DateTime? _downAt;
+  // يُضبط عند اللمس على زر «عرض المزيد» كي لا يُعدّ نقرة تنقل بين القصص.
+  bool _onMoreArea = false;
+  bool _ignoreGesture = false;
 
   @override
   void initState() {
@@ -272,12 +275,21 @@ class _GroupPageState extends ConsumerState<_GroupPage>
 
   // ── لمس: ضغط مستمر = إيقاف مؤقت، نقرة سريعة = تنقل ──
   void _onDown(PointerDownEvent e) {
+    if (_onMoreArea) {
+      _onMoreArea = false;
+      _ignoreGesture = true;
+      return;
+    }
     _downPos = e.position;
     _downAt = DateTime.now();
     _hold();
   }
 
   void _onUp(PointerUpEvent e) {
+    if (_ignoreGesture) {
+      _ignoreGesture = false;
+      return;
+    }
     final pos = _downPos;
     final at = _downAt;
     _downPos = null;
@@ -297,6 +309,10 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   }
 
   void _onCancel(PointerCancelEvent e) {
+    if (_ignoreGesture) {
+      _ignoreGesture = false;
+      return;
+    }
     if (_downPos == null) return;
     _downPos = null;
     _downAt = null;
@@ -322,6 +338,88 @@ class _GroupPageState extends ConsumerState<_GroupPage>
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('تعذّر إرسال التفاعل')));
     }
+  }
+
+  /// نص القصة: يُختصر إذا طال، مع «عرض المزيد» لقراءته كاملاً.
+  Widget _storyText(Story s) {
+    final style = TextStyle(
+      color: Colors.white,
+      fontSize: s.hasImage ? 18 : 26,
+      fontWeight: FontWeight.w800,
+      height: 1.5,
+    );
+    final lines = s.hasImage ? 4 : 8;
+    return LayoutBuilder(builder: (context, c) {
+      final painter = TextPainter(
+        text: TextSpan(text: s.text, style: style),
+        maxLines: lines,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: c.maxWidth);
+      final over = painter.didExceedMaxLines;
+      painter.dispose();
+
+      final text = Text(
+        s.text,
+        textAlign: TextAlign.center,
+        maxLines: over ? lines : null,
+        overflow: over ? TextOverflow.ellipsis : null,
+        style: style,
+      );
+      if (!over) return text;
+
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          text,
+          const SizedBox(height: 6),
+          Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (_) => _onMoreArea = true,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: Colors.black38,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              ),
+              onPressed: () => _showFullText(s),
+              child: const Text('عرض المزيد',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  Future<void> _showFullText(Story s) async {
+    _hold();
+    await showModalBottomSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => ConstrainedBox(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              s.text,
+              style: Theme.of(ctx)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(height: 1.7),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) _release();
   }
 
   Future<void> _showViewers() async {
@@ -483,17 +581,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                           ),
                         if (s.hasImage && s.text.isNotEmpty)
                           const SizedBox(height: 16),
-                        if (s.text.isNotEmpty)
-                          Text(
-                            s.text,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: s.hasImage ? 18 : 26,
-                              fontWeight: FontWeight.w800,
-                              height: 1.5,
-                            ),
-                          ),
+                        if (s.text.isNotEmpty) _storyText(s),
                       ],
                     ),
                   ),
@@ -650,9 +738,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                           icon: const AppIcon(Icons.visibility_outlined,
                               color: Colors.white),
                           label: Text(
-                            s.viewCount == 0
-                                ? 'المشاهدات'
-                                : '${toArabicDigits(s.viewCount)} مشاهدة',
+                            viewsLabel(s.viewCount),
                             style:
                                 const TextStyle(fontWeight: FontWeight.w800),
                           ),

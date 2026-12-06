@@ -10,10 +10,10 @@ class MockData {
 
   static const AppUser me = AppUser(
     id: 'me',
-    name: 'مستخدم مرام',
-    handle: 'maram_user',
+    name: 'مستخدم تجريبي',
+    handle: 'demo_user',
     colorValue: 0xFF6A3DF0,
-    bio: 'أكتب مرامي وأشارك لحظاتي ✨',
+    bio: 'أكتب أفكاري وأشارك لحظاتي ✨',
   );
 
   static const List<AppUser> users = [
@@ -77,7 +77,7 @@ class MockData {
   }
 
   static const List<TrendingTopic> trending = [
-    TrendingTopic(tag: '#مرام_الأول', posts: 18400),
+    TrendingTopic(tag: '#البداية', posts: 18400),
     TrendingTopic(tag: '#رحلة_الصباح', posts: 9300),
     TrendingTopic(tag: '#تحدي_٣٠_يوم', posts: 5120),
     TrendingTopic(tag: '#قراءة_اليوم', posts: 2780),

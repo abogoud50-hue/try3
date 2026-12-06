@@ -21,3 +21,14 @@ String _scaled(double v) {
       v >= 10 ? v.round().toString() : v.toStringAsFixed(1).replaceAll('.0', '');
   return toArabicDigits(text).replaceAll('.', '٫');
 }
+
+/// صياغة عدد المشاهدات لغوياً:
+/// ٠ ← لا مشاهدات بعد، ١ ← مشاهدة واحدة، ٢ ← مشاهدتان،
+/// ٣–١٠ ← «٣ مشاهدات»، ١١ فأكثر ← «١١ مشاهدة».
+String viewsLabel(int n) {
+  if (n <= 0) return 'لا مشاهدات بعد';
+  if (n == 1) return 'مشاهدة واحدة';
+  if (n == 2) return 'مشاهدتان';
+  if (n <= 10) return '${toArabicDigits(n)} مشاهدات';
+  return '${toArabicDigits(n)} مشاهدة';
+}

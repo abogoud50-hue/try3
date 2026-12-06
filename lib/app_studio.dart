@@ -39,9 +39,10 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/icons/app_icons.dart';
+import 'core/theme/app_colors.dart';
 import 'core/theme/app_fonts.dart';
 import 'core/theme/theme_controller.dart';
-import 'core/widgets/maram_logo.dart';
+import 'core/widgets/app_logo.dart';
 import 'core/widgets/theme_toggle.dart';
 import 'data/models/app_user.dart';
 import 'data/models/post.dart';
@@ -206,6 +207,9 @@ class AppCfg {
   }
   String appName, appNameEn, welcomeTitle, welcomeSubtitle, startText, font, homeStyle;
   Color primary, secondary, background, text;
+
+  /// ألوان الوضع الداكن المستقلة. null = تلقائي (مشتق من ألوان الوضع الفاتح).
+  Color? darkPrimary, darkSecondary, darkBackground, darkText;
   double bodySize, titleSize;
   List<SectionCfg> sections;
 
@@ -225,13 +229,32 @@ class AppCfg {
     required this.titleSize,
     required this.sections,
     Map<String, dynamic>? ui,
+    this.darkPrimary,
+    this.darkSecondary,
+    this.darkBackground,
+    this.darkText,
   }) : ui = ui ?? {};
+
+  // ---- ألوان الوضع الداكن (الفعلية) ----
+  Color get autoDarkPrimary => primary == AppColors.violet
+      ? AppColors.violetSoft
+      : Color.lerp(primary, Colors.white, 0.5)!;
+  Color get effDarkPrimary => darkPrimary ?? autoDarkPrimary;
+  Color get effDarkSecondary => darkSecondary ?? secondary;
+  Color get effDarkBackground => darkBackground ?? AppColors.night;
+  Color get effDarkText => darkText ?? const Color(0xFFF2EFFF);
+
+  /// لونا العلامة (الشعار/التدرجات) حسب الوضع الحالي.
+  Color brandPrimary(Brightness b) =>
+      b == Brightness.dark ? (darkPrimary ?? primary) : primary;
+  Color brandSecondary(Brightness b) =>
+      b == Brightness.dark ? (darkSecondary ?? secondary) : secondary;
 
   /// القيم الافتراضية (عدّلها لتناسب أقسام تطبيقك).
   factory AppCfg.defaults() => AppCfg(
-        appName: 'مرام',
-        appNameEn: 'MARAM',
-        welcomeTitle: 'مجتمعك.. ومرامك',
+        appName: 'نديم',
+        appNameEn: 'NADIM',
+        welcomeTitle: 'نديم، مجتمعك المثمر',
         welcomeSubtitle: 'تواصل، شارك، وابنِ دائرتك بأسلوب عصري يشبهك.',
         startText: 'ابدأ الآن',
         font: AppFonts.plexKey,
@@ -265,6 +288,10 @@ class AppCfg {
         'secondary': _hex(secondary),
         'background': _hex(background),
         'text': _hex(text),
+        if (darkPrimary != null) 'darkPrimary': _hex(darkPrimary!),
+        if (darkSecondary != null) 'darkSecondary': _hex(darkSecondary!),
+        if (darkBackground != null) 'darkBackground': _hex(darkBackground!),
+        if (darkText != null) 'darkText': _hex(darkText!),
         'bodySize': bodySize,
         'titleSize': titleSize,
         'sections': sections.map((s) => s.toJson()).toList(),
@@ -276,6 +303,11 @@ class AppCfg {
     Color col(String k, Color f) {
       final v = int.tryParse('${j[k] ?? ''}'.replaceAll('#', ''), radix: 16);
       return v == null ? f : Color(0xFF000000 | v);
+    }
+
+    Color? colOrNull(String k) {
+      final v = int.tryParse('${j[k] ?? ''}'.replaceAll('#', ''), radix: 16);
+      return v == null ? null : Color(0xFF000000 | v);
     }
 
     return AppCfg(
@@ -290,6 +322,10 @@ class AppCfg {
       secondary: col('secondary', d.secondary),
       background: col('background', d.background),
       text: col('text', d.text),
+      darkPrimary: colOrNull('darkPrimary'),
+      darkSecondary: colOrNull('darkSecondary'),
+      darkBackground: colOrNull('darkBackground'),
+      darkText: colOrNull('darkText'),
       bodySize: (j['bodySize'] ?? d.bodySize).toDouble(),
       titleSize: (j['titleSize'] ?? d.titleSize).toDouble(),
       sections: j['sections'] is List
@@ -765,17 +801,35 @@ class _ColorsTabState extends State<_ColorsTab> {
   static const _palette = [
     0xFF6A3DF0, 0xFFFF4F8B, 0xFF1565C0, 0xFF00897B, 0xFF2E7D32,
     0xFFEF6C00, 0xFFC62828, 0xFF37474F, 0xFF000000, 0xFFFFFFFF,
-    0xFFFAF7F2, 0xFF17142B,
+    0xFFFAF7F2, 0xFF17142B, 0xFF0E0C1B, 0xFFF2EFFF,
   ];
 
   int _sel = 0;
   int _rev = 0; // يتغير عند التحريك/الاختيار ليُحدّث حقل HEX
+
+  /// أي وضع نعدّل ألوانه الآن: الفاتح أم الداكن (لكل وضع ألوان مستقلة).
+  bool _dark = ThemeController.mode.value == ThemeMode.dark;
   HSVColor _hsv = HSVColor.fromColor(const Color(0xFF6A3DF0));
 
-  Color _get(AppCfg c, int i) =>
-      [c.primary, c.secondary, c.background, c.text][i];
+  Color _get(AppCfg c, int i) => _dark
+      ? [c.effDarkPrimary, c.effDarkSecondary, c.effDarkBackground,
+          c.effDarkText][i]
+      : [c.primary, c.secondary, c.background, c.text][i];
 
   void _set(int i, Color v) => AppStudio.update((x) {
+        if (_dark) {
+          switch (i) {
+            case 0:
+              x.darkPrimary = v;
+            case 1:
+              x.darkSecondary = v;
+            case 2:
+              x.darkBackground = v;
+            default:
+              x.darkText = v;
+          }
+          return;
+        }
         switch (i) {
           case 0:
             x.primary = v;
@@ -817,8 +871,58 @@ class _ColorsTabState extends State<_ColorsTab> {
           ),
         ),
         const SizedBox(height: 22),
-        const Text('اختر اللون ثم حرّك العجلة',
+        const Text('ألوان أي وضع تريد تخصيصها؟',
             style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+                value: false,
+                label: Text('الوضع الفاتح'),
+                icon: Icon(Icons.light_mode_rounded)),
+            ButtonSegment(
+                value: true,
+                label: Text('الوضع الداكن'),
+                icon: Icon(Icons.dark_mode_rounded)),
+          ],
+          selected: {_dark},
+          onSelectionChanged: (v) {
+            setState(() {
+              _dark = v.first;
+              _rev++;
+            });
+            // نُبدّل مظهر التطبيق ليظهر أثر التعديل مباشرة
+            ThemeController.set(_dark ? ThemeMode.dark : ThemeMode.light);
+          },
+        ),
+        if (_dark &&
+            (c.darkPrimary != null ||
+                c.darkSecondary != null ||
+                c.darkBackground != null ||
+                c.darkText != null))
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () {
+                AppStudio.update((x) {
+                  x.darkPrimary = null;
+                  x.darkSecondary = null;
+                  x.darkBackground = null;
+                  x.darkText = null;
+                });
+                setState(() => _rev++);
+              },
+              icon: const Icon(Icons.restart_alt_rounded, size: 18),
+              label: const Text('إرجاع ألوان الوضع الداكن للتلقائي'),
+            ),
+          ),
+        const SizedBox(height: 14),
+        Text(
+            _dark
+                ? 'اختر اللون ثم حرّك العجلة (الوضع الداكن)'
+                : 'اختر اللون ثم حرّك العجلة (الوضع الفاتح)',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -1051,7 +1155,7 @@ class _FontsTab extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Text(
-              'مرام – تجربة الخط بوزن $w  Aa 123',
+              'تجربة الخط بوزن $w  Aa 123',
               style: AppFonts.style(
                 cur,
                 TextStyle(
@@ -1131,10 +1235,10 @@ class _LogoTab extends StatelessWidget {
       children: [
         Row(
           children: [
-            box(const MaramLogo(size: 54, light: true),
+            box(const AppLogo(size: 54, light: true),
                 g: LinearGradient(colors: [c.primary, c.secondary])),
             const SizedBox(width: 10),
-            box(const MaramLogo(size: 54), color: c.background),
+            box(const AppLogo(size: 54), color: c.background),
           ],
         ),
         const SizedBox(height: 4),

@@ -214,7 +214,7 @@ class _StoryPrivacySheetState extends ConsumerState<_StoryPrivacySheet> {
   }
 }
 
-/// منتقي أشخاص: يعرض متابعيك افتراضياً، ويبحث باليوزر.
+/// منتقي أشخاص: يعرض متابعيك افتراضياً، ويبحث باليوزر أو الاسم.
 Future<List<AppUser>?> showPeoplePicker(
   BuildContext context, {
   required String title,
@@ -294,7 +294,7 @@ class _PeoplePickerState extends ConsumerState<_PeoplePicker> {
     }
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       try {
-        final r = await ref.read(socialRepositoryProvider).searchUsers(q);
+        final r = await ref.read(searchRepositoryProvider).people(q);
         if (mounted) setState(() => _shown = r);
       } catch (_) {}
     });
@@ -351,7 +351,7 @@ class _PeoplePickerState extends ConsumerState<_PeoplePicker> {
                 controller: _q,
                 onChanged: _onChanged,
                 decoration: const InputDecoration(
-                  hintText: 'ابحث باليوزر (بالإنجليزية)',
+                  hintText: 'ابحث باليوزر أو الاسم',
                   prefixIcon: Icon(Icons.search_rounded),
                 ),
               ),

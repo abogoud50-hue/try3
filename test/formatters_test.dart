@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:maram/core/utils/arabic_numbers.dart';
+import 'package:nadim/core/utils/arabic_numbers.dart';
 
 void main() {
   test('toArabicDigits converts digits', () {

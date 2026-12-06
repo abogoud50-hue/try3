@@ -10,8 +10,8 @@ import 'core/services/live_notifications.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 
-class MaramApp extends ConsumerWidget {
-  const MaramApp({super.key});
+class SocialApp extends ConsumerWidget {
+  const SocialApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

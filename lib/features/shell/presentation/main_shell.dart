@@ -7,7 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/tab_refresh.dart';
 import '../../../data/providers.dart';
-import '../../home/presentation/widgets/composer_sheet.dart';
+import '../../home/presentation/widgets/composer_screen.dart';
 import '../../../core/icons/app_icons.dart';
 
 const _kBranchIds = ['home', 'explore', 'messages', 'profile'];
@@ -92,7 +92,7 @@ class MainShell extends ConsumerWidget {
                 hoverElevation: 0,
                 highlightElevation: 0,
                 shape: const CircleBorder(),
-                onPressed: () => showComposerSheet(context),
+                onPressed: () => openComposer(context),
                 child: const AppIcon(Icons.edit_rounded, color: Colors.white),
               ),
             )

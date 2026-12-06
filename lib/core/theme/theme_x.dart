@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-extension MaramThemeX on BuildContext {
+extension AppThemeX on BuildContext {
   ColorScheme get colors => Theme.of(this).colorScheme;
   TextTheme get textStyles => Theme.of(this).textTheme;
   bool get isDark => Theme.of(this).brightness == Brightness.dark;

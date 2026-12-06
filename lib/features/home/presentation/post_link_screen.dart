@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../app_studio.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/theme_x.dart';
@@ -124,8 +125,9 @@ class _PostLinkScreenState extends ConsumerState<PostLinkScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('انضم إلى مرام للتفاعل مع هذا المنشور',
-                        style: TextStyle(
+                    Text(
+                        'انضم إلى ${AppStudio.config.value.appName} للتفاعل مع هذا المنشور',
+                        style: const TextStyle(
                             fontWeight: FontWeight.w800, fontSize: 15)),
                     const SizedBox(height: 10),
                     Row(

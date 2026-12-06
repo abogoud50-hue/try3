@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/tab_refresh.dart';
-import '../../../core/widgets/maram_logo.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../data/providers.dart';
 import '../application/feed_notifier.dart';
 import 'widgets/composer_card.dart';
@@ -72,7 +72,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               floating: true,
               snap: true,
               toolbarHeight: _barHeight(cfg),
-              title: const MaramLogo(size: 38),
+              title: const AppLogo(size: 38),
               actions: [
                 TopBarActions(cfg: cfg),
                 const SizedBox(width: 8),

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app_studio.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/router/app_router.dart';
-import '../../../core/widgets/maram_logo.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../auth/presentation/legal_dialogs.dart';
 import '../../../core/icons/app_icons.dart';
 
@@ -93,7 +93,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             value: value,
             onChanged: (v) => onChanged(v ?? false),
             activeColor: Colors.white,
-            checkColor: cfg.primary,
+            checkColor: cfg.brandPrimary(Theme.of(context).brightness),
             side: BorderSide(
               color: bad ? const Color(0xFFFFB4AB) : Colors.white.withAlpha(220),
               width: bad ? 2.4 : 1.6,
@@ -150,7 +150,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [cfg.primary, cfg.secondary],
+            colors: [
+              cfg.brandPrimary(Theme.of(context).brightness),
+              cfg.brandSecondary(Theme.of(context).brightness),
+            ],
           ),
         ),
         child: Stack(
@@ -171,7 +174,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Spacer(flex: 1),
-                        const MaramLogo(size: 72, light: true),
+                        const AppLogo(size: 72, light: true),
                         const SizedBox(height: 28),
                         Text(
                           cfg.welcomeTitle,
@@ -198,7 +201,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           child: FilledButton(
                             style: FilledButton.styleFrom(
                               backgroundColor: Colors.white,
-                              foregroundColor: cfg.primary,
+                              foregroundColor: cfg.brandPrimary(Theme.of(context).brightness),
                             ),
                             onPressed: () => _go(
                               configured

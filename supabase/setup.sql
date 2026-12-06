@@ -1,4 +1,4 @@
--- ===== MARAM: إعداد Supabase الكامل (آمن للتشغيل أكثر من مرة) =====
+-- ===== إعداد Supabase الكامل (آمن للتشغيل أكثر من مرة) =====
 
 -- 1) الجداول الأساسية
 create table if not exists public.profiles (
@@ -232,7 +232,7 @@ begin
   begin alter publication supabase_realtime add table public.messages;      exception when duplicate_object then null; end;
 end $$;
 
--- ===== MARAM: تحديث (قصص + متابعة + خصوصية المنشورات + إشعارات) =====
+-- ===== تحديث (قصص + متابعة + خصوصية المنشورات + إشعارات) =====
 
 -- 1) المتابعة
 create table if not exists public.follows (
@@ -390,7 +390,7 @@ create policy "stories delete own" on public.stories for delete to authenticated
 
 grant select, insert, delete on public.follows, public.stories to authenticated;
 
--- ===== MARAM: صور المنشورات + الذكر (@يوزر) =====
+-- ===== صور المنشورات + الذكر (@يوزر) =====
 
 -- 1) تخزين الصور
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -470,7 +470,7 @@ begin
 end;
 $$;
 
--- ===== MARAM: إنشاء الحساب (اسم + ميلاد + يوزر) وتسجيل الدخول باليوزر =====
+-- ===== إنشاء الحساب (اسم + ميلاد + يوزر) وتسجيل الدخول باليوزر =====
 
 -- 1) تاريخ الميلاد في جدول خاص (لا يراه إلا صاحبه)
 create table if not exists public.profile_private (
@@ -585,7 +585,7 @@ begin
 end;
 $$;
 
--- ===== MARAM: صورة الملف الشخصي + الخلفية + الموقع =====
+-- ===== صورة الملف الشخصي + الخلفية + الموقع =====
 -- آمن للتشغيل أكثر من مرة. نفّذه في Supabase ← SQL Editor قبل رفع النسخة الجديدة.
 
 -- 1) أعمدة جديدة في الملف الشخصي
@@ -643,7 +643,7 @@ join public.profiles pr on pr.id = p.author_id;
 
 grant select on public.posts_feed to authenticated;
 
--- ===== MARAM: التحقق من بيانات التسجيل على مستوى الخادم =====
+-- ===== التحقق من بيانات التسجيل على مستوى الخادم =====
 -- يرفض إنشاء أي حساب بيانات تسجيله غير صحيحة حتى لو تجاوز واجهة التطبيق:
 --   • الاسم ثلاثي كامل بلغة واحدة (عربية فقط أو إنجليزية فقط)
 --   • العمر 15 سنة أو أكثر
@@ -711,7 +711,7 @@ create trigger on_auth_user_created
 after insert on auth.users
 for each row execute function public.handle_new_user();
 
--- ===== MARAM: الخصوصية + طلبات الصداقة + حجم الصور + المعجبين =====
+-- ===== الخصوصية + طلبات الصداقة + حجم الصور + المعجبين =====
 -- نفّذه في Supabase ← SQL Editor، ثم ارفع النسخة الجديدة مباشرة.
 -- آمن للتشغيل أكثر من مرة.
 

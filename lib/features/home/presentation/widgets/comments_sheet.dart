@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/theme_x.dart';
@@ -258,11 +259,16 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
           ),
         );
 
-    return Container(
+    final mine = c.author.id == ref.watch(currentUserProvider).id;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: mine ? () => _showOptions(c) : null,
+      child: Container(
       key: hl ? _hlKey : null,
       color: hl ? context.colors.primary.withAlpha(28) : null,
       padding: EdgeInsetsDirectional.only(
-          start: isReply ? 52 : 16, end: 16, top: 8, bottom: 4),
+          start: isReply ? 52 : 16, end: mine ? 4 : 16, top: 8, bottom: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -293,19 +299,6 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                       Text(' · معدّل',
                           style: context.textStyles.labelSmall
                               ?.copyWith(color: context.muted)),
-                    if (c.author.id == ref.watch(currentUserProvider).id)
-                      PopupMenuButton<String>(
-                        padding: EdgeInsets.zero,
-                        iconSize: 18,
-                        icon: AppIcon(Icons.more_horiz_rounded,
-                            size: 18, color: context.muted),
-                        onSelected: (v) =>
-                            v == 'edit' ? _startEdit(c) : _delete(c),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                          PopupMenuItem(value: 'delete', child: Text('حذف')),
-                        ],
-                      ),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -340,9 +333,56 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
               ],
             ),
           ),
+          // زر الخيارات في الطرف المقابل للصورة
+          if (mine)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              tooltip: 'خيارات التعليق',
+              icon: AppIcon(Icons.more_horiz_rounded,
+                  size: 20, color: context.muted),
+              onPressed: () => _showOptions(c),
+            ),
         ],
       ),
+      ),
     );
+  }
+
+  /// خيارات تعليقي (تعديل/حذف): تُفتح بزر الخيارات أو بالضغط المطوّل.
+  Future<void> _showOptions(PostComment c) async {
+    HapticFeedback.mediumImpact();
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const AppIcon(Icons.edit_outlined),
+              title: const Text('تعديل'),
+              onTap: () => Navigator.pop(ctx, 'edit'),
+            ),
+            ListTile(
+              leading: AppIcon(Icons.delete_outline_rounded,
+                  color: Theme.of(ctx).colorScheme.error),
+              title: Text('حذف',
+                  style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              onTap: () => Navigator.pop(ctx, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || v == null) return;
+    if (v == 'edit') {
+      _startEdit(c);
+    } else {
+      _delete(c);
+    }
   }
 
   List<Widget> _threads(List<PostComment> items) {

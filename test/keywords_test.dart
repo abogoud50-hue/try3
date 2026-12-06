@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:maram/core/utils/keywords.dart';
+import 'package:nadim/core/utils/keywords.dart';
 
 void main() {
   test('extractKeywords: الوسوم أولاً ويُعدّ كل منشور مرة واحدة', () {
