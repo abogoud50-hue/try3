@@ -24,7 +24,7 @@ class AppTheme {
           : cfg.primary,
       onPrimary: isDark ? AppColors.night : Colors.white,
       secondary: cfg.secondary,
-      surface: isDark ? AppColors.nightSurface : Colors.white,
+      surface: isDark ? AppColors.night : Colors.white,
       onSurface: isDark ? const Color(0xFFF2EFFF) : cfg.text,
     );
 

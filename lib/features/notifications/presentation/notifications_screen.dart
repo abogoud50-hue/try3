@@ -10,6 +10,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_notification.dart';
 import '../../../data/providers.dart';
 import '../../home/presentation/widgets/comments_sheet.dart';
+import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../core/icons/app_icons.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -66,7 +67,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 }
 
-class _NotificationTile extends StatelessWidget {
+class _NotificationTile extends ConsumerWidget {
   const _NotificationTile(this.item);
 
   final AppNotification item;
@@ -78,6 +79,7 @@ class _NotificationTile extends StatelessWidget {
         NotificationType.mention => Icons.alternate_email_rounded,
         NotificationType.friendRequest => Icons.group_add_rounded,
         NotificationType.friendAccept => Icons.how_to_reg_rounded,
+        NotificationType.storyReaction => Icons.auto_stories_rounded,
       };
 
   Color get _color => switch (item.type) {
@@ -87,6 +89,7 @@ class _NotificationTile extends StatelessWidget {
         NotificationType.mention => AppColors.amber,
         NotificationType.friendRequest => const Color(0xFF0E9F6E),
         NotificationType.friendAccept => const Color(0xFF0E9F6E),
+        NotificationType.storyReaction => AppColors.rose,
       };
 
   TextSpan _title() {
@@ -106,8 +109,27 @@ class _NotificationTile extends StatelessWidget {
     ]);
   }
 
+  Future<void> _openMyStory(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final groups = await ref.refresh(storiesProvider.future);
+      final me = ref.read(currentUserProvider);
+      final mine = groups.where((g) => g.user.id == me.id).toList();
+      if (mine.isEmpty) {
+        messenger.showSnackBar(
+            const SnackBar(content: Text('انتهت هذه القصة')));
+        return;
+      }
+      if (!context.mounted) return;
+      await openStories(context, ref, mine, 0);
+    } catch (_) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('تعذّر فتح القصة')));
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       color: item.isRead ? null : context.colors.primary.withAlpha(16),
       child: ListTile(
@@ -131,7 +153,9 @@ class _NotificationTile extends StatelessWidget {
             ),
           ],
         ),
-        onTap: item.type == NotificationType.friendRequest
+        onTap: item.type == NotificationType.storyReaction
+            ? () => _openMyStory(context, ref)
+            : item.type == NotificationType.friendRequest
             ? () => Navigator.push(
                   context,
                   MaterialPageRoute(

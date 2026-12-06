@@ -8,6 +8,8 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/models/story.dart';
 import '../../../../data/providers.dart';
+import 'story_composer_screen.dart';
+import 'story_privacy_sheet.dart';
 import 'story_viewer.dart';
 import '../../../../core/icons/app_icons.dart';
 
@@ -37,6 +39,9 @@ class StoriesRow extends ConsumerWidget {
       }
     }
 
+    // الترتيب: قصتي أولاً (إن وُجدت) ثم الآخرون
+    final ordered = <StoryGroup>[if (mine != null) mine, ...others];
+
     return SizedBox(
       height: 108,
       child: ListView.separated(
@@ -51,21 +56,57 @@ class StoriesRow extends ConsumerWidget {
               user: me,
               isOwn: true,
               hasStory: mine != null,
-              onTap: () => _ownMenu(context, mine),
+              onTap: () => _ownMenu(context, ref, ordered, mine),
             );
           }
           final g = others[i - 1];
+          final index = ordered.indexOf(g);
           return _StoryBubble(
             label: g.user.firstName,
             user: g.user,
-            onTap: () => openStories(context, g),
+            seen: g.allViewed,
+            onTap: () => openStories(context, ref, ordered, index),
+            onLongPress: () => _otherMenu(context, ref, g),
           );
         },
       ),
     );
   }
 
-  void _ownMenu(BuildContext context, StoryGroup? mine) {
+  void _otherMenu(BuildContext context, WidgetRef ref, StoryGroup g) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const AppIcon(Icons.visibility_off_outlined),
+              title: Text('إخفاء قصص ${g.user.firstName}'),
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                try {
+                  await ref
+                      .read(socialRepositoryProvider)
+                      .setStoriesHidden(g.user.id, true);
+                  ref.invalidate(storiesProvider);
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تعذّر إخفاء القصص')));
+                  }
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _ownMenu(BuildContext context, WidgetRef ref, List<StoryGroup> ordered,
+      StoryGroup? mine) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -84,12 +125,20 @@ class StoriesRow extends ConsumerWidget {
             if (mine != null)
               ListTile(
                 leading: const AppIcon(Icons.play_circle_outline_rounded),
-                title: const Text('عرض قصتي'),
+                title: const Text('عرض قصتي والمشاهدات'),
                 onTap: () {
                   Navigator.pop(sheetCtx);
-                  openStories(context, mine);
+                  openStories(context, ref, ordered, 0);
                 },
               ),
+            ListTile(
+              leading: const AppIcon(Icons.lock_outline_rounded),
+              title: const Text('خصوصية القصص'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                showStoryPrivacySheet(context);
+              },
+            ),
           ],
         ),
       ),
@@ -104,13 +153,19 @@ class _StoryBubble extends StatelessWidget {
     required this.onTap,
     this.isOwn = false,
     this.hasStory = false,
+    this.seen = false,
+    this.onLongPress,
   });
 
   final String label;
   final AppUser user;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final bool isOwn;
   final bool hasStory;
+
+  /// شاهدتُ كل قصص هذا المستخدم (حلقة رمادية).
+  final bool seen;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +174,7 @@ class _StoryBubble extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: SizedBox(
         width: 68,
         child: Column(
@@ -130,9 +186,17 @@ class _StoryBubble extends StatelessWidget {
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: (!isOwn || hasStory) ? AppColors.warm : null,
-                    border: (isOwn && !hasStory)
-                        ? Border.all(color: context.hairline, width: 2)
+                    gradient:
+                        ((!isOwn || hasStory) && !seen) ? AppColors.warm : null,
+                    border: ((isOwn && !hasStory) || seen)
+                        ? Border.all(
+                            color: seen
+                                ? Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withAlpha(70)
+                                : context.hairline,
+                            width: 2)
                         : null,
                   ),
                   child: Container(

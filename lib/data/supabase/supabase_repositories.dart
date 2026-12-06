@@ -208,7 +208,8 @@ class SupabaseNotificationRepository implements NotificationRepository {
                   ? 'ذكرك ${user.name} في تعليق'
                   : notificationSentence(type, user.name),
               preview: (type == NotificationType.comment ||
-                          type == NotificationType.mention) &&
+                          type == NotificationType.mention ||
+                          type == NotificationType.storyReaction) &&
                       body.isNotEmpty
                   ? body
                   : null,
@@ -343,34 +344,305 @@ class SupabaseSocialRepository implements SocialRepository {
 
   @override
   Future<List<StoryGroup>> stories() async {
+    final me = _myId;
     final since =
-        DateTime.now().toUtc().subtract(const Duration(hours: 24)).toIso8601String();
+        DateTime.now().toUtc().subtract(storyLifetime).toIso8601String();
     final rows = await _sb
         .from('stories')
-        .select('id,text,created_at,author:profiles!author_id($_profileCols)')
+        .select('id,text,created_at,audio_path,audio_seconds,'
+            'author:profiles!author_id($_profileCols)')
         .gte('created_at', since)
         .order('created_at', ascending: true);
+
+    // قصص أخفيتُها
+    final hidden = <String>{};
+    if (me != null) {
+      final h = await _sb
+          .from('story_hidden')
+          .select('hidden_user_id')
+          .eq('user_id', me);
+      for (final r in h) {
+        hidden.add(r['hidden_user_id'] as String);
+      }
+    }
+
+    final ids = [for (final r in rows) r['id'] as String];
+    final viewed = <String>{};
+    final counts = <String, int>{};
+    final mine = <String, String>{};
+    if (me != null && ids.isNotEmpty) {
+      // الأمان (RLS): أرى مشاهداتي فقط + كل مشاهدات قصصي
+      final v = await _sb
+          .from('story_views')
+          .select('story_id,viewer_id')
+          .inFilter('story_id', ids);
+      for (final r in v) {
+        final sid = r['story_id'] as String;
+        if (r['viewer_id'] == me) {
+          viewed.add(sid);
+        } else {
+          counts[sid] = (counts[sid] ?? 0) + 1;
+        }
+      }
+      final rx = await _sb
+          .from('story_reactions')
+          .select('story_id,emoji')
+          .eq('user_id', me)
+          .inFilter('story_id', ids);
+      for (final r in rx) {
+        mine[r['story_id'] as String] = r['emoji'] as String;
+      }
+    }
+
     final users = <String, AppUser>{};
     final items = <String, List<Story>>{};
     for (final r in rows) {
       final a = r['author'] as Map<String, dynamic>?;
       if (a == null) continue;
       final u = _user(a);
+      if (u.id != me && hidden.contains(u.id)) continue;
       users[u.id] = u;
+      final sid = r['id'] as String;
       (items[u.id] ??= []).add(
         Story(
-          id: r['id'] as String,
-          text: r['text'] as String,
+          id: sid,
+          text: (r['text'] as String?) ?? '',
           createdAt: _time(r['created_at']),
+          audioPath: r['audio_path'] as String?,
+          audioSeconds: r['audio_seconds'] as int?,
+          viewCount: counts[sid] ?? 0,
+          viewed: u.id == me || viewed.contains(sid),
+          myReaction: mine[sid],
         ),
       );
     }
-    return [for (final e in users.entries) StoryGroup(user: e.value, items: items[e.key]!)];
+    final groups = [
+      for (final e in users.entries)
+        StoryGroup(user: e.value, items: items[e.key]!),
+    ];
+    // غير المشاهَدة أولاً
+    groups.sort((a, b) {
+      if (a.allViewed == b.allViewed) return 0;
+      return a.allViewed ? 1 : -1;
+    });
+    return groups;
   }
 
   @override
-  Future<void> addStory(String text) async {
-    await _sb.from('stories').insert({'text': text});
+  Future<void> addStory(
+    String text, {
+    Uint8List? audioBytes,
+    String? audioMime,
+    int? audioSeconds,
+  }) async {
+    final me = _myId;
+    String? path;
+    if (audioBytes != null && me != null) {
+      final mime = audioMime ?? 'audio/mp4';
+      final ext = mime.contains('webm')
+          ? 'webm'
+          : mime.contains('mpeg')
+              ? 'mp3'
+              : 'm4a';
+      path = '$me/${DateTime.now().microsecondsSinceEpoch}.$ext';
+      await _sb.storage.from('story-audio').uploadBinary(
+            path,
+            audioBytes,
+            fileOptions: FileOptions(contentType: mime, upsert: false),
+          );
+    }
+    try {
+      await _sb.from('stories').insert({
+        'text': text,
+        if (path != null) 'audio_path': path,
+        if (path != null) 'audio_seconds': (audioSeconds ?? 1).clamp(1, 30),
+      });
+    } catch (_) {
+      if (path != null) {
+        try {
+          await _sb.storage.from('story-audio').remove([path]);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String?> storyAudioUrl(String path) async {
+    try {
+      return await _sb.storage.from('story-audio').createSignedUrl(path, 3600);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> deleteStory(String id) async {
+    String? audio;
+    try {
+      final row = await _sb
+          .from('stories')
+          .select('audio_path')
+          .eq('id', id)
+          .maybeSingle();
+      audio = row?['audio_path'] as String?;
+    } catch (_) {}
+    await _sb.from('stories').delete().eq('id', id);
+    if (audio != null) {
+      try {
+        await _sb.storage.from('story-audio').remove([audio]);
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<void> markStoryViewed(String id) async {
+    final me = _myId;
+    if (me == null) return;
+    try {
+      await _sb.from('story_views').upsert(
+        {'story_id': id, 'viewer_id': me},
+        onConflict: 'story_id,viewer_id',
+        ignoreDuplicates: true,
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> reactToStory(String id, String? emoji) async {
+    final me = _myId;
+    if (me == null) return;
+    if (emoji == null) {
+      await _sb
+          .from('story_reactions')
+          .delete()
+          .eq('story_id', id)
+          .eq('user_id', me);
+    } else {
+      await _sb.from('story_reactions').upsert(
+        {'story_id': id, 'user_id': me, 'emoji': emoji},
+        onConflict: 'story_id,user_id',
+      );
+    }
+  }
+
+  @override
+  Future<List<StoryViewerInfo>> storyViewers(String id) async {
+    final views = await _sb
+        .from('story_views')
+        .select('viewed_at,viewer:profiles!viewer_id($_profileCols)')
+        .eq('story_id', id)
+        .order('viewed_at', ascending: false);
+    final rx =
+        await _sb.from('story_reactions').select('user_id,emoji').eq('story_id', id);
+    final emojis = {
+      for (final r in rx) r['user_id'] as String: r['emoji'] as String,
+    };
+    return [
+      for (final r in views)
+        if (r['viewer'] != null)
+          StoryViewerInfo(
+            user: _user(r['viewer'] as Map<String, dynamic>),
+            viewedAt: _time(r['viewed_at']),
+            reaction: emojis[(r['viewer'] as Map<String, dynamic>)['id']],
+          ),
+    ];
+  }
+
+  @override
+  Future<StoryPrivacy> storyPrivacy() async {
+    final me = _myId;
+    if (me == null) return const StoryPrivacy();
+    final m = await _sb
+        .from('story_privacy')
+        .select('mode')
+        .eq('user_id', me)
+        .maybeSingle();
+    final allowed = await _sb
+        .from('story_allowed')
+        .select('u:profiles!user_id($_profileCols)')
+        .eq('owner_id', me);
+    final excluded = await _sb
+        .from('story_excluded')
+        .select('u:profiles!user_id($_profileCols)')
+        .eq('owner_id', me);
+    return StoryPrivacy(
+      mode: (m?['mode'] as String?) ?? 'followers',
+      allowed: [
+        for (final r in allowed)
+          if (r['u'] != null) _user(r['u'] as Map<String, dynamic>),
+      ],
+      excluded: [
+        for (final r in excluded)
+          if (r['u'] != null) _user(r['u'] as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  @override
+  Future<void> setStoryMode(String mode) async {
+    final me = _myId;
+    if (me == null) return;
+    await _sb.from('story_privacy').upsert(
+      {
+        'user_id': me,
+        'mode': mode,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      onConflict: 'user_id',
+    );
+  }
+
+  Future<void> _replaceList(String table, List<String> ids) async {
+    final me = _myId;
+    if (me == null) return;
+    await _sb.from(table).delete().eq('owner_id', me);
+    if (ids.isEmpty) return;
+    await _sb.from(table).insert([
+      for (final id in ids.toSet())
+        if (id != me) {'owner_id': me, 'user_id': id},
+    ]);
+  }
+
+  @override
+  Future<void> setStoryAllowed(List<String> ids) =>
+      _replaceList('story_allowed', ids);
+
+  @override
+  Future<void> setStoryExcluded(List<String> ids) =>
+      _replaceList('story_excluded', ids);
+
+  @override
+  Future<void> setStoriesHidden(String userId, bool hidden) async {
+    final me = _myId;
+    if (me == null) return;
+    if (hidden) {
+      await _sb.from('story_hidden').upsert(
+        {'user_id': me, 'hidden_user_id': userId},
+        onConflict: 'user_id,hidden_user_id',
+        ignoreDuplicates: true,
+      );
+    } else {
+      await _sb
+          .from('story_hidden')
+          .delete()
+          .eq('user_id', me)
+          .eq('hidden_user_id', userId);
+    }
+  }
+
+  @override
+  Future<List<AppUser>> hiddenStoryUsers() async {
+    final me = _myId;
+    if (me == null) return const [];
+    final rows = await _sb
+        .from('story_hidden')
+        .select('u:profiles!hidden_user_id($_profileCols)')
+        .eq('user_id', me);
+    return [
+      for (final r in rows)
+        if (r['u'] != null) _user(r['u'] as Map<String, dynamic>),
+    ];
   }
 
   @override

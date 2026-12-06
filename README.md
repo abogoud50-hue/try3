@@ -58,3 +58,9 @@ lib/
 - غيّر `APP_ORG` في `.github/workflows/android-build.yml` قبل أول نشر (اسم الحزمة لا يتغير بعده).
 - ملف AAB الحالي موقّع بمفتاح تجريبي؛ مرحلة النشر تضيف مفتاح رفع (keystore) في GitHub Secrets.
 - الخط يُحمَّل من الإنترنت أول تشغيل؛ يمكن تضمينه في الحزمة لاحقاً للعمل دون اتصال.
+
+## القصص الصوتية (update10.sql)
+- شغّل `supabase/update9.sql` ثم `supabase/update10.sql` في Supabase SQL Editor.
+- الحزم الجديدة: `record` و `audioplayers` و `path_provider` (شغّل `flutter pub get`).
+- الويب: التسجيل يحتاج HTTPS (GitHub Pages مناسب) وإذن الميكروفون من المتصفح.
+- أندرويد: أضف في `AndroidManifest.xml` الإذن `android.permission.RECORD_AUDIO`، وتأكد أن `minSdkVersion` لا يقل عن 23.

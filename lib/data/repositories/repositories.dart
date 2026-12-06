@@ -68,7 +68,23 @@ abstract class SocialRepository {
   Future<Set<String>> followingIds();
   Future<void> setFollow(String userId, bool follow);
   Future<List<StoryGroup>> stories();
-  Future<void> addStory(String text);
+  Future<void> addStory(
+    String text, {
+    Uint8List? audioBytes,
+    String? audioMime,
+    int? audioSeconds,
+  });
+  Future<String?> storyAudioUrl(String path);
+  Future<void> deleteStory(String id);
+  Future<void> markStoryViewed(String id);
+  Future<void> reactToStory(String id, String? emoji);
+  Future<List<StoryViewerInfo>> storyViewers(String id);
+  Future<StoryPrivacy> storyPrivacy();
+  Future<void> setStoryMode(String mode);
+  Future<void> setStoryAllowed(List<String> ids);
+  Future<void> setStoryExcluded(List<String> ids);
+  Future<void> setStoriesHidden(String userId, bool hidden);
+  Future<List<AppUser>> hiddenStoryUsers();
   Future<Post?> postById(String id);
   Future<String?> uploadPostImage(Uint8List bytes, String mimeType);
   Future<List<AppUser>> searchUsers(String query);
@@ -105,7 +121,34 @@ class NoopSocialRepository implements SocialRepository {
   @override
   Future<List<StoryGroup>> stories() async => const [];
   @override
-  Future<void> addStory(String text) async {}
+  Future<void> addStory(
+    String text, {
+    Uint8List? audioBytes,
+    String? audioMime,
+    int? audioSeconds,
+  }) async {}
+  @override
+  Future<String?> storyAudioUrl(String path) async => null;
+  @override
+  Future<void> deleteStory(String id) async {}
+  @override
+  Future<void> markStoryViewed(String id) async {}
+  @override
+  Future<void> reactToStory(String id, String? emoji) async {}
+  @override
+  Future<List<StoryViewerInfo>> storyViewers(String id) async => const [];
+  @override
+  Future<StoryPrivacy> storyPrivacy() async => const StoryPrivacy();
+  @override
+  Future<void> setStoryMode(String mode) async {}
+  @override
+  Future<void> setStoryAllowed(List<String> ids) async {}
+  @override
+  Future<void> setStoryExcluded(List<String> ids) async {}
+  @override
+  Future<void> setStoriesHidden(String userId, bool hidden) async {}
+  @override
+  Future<List<AppUser>> hiddenStoryUsers() async => const [];
   @override
   Future<Post?> postById(String id) async => null;
   @override

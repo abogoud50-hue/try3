@@ -7,11 +7,13 @@ enum NotificationType {
   mention,
   friendRequest,
   friendAccept,
+  storyReaction,
 }
 
 NotificationType notificationTypeFrom(Object? v) => switch (v) {
       'friend_request' => NotificationType.friendRequest,
       'friend_accept' => NotificationType.friendAccept,
+      'story_reaction' => NotificationType.storyReaction,
       _ => NotificationType.values.firstWhere((t) => t.name == v,
           orElse: () => NotificationType.like),
     };
@@ -24,6 +26,7 @@ String notificationSentence(NotificationType t, String name) => switch (t) {
       NotificationType.mention => 'ذكرك $name في منشور',
       NotificationType.friendRequest => 'أرسل $name لك طلب صداقة',
       NotificationType.friendAccept => 'قبل $name طلب صداقتك',
+      NotificationType.storyReaction => 'تفاعل $name مع قصتك',
     };
 
 class AppNotification {
