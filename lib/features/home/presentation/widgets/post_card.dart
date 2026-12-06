@@ -5,13 +5,14 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/arabic_numbers.dart';
 import '../../../../core/utils/time_ago.dart';
-import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/open_profile.dart';
 import '../../../../core/widgets/post_content.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/post.dart';
 import 'comments_sheet.dart';
 import 'likers_sheet.dart';
+import 'post_actions.dart';
+import 'post_options.dart';
 import '../../../../core/icons/app_icons.dart';
 
 class PostCard extends StatelessWidget {
@@ -120,7 +121,7 @@ class PostCard extends StatelessWidget {
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
-                        onPressed: () => showSoon(context, 'خيارات المنشور'),
+                        onPressed: () => showPostOptions(context, post),
                         icon: AppIcon(Icons.more_vert_rounded,
                             size: iconSize, color: context.muted),
                       ),
@@ -162,7 +163,7 @@ class PostCard extends StatelessWidget {
                       ),
                     if (cfg.flag('postShare'))
                       _ActionButton(
-                        onTap: () => showSoon(context, 'المشاركة'),
+                        onTap: () => sharePost(context, post),
                         color: context.muted,
                         icon: AppIcon(Icons.share_outlined,
                             size: iconSize, color: context.muted),
@@ -266,7 +267,7 @@ class PostCard extends StatelessWidget {
                 ),
                 if (cfg.flag('postMore'))
                   IconButton(
-                    onPressed: () => showSoon(context, 'خيارات المنشور'),
+                    onPressed: () => showPostOptions(context, post),
                     icon: AppIcon(Icons.more_vert_rounded,
                         size: iconSize, color: context.muted),
                   ),
@@ -320,18 +321,12 @@ class PostCard extends StatelessWidget {
                 icon: AppIcon(Icons.chat_bubble_outline_rounded,
                     size: iconSize, color: context.muted),
               ),
+              const Spacer(),
               if (cfg.flag('postShare'))
               _ActionButton(
-                onTap: () => showSoon(context, 'المشاركة'),
+                onTap: () => sharePost(context, post),
                 color: context.muted,
                 icon: AppIcon(Icons.ios_share_rounded,
-                    size: iconSize, color: context.muted),
-              ),
-              const Spacer(),
-              if (cfg.flag('postSave'))
-              IconButton(
-                onPressed: () => showSoon(context, 'الحفظ'),
-                icon: AppIcon(Icons.bookmark_border_rounded,
                     size: iconSize, color: context.muted),
               ),
             ],

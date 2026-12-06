@@ -9,7 +9,6 @@ import '../../../../data/models/app_user.dart';
 import '../../../../data/models/story.dart';
 import '../../../../data/providers.dart';
 import 'story_composer_screen.dart';
-import 'story_privacy_sheet.dart';
 import 'story_viewer.dart';
 import '../../../../core/icons/app_icons.dart';
 
@@ -46,6 +45,7 @@ class StoriesRow extends ConsumerWidget {
       height: 108,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        reverse: true,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         itemCount: others.length + 1,
         separatorBuilder: (context, i) => const SizedBox(width: 14),
@@ -56,7 +56,9 @@ class StoriesRow extends ConsumerWidget {
               user: me,
               isOwn: true,
               hasStory: mine != null,
-              onTap: () => _ownMenu(context, ref, ordered, mine),
+              onTap: () => mine == null
+                  ? showStoryComposer(context)
+                  : openStories(context, ref, ordered, 0),
             );
           }
           final g = others[i - 1];
@@ -75,6 +77,7 @@ class StoriesRow extends ConsumerWidget {
 
   void _otherMenu(BuildContext context, WidgetRef ref, StoryGroup g) {
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       showDragHandle: true,
       builder: (sheetCtx) => SafeArea(
@@ -97,46 +100,6 @@ class StoriesRow extends ConsumerWidget {
                         const SnackBar(content: Text('تعذّر إخفاء القصص')));
                   }
                 }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _ownMenu(BuildContext context, WidgetRef ref, List<StoryGroup> ordered,
-      StoryGroup? mine) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetCtx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const AppIcon(Icons.add_circle_outline_rounded),
-              title: const Text('إضافة قصة'),
-              onTap: () {
-                Navigator.pop(sheetCtx);
-                showStoryComposer(context);
-              },
-            ),
-            if (mine != null)
-              ListTile(
-                leading: const AppIcon(Icons.play_circle_outline_rounded),
-                title: const Text('عرض قصتي والمشاهدات'),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  openStories(context, ref, ordered, 0);
-                },
-              ),
-            ListTile(
-              leading: const AppIcon(Icons.lock_outline_rounded),
-              title: const Text('خصوصية القصص'),
-              onTap: () {
-                Navigator.pop(sheetCtx);
-                showStoryPrivacySheet(context);
               },
             ),
           ],

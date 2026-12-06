@@ -93,6 +93,11 @@ Post _postFromFeed(Map<String, dynamic> r) => Post(
     );
 
 class SupabasePostRepository implements PostRepository {
+  @override
+  Future<void> deletePost(String id) async {
+    await Supabase.instance.client.from('posts').delete().eq('id', id);
+  }
+
   SupabasePostRepository({required this.me});
 
   final AppUser me;
@@ -243,10 +248,29 @@ class SupabaseSocialRepository implements SocialRepository {
   Future<List<PostComment>> comments(String postId) async {
     final rows = await _sb
         .from('comments')
-        .select('id,text,created_at,author:profiles!author_id($_profileCols)')
+        .select('id,text,created_at,parent_id,'
+            'author:profiles!author_id($_profileCols)')
         .eq('post_id', postId)
         .order('created_at', ascending: true)
-        .limit(100);
+        .limit(300);
+    final ids = [for (final r in rows) r['id'] as String];
+    final likes = <String, int>{};
+    final dislikes = <String, int>{};
+    final mine = <String, int>{};
+    if (ids.isNotEmpty) {
+      final me = _myId;
+      final rx = await _sb
+          .from('comment_reactions')
+          .select('comment_id,user_id,value')
+          .inFilter('comment_id', ids);
+      for (final r in rx) {
+        final cid = r['comment_id'] as String;
+        final v = (r['value'] as num).toInt();
+        if (v == 1) likes[cid] = (likes[cid] ?? 0) + 1;
+        if (v == -1) dislikes[cid] = (dislikes[cid] ?? 0) + 1;
+        if (r['user_id'] == me) mine[cid] = v;
+      }
+    }
     return [
       for (final r in rows)
         if (r['author'] != null)
@@ -255,13 +279,40 @@ class SupabaseSocialRepository implements SocialRepository {
             author: _user(r['author'] as Map<String, dynamic>),
             text: r['text'] as String,
             createdAt: _time(r['created_at']),
+            parentId: r['parent_id'] as String?,
+            likes: likes[r['id']] ?? 0,
+            dislikes: dislikes[r['id']] ?? 0,
+            myReaction: mine[r['id']] ?? 0,
           ),
     ];
   }
 
   @override
-  Future<void> addComment(String postId, String text) async {
-    await _sb.from('comments').insert({'post_id': postId, 'text': text});
+  Future<void> addComment(String postId, String text,
+      {String? parentId}) async {
+    await _sb.from('comments').insert({
+      'post_id': postId,
+      'text': text,
+      if (parentId != null) 'parent_id': parentId,
+    });
+  }
+
+  @override
+  Future<void> reactToComment(String commentId, int value) async {
+    final me = _myId;
+    if (me == null) return;
+    if (value == 0) {
+      await _sb
+          .from('comment_reactions')
+          .delete()
+          .eq('comment_id', commentId)
+          .eq('user_id', me);
+    } else {
+      await _sb.from('comment_reactions').upsert(
+        {'comment_id': commentId, 'user_id': me, 'value': value},
+        onConflict: 'comment_id,user_id',
+      );
+    }
   }
 
   @override
@@ -349,7 +400,7 @@ class SupabaseSocialRepository implements SocialRepository {
         DateTime.now().toUtc().subtract(storyLifetime).toIso8601String();
     final rows = await _sb
         .from('stories')
-        .select('id,text,created_at,audio_path,audio_seconds,'
+        .select('id,text,created_at,image_url,'
             'author:profiles!author_id($_profileCols)')
         .gte('created_at', since)
         .order('created_at', ascending: true);
@@ -408,8 +459,7 @@ class SupabaseSocialRepository implements SocialRepository {
           id: sid,
           text: (r['text'] as String?) ?? '',
           createdAt: _time(r['created_at']),
-          audioPath: r['audio_path'] as String?,
-          audioSeconds: r['audio_seconds'] as int?,
+          imageUrl: r['image_url'] as String?,
           viewCount: counts[sid] ?? 0,
           viewed: u.id == me || viewed.contains(sid),
           myReaction: mine[sid],
@@ -429,70 +479,16 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<void> addStory(
-    String text, {
-    Uint8List? audioBytes,
-    String? audioMime,
-    int? audioSeconds,
-  }) async {
-    final me = _myId;
-    String? path;
-    if (audioBytes != null && me != null) {
-      final mime = audioMime ?? 'audio/mp4';
-      final ext = mime.contains('webm')
-          ? 'webm'
-          : mime.contains('mpeg')
-              ? 'mp3'
-              : 'm4a';
-      path = '$me/${DateTime.now().microsecondsSinceEpoch}.$ext';
-      await _sb.storage.from('story-audio').uploadBinary(
-            path,
-            audioBytes,
-            fileOptions: FileOptions(contentType: mime, upsert: false),
-          );
-    }
-    try {
-      await _sb.from('stories').insert({
-        'text': text,
-        if (path != null) 'audio_path': path,
-        if (path != null) 'audio_seconds': (audioSeconds ?? 1).clamp(1, 30),
-      });
-    } catch (_) {
-      if (path != null) {
-        try {
-          await _sb.storage.from('story-audio').remove([path]);
-        } catch (_) {}
-      }
-      rethrow;
-    }
-  }
-
-  @override
-  Future<String?> storyAudioUrl(String path) async {
-    try {
-      return await _sb.storage.from('story-audio').createSignedUrl(path, 3600);
-    } catch (_) {
-      return null;
-    }
+  Future<void> addStory(String text, {String? imageUrl}) async {
+    await _sb.from('stories').insert({
+      'text': text,
+      if (imageUrl != null) 'image_url': imageUrl,
+    });
   }
 
   @override
   Future<void> deleteStory(String id) async {
-    String? audio;
-    try {
-      final row = await _sb
-          .from('stories')
-          .select('audio_path')
-          .eq('id', id)
-          .maybeSingle();
-      audio = row?['audio_path'] as String?;
-    } catch (_) {}
     await _sb.from('stories').delete().eq('id', id);
-    if (audio != null) {
-      try {
-        await _sb.storage.from('story-audio').remove([audio]);
-      } catch (_) {}
-    }
   }
 
   @override

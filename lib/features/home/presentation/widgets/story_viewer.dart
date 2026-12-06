@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +9,7 @@ import '../../../../core/utils/time_ago.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/story.dart';
 import '../../../../data/providers.dart';
+import 'story_composer_screen.dart';
 import 'story_privacy_sheet.dart';
 
 const _storySeconds = 6;
@@ -23,7 +23,7 @@ Future<void> openStories(
   List<StoryGroup> groups,
   int index,
 ) async {
-  await Navigator.of(context).push(
+  await Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
       opaque: true,
       transitionDuration: const Duration(milliseconds: 220),
@@ -179,8 +179,6 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   late List<Story> _items;
   int _i = 0;
   int _holds = 0;
-  int _playToken = 0;
-  AudioPlayer? _player;
   final Set<String> _marked = {};
   Offset? _downPos;
   DateTime? _downAt;
@@ -211,21 +209,16 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     super.didUpdateWidget(old);
     if (widget.active && !old.active) {
       _holds = 0;
-      if (_ac.value >= 1.0 || (_items.isNotEmpty && _story.hasAudio)) {
-        _ac.value = 0;
-      }
+      if (_ac.value >= 1.0) _ac.value = 0;
       _startStory(fromStart: false);
     } else if (!widget.active && old.active) {
       _ac.stop();
-      _stopAudio();
     }
   }
 
   @override
   void dispose() {
-    _playToken++;
     _ac.dispose();
-    _player?.dispose();
     super.dispose();
   }
 
@@ -233,44 +226,10 @@ class _GroupPageState extends ConsumerState<_GroupPage>
 
   void _startStory({bool fromStart = true}) {
     if (_items.isEmpty) return;
-    final s = _story;
-    _ac.duration = Duration(
-      seconds: s.hasAudio
-          ? (s.audioSeconds ?? _storySeconds).clamp(1, 30)
-          : _storySeconds,
-    );
+    _ac.duration = const Duration(seconds: _storySeconds);
     if (fromStart) _ac.value = 0;
     _markViewed();
-    if (s.hasAudio) {
-      _playAudio(s);
-    } else {
-      _stopAudio();
-    }
     if (_holds == 0) _ac.forward();
-  }
-
-  Future<void> _playAudio(Story s) async {
-    final token = ++_playToken;
-    try {
-      final url =
-          await ref.read(socialRepositoryProvider).storyAudioUrl(s.audioPath!);
-      if (url == null || !mounted || token != _playToken || !widget.active) {
-        return;
-      }
-      final p = _player ??= AudioPlayer();
-      await p.stop();
-      if (!mounted || token != _playToken) return;
-      await p.play(UrlSource(url));
-      if (_holds > 0 && token == _playToken) await p.pause();
-    } catch (_) {}
-  }
-
-  void _stopAudio() {
-    _playToken++;
-    final p = _player;
-    if (p != null) {
-      p.stop().catchError((Object _) {});
-    }
   }
 
   void _markViewed() {
@@ -283,18 +242,12 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   void _hold() {
     _holds++;
     _ac.stop();
-    final p = _player;
-    if (p != null) p.pause().catchError((Object _) {});
   }
 
   void _release() {
     if (_holds > 0) _holds--;
     if (_holds == 0 && widget.active && mounted && _items.isNotEmpty) {
       _ac.forward();
-      final p = _player;
-      if (p != null && _story.hasAudio) {
-        p.resume().catchError((Object _) {});
-      }
     }
   }
 
@@ -375,6 +328,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     _hold();
     final s = _story;
     await showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -417,7 +371,6 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     }
     if (!mounted) return;
     ref.invalidate(storiesProvider);
-    _stopAudio();
     _items.removeAt(_i);
     _holds = 0;
     if (_items.isEmpty) {
@@ -426,6 +379,12 @@ class _GroupPageState extends ConsumerState<_GroupPage>
       setState(() => _i = math.min(_i, _items.length - 1));
       _startStory();
     }
+  }
+
+  Future<void> _addStory() async {
+    _hold();
+    await showStoryComposer(context);
+    if (mounted) _release();
   }
 
   Future<void> _privacy() async {
@@ -473,13 +432,6 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     widget.onRemoveGroup();
   }
 
-  String _expiryText(Story s) {
-    final left = s.expiresAt.difference(DateTime.now());
-    if (left.inMinutes < 1) return 'تنتهي الآن';
-    if (left.inHours < 1) return 'تنتهي بعد ${toArabicDigits(left.inMinutes)} د';
-    return 'تنتهي بعد ${toArabicDigits(left.inHours)} س';
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_items.isEmpty) return const ColoredBox(color: Colors.black);
@@ -515,26 +467,29 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (s.hasAudio)
-                          Container(
-                            width: 112,
-                            height: 112,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white24,
+                        if (s.hasImage)
+                          Flexible(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: Image.network(
+                                s.imageUrl!,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => const AppIcon(
+                                    Icons.broken_image_outlined,
+                                    size: 56,
+                                    color: Colors.white54),
+                              ),
                             ),
-                            child: const AppIcon(Icons.graphic_eq_rounded,
-                                size: 56, color: Colors.white),
                           ),
-                        if (s.hasAudio && s.text.isNotEmpty)
-                          const SizedBox(height: 24),
+                        if (s.hasImage && s.text.isNotEmpty)
+                          const SizedBox(height: 16),
                         if (s.text.isNotEmpty)
                           Text(
                             s.text,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
-                              fontSize: 26,
+                              fontSize: s.hasImage ? 18 : 26,
                               fontWeight: FontWeight.w800,
                               height: 1.5,
                             ),
@@ -615,9 +570,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                                 ),
                               ),
                               Text(
-                                widget.isOwn
-                                    ? '${timeAgoAr(s.createdAt)} · ${_expiryText(s)}'
-                                    : timeAgoAr(s.createdAt),
+                                timeAgoAr(s.createdAt),
                                 style: const TextStyle(
                                     color: Colors.white70, fontSize: 12),
                               ),
@@ -634,6 +587,8 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                             switch (v) {
                               case 'delete':
                                 _delete();
+                              case 'add':
+                                _addStory();
                               case 'privacy':
                                 _privacy();
                               case 'hide':
@@ -642,6 +597,9 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                           },
                           itemBuilder: (_) => widget.isOwn
                               ? const [
+                                  PopupMenuItem(
+                                      value: 'add',
+                                      child: Text('إضافة قصة')),
                                   PopupMenuItem(
                                       value: 'delete',
                                       child: Text('حذف القصة')),

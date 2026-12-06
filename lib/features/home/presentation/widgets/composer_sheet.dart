@@ -14,6 +14,7 @@ import '../../../../core/icons/app_icons.dart';
 
 Future<void> showComposerSheet(BuildContext context) {
   return showModalBottomSheet<void>(
+      useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -78,6 +79,7 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
 
   Future<void> _mention() async {
     final user = await showModalBottomSheet<AppUser>(
+      useRootNavigator: true,
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

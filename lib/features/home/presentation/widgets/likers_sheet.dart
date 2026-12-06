@@ -9,6 +9,7 @@ import '../../../../data/providers.dart';
 
 Future<void> showLikersSheet(BuildContext context, String postId) {
   return showModalBottomSheet<void>(
+      useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -29,6 +30,7 @@ class LikersSheet extends ConsumerStatefulWidget {
 class _LikersSheetState extends ConsumerState<LikersSheet> {
   List<AppUser>? _users;
   bool _failed = false;
+  final Set<String> _following = {};
 
   @override
   void initState() {
@@ -40,17 +42,46 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
     try {
       final list =
           await ref.read(profileRepositoryProvider).likers(widget.postId);
-      if (mounted) setState(() => _users = list);
+      Set<String> ids = {};
+      try {
+        ids = await ref.read(socialRepositoryProvider).followingIds();
+      } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _users = list;
+          _following
+            ..clear()
+            ..addAll(ids);
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _toggleFollow(AppUser u) async {
+    final on = !_following.contains(u.id);
+    setState(() => on ? _following.add(u.id) : _following.remove(u.id));
+    try {
+      await ref.read(socialRepositoryProvider).setFollow(u.id, on);
+      ref.invalidate(followingIdsProvider);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => on ? _following.remove(u.id) : _following.add(u.id));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('تعذّرت العملية')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final users = _users;
+    final h = MediaQuery.of(context).size.height;
+    // يمتد لأعلى الشاشة، إلا إذا كان العدد قليلاً فيأخذ حجم المحتوى
+    final wanted = users == null ? h * 0.5 : 70.0 + users.length * 72;
+    final me = ref.watch(currentUserProvider);
     return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.6,
+      height: wanted.clamp(h * 0.3, h).toDouble(),
       child: Column(
         children: [
           const Text('المعجبون',
@@ -75,9 +106,25 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
                                   title: Text(u.name,
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w800)),
-                                  subtitle: Text('@${u.handle}',
-                                      textDirection: TextDirection.ltr,
-                                      textAlign: TextAlign.start),
+                                  trailing: u.id == me.id
+                                      ? null
+                                      : _following.contains(u.id)
+                                          ? OutlinedButton(
+                                              style: OutlinedButton.styleFrom(
+                                                  minimumSize:
+                                                      const Size(88, 36)),
+                                              onPressed: () =>
+                                                  _toggleFollow(u),
+                                              child: const Text('تتابعه'),
+                                            )
+                                          : FilledButton(
+                                              style: FilledButton.styleFrom(
+                                                  minimumSize:
+                                                      const Size(88, 36)),
+                                              onPressed: () =>
+                                                  _toggleFollow(u),
+                                              child: const Text('متابعة'),
+                                            ),
                                   onTap: () {
                                     final nav = Navigator.of(context);
                                     nav.pop();

@@ -14,6 +14,7 @@ import '../../../../data/providers.dart';
 /// خصوصية القصص: عامة (متابعون/أصدقاء/مخصص) + مخصص + استثناءات + المخفية.
 Future<void> showStoryPrivacySheet(BuildContext context) {
   return showModalBottomSheet<void>(
+      useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -221,6 +222,7 @@ Future<List<AppUser>?> showPeoplePicker(
   required List<AppUser> initial,
 }) {
   return showModalBottomSheet<List<AppUser>>(
+      useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

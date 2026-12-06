@@ -108,6 +108,7 @@ class _ConversationTile extends StatelessWidget {
 
 void _newChat(BuildContext context) {
   showModalBottomSheet<void>(
+      useRootNavigator: true,
     context: context,
     showDragHandle: true,
     builder: (sheetCtx) => Consumer(

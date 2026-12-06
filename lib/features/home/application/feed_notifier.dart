@@ -43,6 +43,18 @@ class FeedNotifier extends AsyncNotifier<List<Post>> {
     ref.read(socialRepositoryProvider).setLike(id, nowLiked).catchError((_) {});
   }
 
+  /// إخفاء منشور من الخلاصة محلياً.
+  void hide(String id) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([for (final p in current) if (p.id != id) p]);
+  }
+
+  Future<void> deletePost(String id) async {
+    await ref.read(postRepositoryProvider).deletePost(id);
+    hide(id);
+  }
+
   void bumpComments(String id) {
     final current = state.valueOrNull;
     if (current == null) return;

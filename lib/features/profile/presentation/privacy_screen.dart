@@ -142,8 +142,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                   leading: const AppIcon(Icons.group_add_outlined),
                   title: const Text('طلبات الصداقة'),
                   trailing: const AppIcon(Icons.chevron_left_rounded),
-                  onTap: () => Navigator.push(
-                    context,
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
                     MaterialPageRoute(
                         builder: (_) => const FriendRequestsScreen()),
                   ),

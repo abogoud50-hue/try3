@@ -33,7 +33,6 @@
     "postLike": true,
     "postComment": true,
     "postShare": true,
-    "postSave": true,
     "postBorder": true,
     "postShadow": false,
     "postRadius": 4,

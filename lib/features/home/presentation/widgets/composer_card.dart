@@ -36,12 +36,12 @@ class ComposerCard extends ConsumerWidget {
               child: Row(
                 children: [
                   if (!sepAvatar) ...[
-                    UserAvatar(user: me),
+                    UserAvatar(user: me, openProfile: true),
                     const SizedBox(width: 12),
                   ],
                   Expanded(
                     child: Text(
-                      'ما مرامك اليوم يا ${me.firstName}؟',
+                      'شاركنا ما يدور في خاطرك…',
                       style: context.textStyles.bodyMedium
                           ?.copyWith(color: context.muted),
                     ),
@@ -62,7 +62,7 @@ class ComposerCard extends ConsumerWidget {
           child: Row(
             children: [
               if (sepAvatar) ...[
-                UserAvatar(user: me),
+                UserAvatar(user: me, openProfile: true),
                 const SizedBox(width: 10),
               ],
               Expanded(child: bubble),

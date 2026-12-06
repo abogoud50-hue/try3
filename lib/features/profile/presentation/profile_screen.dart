@@ -43,8 +43,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _edit() async {
-    await Navigator.push<bool>(
-      context,
+    await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(builder: (_) => const EditProfileScreen()),
     );
   }
@@ -58,6 +57,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   void _openMenu() {
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -89,8 +89,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 title: 'طلبات الصداقة',
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  Navigator.push(
-                    context,
+                  Navigator.of(context, rootNavigator: true).push(
                     MaterialPageRoute(
                         builder: (_) => const FriendRequestsScreen()),
                   );
@@ -101,8 +100,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 title: 'الخصوصية والأمان',
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  Navigator.push(
-                    context,
+                  Navigator.of(context, rootNavigator: true).push(
                     MaterialPageRoute(builder: (_) => const PrivacyScreen()),
                   );
                 },
@@ -146,8 +144,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   title: 'استوديو التخصيص',
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    Navigator.push(
-                      context,
+                    Navigator.of(context, rootNavigator: true).push(
                       MaterialPageRoute(builder: (_) => const StudioEditor()),
                     );
                   },

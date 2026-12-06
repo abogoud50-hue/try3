@@ -30,6 +30,9 @@ class MockPostRepository implements PostRepository {
   final AppUser author;
 
   @override
+  Future<void> deletePost(String id) async {}
+
+  @override
   Future<List<Post>> fetchFeed() async {
     await _latency(500);
     return MockData.feed();

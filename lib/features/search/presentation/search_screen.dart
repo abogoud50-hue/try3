@@ -136,6 +136,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   void _showCommunity(Community c) {
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(

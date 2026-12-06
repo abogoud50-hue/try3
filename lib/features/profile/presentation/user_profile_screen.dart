@@ -120,6 +120,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
 
   Future<void> _confirmUnfriend() async {
     final ok = await showModalBottomSheet<bool>(
+      useRootNavigator: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -171,8 +172,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   }
 
   Future<void> _edit() async {
-    await Navigator.push<bool>(
-      context,
+    await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(builder: (_) => const EditProfileScreen()),
     );
     ref.invalidate(myProfileProvider);
@@ -344,8 +344,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                         ),
                         const SizedBox(width: 8),
                         IconButton.outlined(
-                          onPressed: () => Navigator.push(
-                            context,
+                          onPressed: () => Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute(
                                 builder: (_) => ChatScreen(user: user)),
                           ),

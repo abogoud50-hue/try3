@@ -11,7 +11,7 @@ import '../../../data/providers.dart';
 import '../../home/application/feed_notifier.dart';
 import '../../profile/presentation/friend_requests_screen.dart';
 
-/// شاشة الطلبات: قسم «المتابعون» (مع رد المتابعة) وقسم «طلبات الصداقة»
+/// شاشة الطلبات: قسم «المتابعات» (مع رد المتابعة) وقسم «طلبات الصداقة»
 /// (قبول / رفض). ظهور كل قسم يتحكم به استوديو التخصيص.
 class RequestsScreen extends ConsumerWidget {
   const RequestsScreen({super.key});
@@ -33,7 +33,7 @@ class RequestsScreen extends ConsumerWidget {
           showFollowers = showFriends = true; // لا نترك الشاشة فارغة
         }
         final tabs = <Tab>[
-          if (showFollowers) Tab(text: label('المتابعون', followersCount)),
+          if (showFollowers) Tab(text: label('المتابعات', followersCount)),
           if (showFriends) Tab(text: label('طلبات الصداقة', requestsCount)),
         ];
         final views = <Widget>[

@@ -142,6 +142,7 @@ Future<void> showIconPicker(BuildContext context, IconData original) async {
   final k = AppIcons.keyOf(original);
   if (k == null) return;
   await showModalBottomSheet<void>(
+      useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     builder: (_) => Directionality(

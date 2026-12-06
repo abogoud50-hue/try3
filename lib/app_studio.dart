@@ -127,7 +127,6 @@ const Map<String, dynamic> kUiDefaults = {
   'postLike': true,
   'postComment': true,
   'postShare': true,
-  'postSave': true,
   'postBorder': true,
   'postShadow': false,
   'postRadius': 24.0,
@@ -421,8 +420,8 @@ class AppStudio {
   }
 
   static void open(BuildContext ctx, SectionCfg s) {
-    Navigator.push(
-      ctx,
+    Navigator.of(ctx, rootNavigator: true).push(
+      
       MaterialPageRoute(
         builder: screens[s.id] ??
             (_) => Scaffold(
@@ -465,7 +464,7 @@ class StudioHome extends StatelessWidget {
       floatingActionButton: kEnableStudio
           ? FloatingActionButton(
               tooltip: 'تخصيص الواجهة',
-              onPressed: () => Navigator.push(context,
+              onPressed: () => Navigator.of(context, rootNavigator: true).push(
                   MaterialPageRoute(builder: (_) => const StudioEditor())),
               child: const Icon(Icons.brush),
             )
@@ -1211,7 +1210,7 @@ class _TopBarTab extends StatelessWidget {
     'search': Icons.search_rounded,
   };
   static const _requestTabs = [
-    ['reqTabFollowers', 'قسم المتابعون (رد المتابعة)'],
+    ['reqTabFollowers', 'قسم المتابعات (رد المتابعة)'],
     ['reqTabFriends', 'قسم طلبات الصداقة (قبول / رفض)'],
   ];
   static const _searchTabs = [
@@ -1566,7 +1565,6 @@ class _UiTab extends StatelessWidget {
       ['postLike', 'زر الإعجاب'],
       ['postComment', 'زر التعليق'],
       ['postShare', 'زر المشاركة'],
-      ['postSave', 'زر الحفظ'],
       ['postBorder', 'إطار الفقاعة'],
       ['postShadow', 'ظل الفقاعة'],
     ],

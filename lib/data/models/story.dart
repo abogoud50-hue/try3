@@ -10,8 +10,7 @@ class Story {
     this.viewCount = 0,
     this.viewed = false,
     this.myReaction,
-    this.audioPath,
-    this.audioSeconds,
+    this.imageUrl,
   });
 
   final String id;
@@ -27,11 +26,10 @@ class Story {
   /// تفاعلي الحالي (إيموجي) أو null.
   final String? myReaction;
 
-  /// قصة صوتية (حتى 30 ثانية): مسار الملف ومدته بالثواني.
-  final String? audioPath;
-  final int? audioSeconds;
+  /// صورة القصة (اختيارية).
+  final String? imageUrl;
 
-  bool get hasAudio => audioPath != null && audioPath!.isNotEmpty;
+  bool get hasImage => imageUrl != null && imageUrl!.isNotEmpty;
 
   DateTime get expiresAt => createdAt.add(storyLifetime);
   bool get expired => DateTime.now().isAfter(expiresAt);
@@ -44,8 +42,7 @@ class Story {
         viewCount: viewCount,
         viewed: viewed ?? this.viewed,
         myReaction: clearReaction ? null : (myReaction ?? this.myReaction),
-        audioPath: audioPath,
-        audioSeconds: audioSeconds,
+        imageUrl: imageUrl,
       );
 }
 

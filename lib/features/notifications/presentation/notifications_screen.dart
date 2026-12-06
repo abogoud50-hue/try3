@@ -156,8 +156,7 @@ class _NotificationTile extends ConsumerWidget {
         onTap: item.type == NotificationType.storyReaction
             ? () => _openMyStory(context, ref)
             : item.type == NotificationType.friendRequest
-            ? () => Navigator.push(
-                  context,
+            ? () => Navigator.of(context, rootNavigator: true).push(
                   MaterialPageRoute(
                       builder: (_) => const FriendRequestsScreen()),
                 )

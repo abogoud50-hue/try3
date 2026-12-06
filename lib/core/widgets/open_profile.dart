@@ -8,7 +8,7 @@ import '../../features/profile/presentation/user_profile_screen.dart';
 /// يفتح ملف مستخدم (معاينة) من أي مكان في التطبيق.
 void openUserProfile(BuildContext context, AppUser user) {
   if (user.id.isEmpty) return;
-  Navigator.of(context).push(
+  Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute(
       builder: (_) => UserProfileScreen(userId: user.id, preview: user),
     ),

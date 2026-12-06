@@ -41,7 +41,7 @@ final searchRepositoryProvider = Provider<SearchRepository>((ref) {
   return _live ? SupabaseSearchRepository() : MockSearchRepository();
 });
 
-/// من يتابعني (لقسم «المتابعون» في أيقونة الطلبات).
+/// من يتابعني (لقسم «المتابعات» في أيقونة الطلبات).
 final followersProvider = FutureProvider.autoDispose<List<AppUser>>(
   (ref) => ref.watch(profileRepositoryProvider).followers(),
 );
