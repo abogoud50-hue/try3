@@ -41,7 +41,7 @@ class StoriesRow extends ConsumerWidget {
     // الترتيب: قصتي أولاً (إن وُجدت) ثم الآخرون
     final ordered = <StoryGroup>[if (mine != null) mine, ...others];
 
-    return SizedBox(
+    final storiesList = SizedBox(
       height: 108,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
@@ -72,6 +72,19 @@ class StoriesRow extends ConsumerWidget {
           );
         },
       ),
+    );
+
+    // خط فاصل أسفل القصص بنفس خط الفصل بين المنشورات
+    final gap = AppStudio.config.value.dbl('postGap');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        storiesList,
+        Padding(
+          padding: EdgeInsets.only(top: 4, bottom: gap / 2),
+          child: Divider(height: 1, thickness: 1, color: context.hairline),
+        ),
+      ],
     );
   }
 

@@ -49,6 +49,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   List<PostComment>? _items;
   bool _sending = false;
   PostComment? _replyTo;
+  DateTime? _lastHeartTap;
   PostComment? _editing;
   final Set<String> _expanded = {};
   final _focus = FocusNode();
@@ -234,29 +235,59 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     _ctrl.clear();
   }
 
-  Widget _tile(PostComment c, {required bool isReply}) {
+  Widget _tile(PostComment c, {required bool isReply, bool tight = false}) {
     final hl = c.id == widget.highlightCommentId;
     // قلب على طرف التعليق المقابل للصورة (نمط إنستغرام).
     Widget heart() {
       final on = c.myReaction == 1;
-      return InkWell(
-        customBorder: const CircleBorder(),
-        onTap: () => _react(c, 1),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(
-                on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                size: 18,
-                color: on ? Colors.redAccent : context.muted,
-              ),
-              if (c.likes > 0)
-                Text(toArabicDigits(c.likes),
-                    style: context.textStyles.labelSmall?.copyWith(
-                        color: on ? Colors.redAccent : context.muted)),
-            ],
+      // الضغطتان: على منطقة واسعة حول القلب.
+      // الضغطة الواحدة: على القلب نفسه فقط (بمسافة إصبع) وبلا تأخير.
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: () => _react(c, 1),
+        child: SizedBox(
+          width: 52,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 0, bottom: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    // ضغطتان سريعتان على القلب تُحسبان ضغطة واحدة
+                    final now = DateTime.now();
+                    final last = _lastHeartTap;
+                    _lastHeartTap = now;
+                    if (last != null &&
+                        now.difference(last).inMilliseconds < 350) {
+                      return;
+                    }
+                    _react(c, 1);
+                  },
+                  child: SizedBox(
+                    width: 40,
+                    height: 36,
+                    child: Center(
+                      child: AppIcon(
+                        on
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 18,
+                        color: on ? Colors.redAccent : context.muted,
+                      ),
+                    ),
+                  ),
+                ),
+                if (c.likes > 0)
+                  Transform.translate(
+                    offset: const Offset(0, -8),
+                    child: Text(toArabicDigits(c.likes),
+                        style: context.textStyles.labelSmall?.copyWith(
+                            color: on ? Colors.redAccent : context.muted)),
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -273,13 +304,16 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       key: hl ? _hlKey : null,
       color: hl ? context.colors.primary.withAlpha(28) : null,
       padding: EdgeInsetsDirectional.only(
-          start: isReply ? 52 : 16, end: 8, top: 8, bottom: 4),
+          start: isReply ? 40 : 16,
+          end: 4,
+          top: isReply ? 4 : 8,
+          bottom: (isReply || tight) ? 0 : 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           UserAvatar(
-              user: c.author, radius: isReply ? 14 : 18, openProfile: true),
-          const SizedBox(width: 10),
+              user: c.author, radius: isReply ? 13 : 18, openProfile: true),
+          SizedBox(width: isReply ? 8 : 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,7 +345,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 // زر «رد» للإرشاد؛ والضغط على أي مكان من التعليق يفتح الرد أيضاً
                 TextButton(
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 30),
+                    minimumSize: const Size(0, 26),
                     padding: EdgeInsets.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     alignment: AlignmentDirectional.centerStart,
@@ -323,17 +357,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
               ],
             ),
           ),
-          // الطرف المقابل للصورة: القلب (وزر الخيارات لتعليقاتي)
-          if (mine)
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
-              tooltip: 'خيارات التعليق',
-              icon: AppIcon(Icons.more_horiz_rounded,
-                  size: 20, color: context.muted),
-              onPressed: () => _showOptions(c),
-            ),
+          // الطرف المقابل للصورة: القلب (الخيارات بالضغط المطوّل فقط)
           heart(),
         ],
       ),
@@ -390,16 +414,20 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     }
     return [
       for (final r in roots) ...[
-        _tile(r, isReply: false),
+        _tile(r,
+            isReply: false,
+            tight: (byParent[r.id] ?? const <PostComment>[]).isNotEmpty),
         if ((byParent[r.id] ?? const <PostComment>[]).isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 52, end: 16),
+            padding: const EdgeInsetsDirectional.only(start: 40, end: 16),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 30),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 24),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
                 ),
                 onPressed: () => setState(() => _expanded.contains(r.id)
                     ? _expanded.remove(r.id)
@@ -472,33 +500,59 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 12),
               child: Row(
                 children: [
+                  // الحقل: الصورة داخله، بحواف أكبر قليلاً من استدارة الصورة
                   Expanded(
-                    child: TextField(
-                      controller: _ctrl,
-                      focusNode: _focus,
-                      maxLength: 500,
-                      style: const TextStyle(fontSize: 14),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 9),
-                        hintText: _editing != null
-                            ? 'عدّل تعليقك...'
-                            : _replyTo == null
-                                ? 'اكتب تعليقاً...'
-                                : 'اكتب رداً...',
-                        counterText: '',
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: context.colors.surface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: context.hairline),
                       ),
-                      onSubmitted: (_) => _send(),
+                      child: Row(
+                        children: [
+                          UserAvatar(
+                              user: ref.watch(currentUserProvider),
+                              radius: 17),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _ctrl,
+                              focusNode: _focus,
+                              maxLength: 500,
+                              style: const TextStyle(fontSize: 14),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                hintText: _editing != null
+                                    ? 'عدّل تعليقك...'
+                                    : _replyTo == null
+                                        ? 'اكتب تعليقاً...'
+                                        : 'اكتب رداً...',
+                                hintStyle: TextStyle(color: context.muted),
+                                counterText: '',
+                              ),
+                              onSubmitted: (_) => _send(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ),
                     ),
                   ),
+                  // الإرسال خارج الحقل
                   IconButton(
                     onPressed: _sending ? null : _send,
-                    visualDensity: VisualDensity.compact,
-                    icon: const AppIcon(Icons.send_rounded, size: 20),
+                    icon: AppIcon(Icons.send_rounded,
+                        size: 22, color: context.colors.primary),
                   ),
                 ],
               ),
