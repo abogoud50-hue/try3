@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app_studio.dart';
+import '../../../../core/theme/app_fonts.dart';
 
 import '../../../../core/icons/app_icons.dart';
 import '../../../../core/utils/arabic_numbers.dart';
@@ -393,11 +394,14 @@ class _GroupPageState extends ConsumerState<_GroupPage>
               child: Text(
                 s.text,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: fontPx,
-                  fontWeight: FontWeight.w800,
-                  height: 1.5,
+                style: AppFonts.style(
+                  s.textFont ?? '',
+                  TextStyle(
+                    color: s.textColor != null ? Color(s.textColor!) : fg,
+                    fontSize: fontPx,
+                    fontWeight: FontWeight.w800,
+                    height: 1.5,
+                  ),
                 ),
               ),
             ),

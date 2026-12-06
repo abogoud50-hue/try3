@@ -15,6 +15,8 @@ class Story {
     this.textDy,
     this.textScale = 1.0,
     this.bgColor,
+    this.textFont,
+    this.textColor,
   });
 
   final String id;
@@ -43,6 +45,12 @@ class Story {
   /// لون خلفية القصة (ARGB) — null = التدرّج القديم بلون المستخدم.
   final int? bgColor;
 
+  /// مفتاح خط النص (AppFonts) — null = خط التطبيق.
+  final String? textFont;
+
+  /// لون النص (ARGB) — null = تلقائي حسب الخلفية.
+  final int? textColor;
+
   bool get hasCustomText => textDx != null && textDy != null;
 
   bool get hasImage => imageUrl != null && imageUrl!.isNotEmpty;
@@ -63,6 +71,8 @@ class Story {
         textDy: textDy,
         textScale: textScale,
         bgColor: bgColor,
+        textFont: textFont,
+        textColor: textColor,
       );
 }
 

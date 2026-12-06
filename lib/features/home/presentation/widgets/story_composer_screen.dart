@@ -7,6 +7,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../app_studio.dart';
 import '../../../../core/icons/app_icons.dart';
+import '../../../../core/theme/app_fonts.dart';
+import '../../../../core/theme/theme_x.dart';
 import '../../../../core/widgets/image_editor.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/providers.dart';
@@ -34,8 +36,7 @@ class StoryComposerScreen extends ConsumerStatefulWidget {
 class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
   static const int _maxLength = 200;
   static const double _appBarH = 60;
-  static const double _sliderH = 48;
-  static const double _toolsW = 72;
+  static const double _toolsW = 64;
 
   final _text = TextEditingController();
   final _focus = FocusNode();
@@ -46,6 +47,10 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
   String _mime = 'image/jpeg';
 
   Color _bg = storyBackgrounds.first;
+
+  /// خط النص ولونه (اللون null = تلقائي حسب الخلفية).
+  String _font = AppFonts.plexKey;
+  Color? _textColor;
 
   /// موضع النص (محاذاة -1..1) وحجمه (معامل). يتحكم بهما المستخدم يدوياً.
   double _ax = 0;
@@ -112,26 +117,12 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     }
   }
 
-  /// إعادة فتح المحرر على الصورة الحالية (قص، تكبير، خلفية…).
-  Future<void> _editImage() async {
-    final cur = _image;
-    if (cur == null) return;
-    final edited = await openImageEditor(
-      context,
-      cur,
-      initialRatio: 'original',
-      title: 'تعديل صورة القصة',
-    );
-    if (!mounted || edited == null) return;
-    _setImage(edited);
-  }
-
-  Future<void> _pickBackground() async {
+  Future<Color?> _colorSheet(List<Color> colors, Color? current,
+      {bool withAuto = false}) {
     _focus.unfocus();
-    final picked = await showModalBottomSheet<Color>(
+    return showModalBottomSheet<Color>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: Colors.white,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -141,7 +132,26 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
             runSpacing: 16,
             alignment: WrapAlignment.center,
             children: [
-              for (final c in storyBackgrounds)
+              if (withAuto)
+                GestureDetector(
+                  onTap: () => Navigator.pop(ctx, Colors.transparent),
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: ctx.colors.onSurface
+                              .withAlpha(current == null ? 255 : 70),
+                          width: current == null ? 3 : 1),
+                    ),
+                    child: const Text('تلقائي',
+                        style: TextStyle(
+                            fontSize: 10, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              for (final c in colors)
                 GestureDetector(
                   onTap: () => Navigator.pop(ctx, c),
                   child: Container(
@@ -151,8 +161,9 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
                       color: c,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: c == _bg ? Colors.black : Colors.black26,
-                        width: c == _bg ? 3 : 1,
+                        color: ctx.colors.onSurface
+                            .withAlpha(c == current ? 255 : 70),
+                        width: c == current ? 3 : 1,
                       ),
                     ),
                   ),
@@ -162,7 +173,57 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
         ),
       ),
     );
-    if (picked != null && mounted) setState(() => _bg = picked);
+  }
+
+  Future<void> _pickBackground() async {
+    final c = await _colorSheet(storyBackgrounds, _bg);
+    if (c != null && mounted) setState(() => _bg = c);
+  }
+
+  static const _textColors = <Color>[
+    Color(0xFFFFFFFF),
+    Color(0xFF000000),
+    Color(0xFFEAB308),
+    Color(0xFFEF4444),
+    Color(0xFF22C55E),
+    Color(0xFF3B82F6),
+    Color(0xFFEC4899),
+    Color(0xFFF97316),
+  ];
+
+  Future<void> _pickTextColor() async {
+    final c = await _colorSheet(_textColors, _textColor, withAuto: true);
+    if (c == null || !mounted) return;
+    setState(() => _textColor = c == Colors.transparent ? null : c);
+  }
+
+  Future<void> _pickFont() async {
+    _focus.unfocus();
+    final k = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final f in AppFonts.library)
+              ListTile(
+                title: Text(
+                  'قصة جديدة · ${f.label}',
+                  style: AppFonts.style(
+                      f.key, const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                ),
+                trailing: f.key == _font
+                    ? const AppIcon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.pop(ctx, f.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (k != null && mounted) setState(() => _font = k);
   }
 
   bool get _canPublish =>
@@ -186,6 +247,8 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
         textDx: hasText ? _ax : null,
         textDy: hasText ? _ay : null,
         textScale: hasText ? _scale : null,
+        textFont: hasText ? _font : null,
+        textColor: hasText ? _textColor?.value : null,
         // ignore: deprecated_member_use
         bgColor: _bg.value,
       );
@@ -195,7 +258,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     } catch (_) {
       if (mounted) setState(() => _busy = false);
       messenger.showSnackBar(const SnackBar(
-          content: Text('تعذّر نشر القصة. تأكد من تشغيل update14.sql')));
+          content: Text('تعذّر نشر القصة. تأكد من تشغيل update14.sql وupdate15.sql')));
     }
   }
 
@@ -221,49 +284,40 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     final me = ref.watch(currentUserProvider);
     final screen = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
-
-    // حجم اللوحة ثابت (لا يتأثر بالكيبورد) بنسبة 9:16 كشاشة العرض
-    final fullH = screen.height - pad.top - _appBarH - pad.bottom - _sliderH - 24;
-    final areaW = screen.width - _toolsW - 16;
-    final canvasW = math.max(120.0, math.min(areaW, fullH * 9 / 16));
-    final canvasH = canvasW * 16 / 9;
+    final bannerBg = context.colors.surface;
+    final bannerFg = context.colors.onSurface;
+    // ignore: deprecated_member_use
+    final fg = storyForeground(_bg.value);
+    final topInset = pad.top + _appBarH;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _bg,
+      extendBodyBehindAppBar: true,
+      // البانر العلوي ثابت بلون الوضع (أبيض/داكن) ولا يتأثر بلون الخلفية
       appBar: AppBar(
         toolbarHeight: _appBarH,
-        backgroundColor: Colors.white,
+        backgroundColor: bannerBg,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.black,
+        foregroundColor: bannerFg,
         elevation: 0,
+        scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
         titleSpacing: 0,
         title: Row(
           children: [
             IconButton(
-              icon: const AppIcon(Icons.close_rounded, color: Colors.black),
+              icon: AppIcon(Icons.close_rounded, color: bannerFg),
               onPressed: _busy ? null : () => Navigator.of(context).pop(),
             ),
             UserAvatar(user: me, radius: 16),
             const SizedBox(width: 8),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('قصة جديدة',
-                        style: TextStyle(
-                            color: Colors.black,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800)),
-                    const SizedBox(width: 10),
-                    _privacyPill(),
-                  ],
-                ),
-              ),
-            ),
+            Text('قصة جديدة',
+                style: TextStyle(
+                    color: bannerFg,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800)),
+            // الخصوصية في منتصف المسافة بين «قصة جديدة» و«نشر»
+            Expanded(child: Center(child: _privacyPill(bannerFg))),
           ],
         ),
         actions: [
@@ -272,111 +326,97 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
             child: FilledButton(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(72, 40),
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: Colors.black12,
-                disabledForegroundColor: Colors.black38,
+                backgroundColor: bannerFg,
+                foregroundColor: bannerBg,
+                disabledBackgroundColor: bannerFg.withAlpha(30),
+                disabledForegroundColor: bannerFg.withAlpha(90),
               ),
               onPressed: _canPublish ? _publish : null,
               child: _busy
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                          strokeWidth: 2, color: bannerBg),
                     )
                   : const Text('نشر'),
             ),
           ),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                // التمرير يدوياً معطّل كي لا يتعارض مع سحب النص؛ والكيبورد
-                // يُظهر حقل الكتابة تلقائياً.
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(top: 8, bottom: 8),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _canvas(canvasW, canvasH, screen.width),
-                      SizedBox(height: _sliderH, child: _sizeSlider()),
-                    ],
-                  ),
-                ),
+      // التمرير اليدوي معطّل كي لا يتعارض مع سحب النص؛ والكيبورد
+      // يُظهر حقل الكتابة تلقائياً.
+      body: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: SizedBox(
+          width: screen.width,
+          height: screen.height,
+          child: Stack(
+            children: [
+              // لوحة مفتوحة بكامل الصفحة (الصورة قد تكون أسفل الأيقونات)
+              Positioned.fill(child: _canvas(screen, fg)),
+              PositionedDirectional(
+                end: 6,
+                top: topInset + 8,
+                bottom: pad.bottom + 8,
+                width: _toolsW,
+                child: SingleChildScrollView(child: _tools(fg)),
               ),
-            ),
-            // الأدوات عمودياً أسفل زر النشر
-            SizedBox(
-              width: _toolsW,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(top: 8, bottom: 16),
-                child: _tools(),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _privacyPill() => InkWell(
-        borderRadius: BorderRadius.circular(20),
+  Widget _privacyPill(Color fg) => InkWell(
+        borderRadius: BorderRadius.circular(16),
         onTap: _busy ? null : () => showStoryPrivacySheet(context),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.black38),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: fg.withAlpha(90)),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(Icons.lock_outline_rounded, size: 20, color: Colors.black),
-              SizedBox(width: 5),
+              AppIcon(Icons.lock_outline_rounded, size: 17, color: fg),
+              const SizedBox(width: 4),
               Text('الخصوصية',
                   style: TextStyle(
-                      color: Colors.black,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700)),
+                      color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
             ],
           ),
         ),
       );
 
-  Widget _tools() {
+  Widget _tools(Color fg) {
     Widget tool(IconData icon, String label, VoidCallback onTap) => Padding(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.only(bottom: 10),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: _busy ? null : onTap,
             child: SizedBox(
-              width: _toolsW - 8,
+              width: _toolsW - 6,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
-                    decoration: const BoxDecoration(
-                        color: Color(0xFFF1F1F1), shape: BoxShape.circle),
-                    child: AppIcon(icon, size: 20, color: Colors.black),
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                        color: fg.withAlpha(30), shape: BoxShape.circle),
+                    child: AppIcon(icon, size: 19, color: fg),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Colors.black,
-                          fontSize: 10.5,
+                      style: TextStyle(
+                          color: fg,
+                          fontSize: 10,
                           fontWeight: FontWeight.w600)),
                 ],
               ),
@@ -387,153 +427,147 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     return Column(
       children: [
         tool(Icons.text_fields_rounded, 'نص', _focus.requestFocus),
+        tool(Icons.font_download_outlined, 'الخط', _pickFont),
+        tool(Icons.format_color_text_rounded, 'لون النص', _pickTextColor),
         tool(Icons.palette_outlined, 'الخلفية', _pickBackground),
         if (_image == null)
           tool(Icons.add_photo_alternate_outlined, 'إضافة صورة', _pickImage)
         else ...[
-          tool(Icons.tune_rounded, 'تعديل', _editImage),
           tool(Icons.swap_horiz_rounded, 'استبدال', _pickImage),
           tool(Icons.delete_outline_rounded, 'حذف', () => _setImage(null)),
         ],
+        if (_text.text.isNotEmpty) _sizeSlider(fg),
       ],
     );
   }
 
-  Widget _sizeSlider() {
-    final show = _text.text.isNotEmpty;
-    if (!show) return const SizedBox.shrink();
-    return Row(
-      children: [
-        const SizedBox(width: 10),
-        const Text('أ', style: TextStyle(fontSize: 12, color: Colors.black54)),
-        Expanded(
-          child: Slider(
-            value: _scale,
-            min: 0.5,
-            max: 3,
-            activeColor: Colors.black,
-            inactiveColor: Colors.black12,
-            onChanged: (v) => setState(() => _scale = v),
+  /// شريط حجم النص عمودي: الزائد في الأعلى والناقص في الأسفل.
+  Widget _sizeSlider(Color fg) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(Icons.add_rounded, size: 20, color: fg),
+          SizedBox(
+            width: 34,
+            height: 130,
+            child: RotatedBox(
+              quarterTurns: 3,
+              child: Slider(
+                value: _scale,
+                min: 0.5,
+                max: 3,
+                activeColor: fg,
+                inactiveColor: fg.withAlpha(50),
+                onChanged: (v) => setState(() => _scale = v),
+              ),
+            ),
           ),
-        ),
-        const Text('أ', style: TextStyle(fontSize: 22, color: Colors.black54)),
-        const SizedBox(width: 10),
-      ],
-    );
-  }
+          AppIcon(Icons.remove_rounded, size: 20, color: fg),
+        ],
+      );
 
-  Widget _canvas(double w, double h, double screenW) {
+  Widget _canvas(Size screen, Color chromeFg) {
     final cfg = AppStudio.config.value;
-    // ignore: deprecated_member_use
-    final fg = storyForeground(_bg.value);
-    final s = w / screenW; // نسبة اللوحة إلى شاشة العرض
+    final w = screen.width;
+    final textFg = _textColor ?? chromeFg;
     final base = cfg.dbl(_image != null ? 'storyTextSizeImg' : 'storyTextSize');
-    final fontPx = base * _scale * storyFontFactor(screenW) * s;
-    final canvas = Size(w, h);
+    final fontPx = base * _scale * storyFontFactor(w);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // قبل وضع الصورة: الضغط في أي مكان يفتح الكيبورد
       onTap: _image == null ? _focus.requestFocus : null,
-      child: Container(
-        width: w,
-        height: h,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: _bg,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.black12),
-        ),
-        child: Stack(
-          children: [
-            if (_image != null)
-              Positioned.fill(
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 32 * s),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(20 * s),
-                      child: Image.memory(_image!,
-                          fit: BoxFit.contain, width: double.infinity),
-                    ),
-                  ),
-                ),
-              ),
+      child: Stack(
+        children: [
+          if (_image != null)
             Positioned.fill(
-              child: Align(
-                alignment: Alignment(_ax, _ay),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onScaleStart: _onScaleStart,
-                  onScaleUpdate: (d) => _onScaleUpdate(d, canvas),
-                  child: Container(
-                    key: _boxKey,
-                    constraints: BoxConstraints(
-                      minWidth: 56,
-                      minHeight: 48,
-                      maxWidth: w - 64 * s,
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // الأيقونة بدل العبارات التوضيحية
-                        if (_text.text.isEmpty)
-                          IgnorePointer(
-                            child: AppIcon(Icons.text_fields_rounded,
-                                size: 30, color: fg.withAlpha(90)),
-                          ),
-                        IntrinsicWidth(
-                          child: TextField(
-                            controller: _text,
-                            focusNode: _focus,
-                            onChanged: (_) => setState(() {}),
-                            textAlign: TextAlign.center,
-                            minLines: 1,
-                            maxLines: null,
-                            maxLength: _maxLength,
-                            // لا عدّاد دائم؛ يُعرض بالأسفل أثناء الكتابة فقط
-                            buildCounter: (_,
-                                    {required currentLength,
-                                    required isFocused,
-                                    required maxLength}) =>
-                                null,
-                            scrollPhysics: const NeverScrollableScrollPhysics(),
-                            cursorColor: fg,
-                            style: TextStyle(
-                              color: fg,
-                              fontSize: fontPx,
-                              fontWeight: FontWeight.w800,
-                              height: 1.5,
-                            ),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              filled: false,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 8),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.memory(_image!,
+                        fit: BoxFit.contain, width: double.infinity),
                   ),
                 ),
               ),
             ),
-            // حد الأحرف: يظهر أثناء الكتابة فقط
-            if (_focus.hasFocus)
-              PositionedDirectional(
-                bottom: 10,
-                end: 14,
-                child: Text(
-                  '${_text.text.characters.length}/$_maxLength',
-                  style: TextStyle(color: fg.withAlpha(150), fontSize: 11),
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment(_ax, _ay),
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onScaleStart: _onScaleStart,
+                onScaleUpdate: (d) => _onScaleUpdate(d, screen),
+                child: Container(
+                  key: _boxKey,
+                  constraints: BoxConstraints(
+                    minWidth: 56,
+                    minHeight: 48,
+                    maxWidth: w - 64,
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // الأيقونة بدل العبارات التوضيحية
+                      if (_text.text.isEmpty)
+                        IgnorePointer(
+                          child: AppIcon(Icons.text_fields_rounded,
+                              size: 30, color: chromeFg.withAlpha(90)),
+                        ),
+                      IntrinsicWidth(
+                        child: TextField(
+                          controller: _text,
+                          focusNode: _focus,
+                          onChanged: (_) => setState(() {}),
+                          textAlign: TextAlign.center,
+                          minLines: 1,
+                          maxLines: null,
+                          maxLength: _maxLength,
+                          // لا عدّاد دائم؛ يُعرض بالأسفل أثناء الكتابة فقط
+                          buildCounter: (_,
+                                  {required currentLength,
+                                  required isFocused,
+                                  required maxLength}) =>
+                              null,
+                          scrollPhysics: const NeverScrollableScrollPhysics(),
+                          cursorColor: textFg,
+                          style: AppFonts.style(
+                            _font,
+                            TextStyle(
+                              color: textFg,
+                              fontSize: fontPx,
+                              fontWeight: FontWeight.w800,
+                              height: 1.5,
+                            ),
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding:
+                                EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+          // حد الأحرف: يظهر أثناء الكتابة فقط
+          if (_focus.hasFocus)
+            PositionedDirectional(
+              bottom: 12,
+              start: 16,
+              child: Text(
+                '${_text.text.characters.length}/$_maxLength',
+                style: TextStyle(color: chromeFg.withAlpha(150), fontSize: 11),
+              ),
+            ),
+        ],
       ),
     );
   }

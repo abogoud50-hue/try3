@@ -436,11 +436,17 @@ class SupabaseSocialRepository implements SocialRepository {
         .order('created_at', ascending: true);
     List<Map<String, dynamic>> rows;
     try {
-      rows = await fetchRows(
-          'id,text,created_at,image_url,text_dx,text_dy,text_scale,bg_color,');
+      rows = await fetchRows('id,text,created_at,image_url,text_dx,text_dy,'
+          'text_scale,bg_color,text_font,text_color,');
     } catch (_) {
-      // احتياط: إن لم يُشغَّل update14.sql بعد تبقى القصص تعمل.
-      rows = await fetchRows('id,text,created_at,image_url,');
+      try {
+        // احتياط: قبل تشغيل update15.sql
+        rows = await fetchRows(
+            'id,text,created_at,image_url,text_dx,text_dy,text_scale,bg_color,');
+      } catch (_) {
+        // احتياط: قبل تشغيل update14.sql
+        rows = await fetchRows('id,text,created_at,image_url,');
+      }
     }
 
     // قصص أخفيتُها
@@ -502,6 +508,8 @@ class SupabaseSocialRepository implements SocialRepository {
           textDy: (r['text_dy'] as num?)?.toDouble(),
           textScale: (r['text_scale'] as num?)?.toDouble() ?? 1.0,
           bgColor: (r['bg_color'] as num?)?.toInt(),
+          textFont: r['text_font'] as String?,
+          textColor: (r['text_color'] as num?)?.toInt(),
           viewCount: counts[sid] ?? 0,
           viewed: u.id == me || viewed.contains(sid),
           myReaction: mine[sid],
@@ -528,6 +536,8 @@ class SupabaseSocialRepository implements SocialRepository {
     double? textDy,
     double? textScale,
     int? bgColor,
+    String? textFont,
+    int? textColor,
   }) async {
     await _sb.from('stories').insert({
       'text': text,
@@ -536,6 +546,8 @@ class SupabaseSocialRepository implements SocialRepository {
       if (textDy != null) 'text_dy': textDy,
       if (textScale != null) 'text_scale': textScale,
       if (bgColor != null) 'bg_color': bgColor,
+      if (textFont != null) 'text_font': textFont,
+      if (textColor != null) 'text_color': textColor,
     });
   }
 
