@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
+import '../../../core/widgets/user_avatar.dart';
+import '../../../data/models/app_user.dart';
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/post_content.dart' show showImageViewer;
 
@@ -288,7 +290,110 @@ class ProfilePillButton extends StatelessWidget {
       );
 }
 
-/// تبويبان فقط: «الكل» و«الصور».
+/// الصورة الشخصية الدائرية؛ تُحاط بحلقة القصة إن وُجدت قصة نشطة.
+class ProfileAvatar extends StatelessWidget {
+  const ProfileAvatar({
+    required this.user,
+    this.hasStory = false,
+    this.seen = false,
+    this.onTap,
+    this.radius = 44,
+  });
+
+  final AppUser user;
+  final bool hasStory;
+  final bool seen;
+  final VoidCallback? onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    final ringed = hasStory;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.all(ringed ? 3 : 0),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: ringed && !seen ? AppColors.warm : null,
+          border: ringed && seen
+              ? Border.all(
+                  color: context.colors.onSurface.withAlpha(70), width: 2.5)
+              : null,
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
+          child: UserAvatar(user: user, radius: radius),
+        ),
+      ),
+    );
+  }
+}
+
+/// شريحة معلومة صغيرة (موقع، ميلاد، انضمام).
+class ProfileChip extends StatelessWidget {
+  const ProfileChip(this.icon, this.text);
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: context.colors.onSurface.withAlpha(14),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(icon, size: 15, color: context.muted),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(text,
+                  style: TextStyle(color: context.muted, fontSize: 13)),
+            ),
+          ],
+        ),
+      );
+}
+
+/// بطاقة تعريف واحدة: النبذة + شرائح المعلومات.
+class ProfileInfoCard extends StatelessWidget {
+  const ProfileInfoCard({this.bio = '', this.chips = const []});
+
+  final String bio;
+  final List<ProfileChip> chips;
+
+  @override
+  Widget build(BuildContext context) {
+    if (bio.isEmpty && chips.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        border: Border.all(color: context.hairline, width: 1.5),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (bio.isNotEmpty)
+            Text(bio,
+                style: context.textStyles.bodyLarge?.copyWith(height: 1.55)),
+          if (bio.isNotEmpty && chips.isNotEmpty) const SizedBox(height: 10),
+          if (chips.isNotEmpty)
+            Wrap(spacing: 8, runSpacing: 8, children: chips),
+        ],
+      ),
+    );
+  }
+}
+
+/// تبويبان («الكل» و«الصور») على شكل حبّة منزلقة.
 class ProfileTabsBar extends StatelessWidget {
   const ProfileTabsBar({required this.index, required this.onChanged});
 
@@ -297,29 +402,19 @@ class ProfileTabsBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tab(int i, String label) {
+    Widget label(int i, String t) {
       final selected = i == index;
       return Expanded(
-        child: InkWell(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () => onChanged(i),
-          child: Container(
-            height: 48,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color:
-                      selected ? context.colors.primary : Colors.transparent,
-                  width: 3,
-                ),
-              ),
-            ),
+          child: Center(
             child: Text(
-              label,
+              t,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? context.colors.onSurface : context.muted,
+                color: selected ? context.colors.onPrimary : context.muted,
               ),
             ),
           ),
@@ -328,49 +423,109 @@ class ProfileTabsBar extends StatelessWidget {
     }
 
     return Container(
+      height: 44,
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.hairline)),
+        color: context.colors.onSurface.withAlpha(16),
+        borderRadius: BorderRadius.circular(24),
       ),
-      child: Row(children: [tab(0, 'الكل'), tab(1, 'الصور')]),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: index == 0
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            child: FractionallySizedBox(
+              widthFactor: 0.5,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.colors.primary,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+            ),
+          ),
+          Row(children: [label(0, 'الكل'), label(1, 'الصور')]),
+        ],
+      ),
     );
   }
 }
 
-/// شبكة صور المنشورات (٣ أعمدة) — الضغط يفتح الصورة كاملة.
+/// موزاييك الصور: كتل من ٣ صور (واحدة كبيرة + صغيرتان) يتبدّل جانبها.
 class ProfileImagesGrid extends StatelessWidget {
   const ProfileImagesGrid({required this.urls});
 
   final List<String> urls;
 
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-      ),
-      itemCount: urls.length,
-      itemBuilder: (context, i) => GestureDetector(
-        onTap: () => showImageViewer(context, urls[i]),
+  static const double _g = 6;
+
+  Widget _img(BuildContext context, String url, double w, double h) =>
+      GestureDetector(
+        onTap: () => showImageViewer(context, url),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.network(
-            urls[i],
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => ColoredBox(
-              color: context.hairline,
-              child: AppIcon(Icons.broken_image_outlined, color: context.muted),
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            width: w,
+            height: h,
+            child: Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => ColoredBox(
+                color: context.hairline,
+                child:
+                    AppIcon(Icons.broken_image_outlined, color: context.muted),
+              ),
+              loadingBuilder: (_, child, progress) => progress == null
+                  ? child
+                  : ColoredBox(color: context.hairline),
             ),
-            loadingBuilder: (_, child, progress) => progress == null
-                ? child
-                : ColoredBox(color: context.hairline),
           ),
         ),
-      ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      child: LayoutBuilder(builder: (context, box) {
+        final u = (box.maxWidth - 2 * _g) / 3;
+        final big = 2 * u + _g;
+        final rows = <Widget>[];
+        var i = 0;
+        var block = 0;
+        while (i < urls.length) {
+          final left = urls.length - i;
+          final take = left >= 3 ? 3 : left;
+          final bigImg = _img(context, urls[i], big, big);
+          final smalls = <Widget>[
+            for (var k = 1; k < take; k++) ...[
+              if (k > 1) const SizedBox(height: _g),
+              _img(context, urls[i + k], u, u),
+            ]
+          ];
+          final small = smalls.isEmpty
+              ? null
+              : Column(mainAxisAlignment: MainAxisAlignment.start, children: smalls);
+          final mirrored = block.isOdd;
+          final children = <Widget>[
+            if (!mirrored) bigImg else if (small != null) small,
+            if (small != null) const SizedBox(width: _g),
+            if (!mirrored) ...[if (small != null) small] else bigImg,
+          ];
+          rows.add(Padding(
+            padding: const EdgeInsets.only(bottom: _g),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+          ));
+          i += take;
+          block++;
+        }
+        return Column(children: rows);
+      }),
     );
   }
 }

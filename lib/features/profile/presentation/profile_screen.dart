@@ -20,6 +20,8 @@ import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
 import '../../../data/supabase/auth_actions.dart';
 import '../../home/presentation/widgets/post_card.dart';
+import '../../home/presentation/widgets/story_viewer.dart';
+import '../../../data/models/story.dart';
 import '../application/my_posts_notifier.dart';
 import 'edit_profile_screen.dart';
 import 'friend_requests_screen.dart';
@@ -284,6 +286,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final joined = profile?.joinedAt;
     final location = profile?.location ?? '';
 
+    final groups =
+        ref.watch(storiesProvider).valueOrNull ?? const <StoryGroup>[];
+    final gi = groups.indexWhere((g) => g.user.id == user.id);
+    final hasStory = gi >= 0;
+    final seen = hasStory && groups[gi].allViewed;
+
     return Scaffold(
       body: RefreshIndicator(
         key: _refreshKey,
@@ -293,47 +301,50 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            // ── الغلاف (منزّل قليلاً) + الصورة الشخصية ──
+            // ── غلاف بطاقة عائمة + صورة دائرية في المنتصف ──
             SizedBox(
               width: double.infinity,
-              height: topPad + 10 + 120,
+              height: topPad + 10 + 130,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned(
                     top: topPad + 10,
-                    left: 0,
-                    right: 0,
-                    height: 120,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (d) => _onCoverTap(d, profile?.coverUrl),
-                      onLongPressStart: (d) =>
-                          _onCoverLongPress(d, profile?.coverUrl),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ProfileCover(url: profile?.coverUrl),
-                          if (_coverBusy)
-                            ColoredBox(
-                              color: Colors.black.withAlpha(90),
-                              child: const Center(
-                                child: SizedBox(
-                                  width: 26,
-                                  height: 26,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2.5, color: Colors.white),
+                    left: 12,
+                    right: 12,
+                    height: 130,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => _onCoverTap(d, profile?.coverUrl),
+                        onLongPressStart: (d) =>
+                            _onCoverLongPress(d, profile?.coverUrl),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ProfileCover(url: profile?.coverUrl),
+                            if (_coverBusy)
+                              ColoredBox(
+                                color: Colors.black.withAlpha(90),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 26,
+                                    height: 26,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.white),
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  // مشاركة: صغيرة في الزاوية المقابلة للخيارات
                   PositionedDirectional(
-                    top: topPad + 18,
-                    start: 12,
+                    top: topPad + 20,
+                    start: 22,
                     child: ProfileRoundButton(
                       icon: Icons.share_outlined,
                       size: 30,
@@ -341,10 +352,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       onTap: () => _share(user.handle),
                     ),
                   ),
-                  // قلم التعديل بجانب الخيارات
                   PositionedDirectional(
-                    top: topPad + 18,
-                    end: 12,
+                    top: topPad + 20,
+                    end: 22,
                     child: Row(
                       children: [
                         ProfileRoundButton(
@@ -359,27 +369,33 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ],
                     ),
                   ),
-                  PositionedDirectional(
-                    bottom: -42,
-                    start: 16,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration:
-                          BoxDecoration(shape: BoxShape.circle, color: bg),
-                      child: UserAvatar(user: user, radius: 40),
+                  Positioned(
+                    bottom: -52,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: ProfileAvatar(
+                        user: user,
+                        hasStory: hasStory,
+                        seen: seen,
+                        radius: 44,
+                        onTap: hasStory
+                            ? () => openStories(context, ref, groups, gi)
+                            : null,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 50),
+            const SizedBox(height: 60),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     user.name,
+                    textAlign: TextAlign.center,
                     style: context.textStyles.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w900),
                   ),
@@ -389,35 +405,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     textDirection: TextDirection.ltr,
                     style: TextStyle(color: muted, fontSize: 16),
                   ),
-                  if (user.bio.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    Text(
-                      user.bio,
-                      style:
-                          context.textStyles.bodyLarge?.copyWith(height: 1.55),
-                    ),
-                  ],
-                  if (location.isNotEmpty || birth != null) ...[
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 18,
-                      runSpacing: 6,
-                      children: [
-                        if (location.isNotEmpty)
-                          ProfileInfo(Icons.location_on_outlined, location),
-                        if (birth != null)
-                          ProfileInfo(Icons.cake_outlined,
-                              'مولود في ${kProfileMonths[birth.month - 1]} ${birth.day}، ${birth.year}'),
-                      ],
-                    ),
-                  ],
-                  if (joined != null) ...[
-                    const SizedBox(height: 8),
-                    ProfileInfo(Icons.calendar_month_outlined,
-                        'انضم في ${kProfileMonths[joined.month - 1]} ${joined.year}'),
-                  ],
                   const SizedBox(height: 14),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       ProfileCount(profile?.following ?? 0, 'متابَعة'),
                       const SizedBox(width: 18),
@@ -428,6 +418,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ],
               ),
+            ),
+            ProfileInfoCard(
+              bio: user.bio,
+              chips: [
+                if (location.isNotEmpty)
+                  ProfileChip(Icons.location_on_outlined, location),
+                if (birth != null)
+                  ProfileChip(Icons.cake_outlined,
+                      '${birth.day} ${kProfileMonths[birth.month - 1]} ${birth.year}'),
+                if (joined != null)
+                  ProfileChip(Icons.calendar_month_outlined,
+                      'انضم ${kProfileMonths[joined.month - 1]} ${joined.year}'),
+              ],
             ),
             const SizedBox(height: 16),
             ProfileTabsBar(
