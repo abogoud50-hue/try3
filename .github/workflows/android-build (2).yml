@@ -1,0 +1,221 @@
+name: Build APK
+
+# بناء APK كامل من الهاتف: Actions ← Build APK ← Run workflow.
+# الناتج: Releases ← apk-build-N ← ملف nadim.apk (تنزيل مباشر بدون ZIP).
+# كل بناء يُنشر في Release جديد ولا تُحذف الإصدارات السابقة.
+#
+# التوقيع عبر GitHub Secrets (Settings ← Secrets and variables ← Actions):
+#   ANDROID_KEYSTORE_BASE64    محتوى ملف .jks/.keystore مشفّراً base64
+#   ANDROID_KEYSTORE_PASSWORD  كلمة مرور ملف المفاتيح
+#   ANDROID_KEY_ALIAS          اسم المفتاح (alias)
+#   ANDROID_KEY_PASSWORD       كلمة مرور المفتاح
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
+env:
+  APP_ORG: com.nadim        # اسم الحزمة = com.nadim.nadim (لا تغيّره)
+  APP_LABEL: نديم           # الاسم الظاهر تحت الأيقونة
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Check signing secrets
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KS_B64" ]    || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$KS_PASS" ]   || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -n "$KEY_PASS" ]  || missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::أسرار التوقيع ناقصة:$missing (Settings ← Secrets and variables ← Actions)"
+            exit 1
+          fi
+
+      - name: Check required assets
+        run: |
+          python3 - <<'PY'
+          import re, os, sys
+          t = open('pubspec.yaml', encoding='utf-8').read()
+          paths = re.findall(r'(?:- |asset: )(assets/\S+)', t)
+          miss = [p for p in paths if not os.path.exists(p)]
+          if miss:
+              print('::error::ملفات مذكورة في pubspec.yaml وغير موجودة: ' + ', '.join(miss))
+              sys.exit(1)
+          PY
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android project
+        run: flutter create . --platforms android --org "$APP_ORG" --project-name nadim
+
+      - name: Patch Android (permissions, name, minSdk)
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          t = p.read_text(encoding='utf-8')
+          # INTERNET غير موجود في نسخة release افتراضياً، والتسجيل الصوتي يحتاج RECORD_AUDIO
+          for perm in ('INTERNET', 'RECORD_AUDIO'):
+              name = 'android.permission.' + perm
+              if name not in t:
+                  t = re.sub(r'(<manifest[^>]*>)',
+                             lambda m: m.group(1) + '\n    <uses-permission android:name="%s"/>' % name,
+                             t, count=1)
+          label = os.environ['APP_LABEL']
+          t = re.sub(r'android:label="[^"]*"', lambda m: 'android:label="%s"' % label, t, count=1)
+          p.write_text(t, encoding='utf-8')
+          PY
+          # حزمة record تحتاج minSdk 23 على الأقل
+          [ -f android/app/build.gradle.kts ] && sed -i 's/flutter\.minSdkVersion/maxOf(flutter.minSdkVersion, 24)/' android/app/build.gradle.kts || true
+          [ -f android/app/build.gradle ] && sed -i 's/flutter\.minSdkVersion/Math.max(flutter.minSdkVersion, 24)/' android/app/build.gradle || true
+          echo "--- manifest"; head -12 android/app/src/main/AndroidManifest.xml
+
+      - name: Restore signing keystore from secrets
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          KS_PATH="$RUNNER_TEMP/nadim-release.keystore"
+          echo "$KS_B64" | base64 -d > "$KS_PATH"
+          # تحقق مبكر: كلمة المرور والـ alias صحيحان
+          keytool -list -keystore "$KS_PATH" -storepass "$KS_PASS" -alias "$KEY_ALIAS" > /dev/null \
+            || { echo "::error::تعذّر فتح ملف المفاتيح: تحقق من ANDROID_KEYSTORE_BASE64 وكلمة المرور والـ alias"; exit 1; }
+          echo "NADIM_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+
+      - name: Configure release signing in Gradle
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          kts = pathlib.Path('android/app/build.gradle.kts')
+          grv = pathlib.Path('android/app/build.gradle')
+          if kts.exists():
+              p = kts
+              block = (
+                  '    signingConfigs {\n'
+                  '        create("release") {\n'
+                  '            storeFile = file(System.getenv("NADIM_KEYSTORE_PATH"))\n'
+                  '            storePassword = System.getenv("NADIM_KEYSTORE_PASSWORD")\n'
+                  '            keyAlias = System.getenv("NADIM_KEY_ALIAS")\n'
+                  '            keyPassword = System.getenv("NADIM_KEY_PASSWORD")\n'
+                  '        }\n'
+                  '    }\n'
+              )
+              pat = r'signingConfigs\.getByName\("debug"\)'
+              rep = 'signingConfigs.getByName("release")'
+          elif grv.exists():
+              p = grv
+              block = (
+                  '    signingConfigs {\n'
+                  '        release {\n'
+                  "            storeFile file(System.getenv('NADIM_KEYSTORE_PATH'))\n"
+                  "            storePassword System.getenv('NADIM_KEYSTORE_PASSWORD')\n"
+                  "            keyAlias System.getenv('NADIM_KEY_ALIAS')\n"
+                  "            keyPassword System.getenv('NADIM_KEY_PASSWORD')\n"
+                  '        }\n'
+                  '    }\n'
+              )
+              pat = r'signingConfigs\.debug'
+              rep = 'signingConfigs.release'
+          else:
+              print('::error::لم يُعثر على android/app/build.gradle(.kts)')
+              sys.exit(1)
+          t = p.read_text(encoding='utf-8')
+          t, n1 = re.subn(r'^android\s*\{\n', lambda m: m.group(0) + block, t, count=1, flags=re.M)
+          t, n2 = re.subn(pat, rep, t)
+          if n1 != 1 or n2 < 1:
+              print('::error::تعذّر تعديل إعدادات التوقيع في %s (قالب Flutter تغيّر؟)' % p)
+              sys.exit(1)
+          p.write_text(t, encoding='utf-8')
+          PY
+
+      - name: Accept Android licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate app icon
+        run: dart run flutter_launcher_icons
+
+      - name: Build APK
+        env:
+          NADIM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NADIM_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NADIM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release \
+            --target-platform android-arm64 \
+            --build-number "${{ github.run_number }}"
+          cp build/app/outputs/flutter-apk/app-release.apk nadim.apk
+          ls -lh nadim.apk
+
+      - name: Verify APK signature
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs nadim.apk | tee cert.txt
+          # يجب ألا يكون موقّعاً بمفتاح debug
+          if grep -qi "Android Debug" cert.txt; then
+            echo "::error::الـ APK موقّع بمفتاح debug وليس بمفتاحك"; exit 1
+          fi
+          rm -f cert.txt
+
+      - name: Remove keystore from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nadim-release.keystore"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nadim-apk
+          path: nadim.apk
+
+      - name: Publish to Releases (new release per build, old ones kept)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="apk-build-${{ github.run_number }}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # إعادة تشغيل نفس البناء: استبدل الملف داخل نفس الإصدار فقط
+            gh release upload "$TAG" nadim.apk --clobber
+          else
+            gh release create "$TAG" nadim.apk \
+              --prerelease \
+              --target "$GITHUB_SHA" \
+              --title "نديم — APK (بناء #${{ github.run_number }})" \
+              --notes "بناء تلقائي من الكوميت ${GITHUB_SHA::7}. ثبّت nadim.apk مباشرة فوق النسخة القديمة."
+          fi
