@@ -83,6 +83,14 @@ class Post {
     );
   }
 
+  /// كل أنواع التفاعل الموجودة في المنشور، من الأكثر استخداماً إلى الأقل.
+  List<String> get rankedReactions {
+    final keys = reactions.keys.where((k) => (reactions[k] ?? 0) > 0).toList()
+      ..sort((a, b) => reactions[b]!.compareTo(reactions[a]!));
+    if (keys.isEmpty && likes > 0) keys.add('heart');
+    return keys;
+  }
+
   /// أكثر التفاعلات استخداماً (٣ كحد أقصى)، ويدخل تفاعلي إن لم يكن بينها.
   List<String> get topReactions {
     final keys = reactions.keys.where((k) => (reactions[k] ?? 0) > 0).toList()

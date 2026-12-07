@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../core/icons/app_icons.dart';
 import '../../../../core/reactions.dart';
 import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/arabic_numbers.dart';
@@ -17,6 +16,8 @@ const double _kItem = 44;
 const double _kGap = 6;
 const double _kPadH = 10;
 const double _kBarH = 60;
+/// الفاصل بين القائمة وأسفل المنشور (ملاصقة للخط السفلي).
+const double _kBarGap = 0;
 
 /// يربط صف التفاعلات بمنطقة المنشور (فتح القائمة + النبض).
 class _Scope extends InheritedWidget {
@@ -89,8 +90,8 @@ class _ReactionAreaState extends State<ReactionArea> {
     final barW = n * _kItem + (n - 1) * _kGap + 2 * _kPadH;
     final maxTop = mq.size.height - mq.padding.bottom - _kBarH - 16;
     var shift = 0.0;
-    if (rect.bottom + 8 > maxTop) {
-      shift = maxTop - (rect.bottom + 8);
+    if (rect.bottom + _kBarGap > maxTop) {
+      shift = maxTop - (rect.bottom + _kBarGap);
       final minShift = (mq.padding.top + 8) - rect.top;
       if (shift < minShift) shift = minShift;
       if (shift > 0) shift = 0;
@@ -101,7 +102,7 @@ class _ReactionAreaState extends State<ReactionArea> {
       cardRect: card,
       barRect: Rect.fromLTWH(
         (mq.size.width - barW) / 2,
-        math.min(card.bottom + 8, maxTop),
+        math.min(card.bottom + _kBarGap, maxTop),
         barW,
         _kBarH,
       ),
@@ -400,18 +401,26 @@ class _BarItem extends StatelessWidget {
   }
 }
 
-/// الصف تحت المنشور: أبرز ٣ تفاعلات + العدد الكلي، ويُبرز تفاعلي.
-class ReactionSummary extends StatefulWidget {
-  const ReactionSummary({super.key, required this.post, required this.iconSize});
+/// مكان التفاعل تحت المنشور.
+///
+/// • لا تفاعلات بعد: زر «تفاعل» يفتح قائمة الإيموجي بضغطة.
+/// • توجد تفاعلات: أيقونة بشكل كبسولة تضم حتى ٣ إيموجي متراكبة جزئياً، تبدأ
+///   بتفاعلي أنا (إن وُجد) ويُلوَّن به إطار الكبسولة، ثم الأكثر استخداماً.
+///   إن زادت الأنواع عن ٣ يظهر «+عدد» داخل الكبسولة. العدد الكلي خارجها
+///   من جهة التعليق.
+///   ضغطة واحدة ← قائمة المتفاعلين، وضغط مطوّل ← قائمة الإيموجي
+///   (تلتقطه ReactionArea لأن الكبسولة داخل المنشور).
+class ReactionPill extends StatefulWidget {
+  const ReactionPill({super.key, required this.post, required this.iconSize});
 
   final Post post;
   final double iconSize;
 
   @override
-  State<ReactionSummary> createState() => _ReactionSummaryState();
+  State<ReactionPill> createState() => _ReactionPillState();
 }
 
-class _ReactionSummaryState extends State<ReactionSummary>
+class _ReactionPillState extends State<ReactionPill>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 480));
@@ -441,93 +450,129 @@ class _ReactionSummaryState extends State<ReactionSummary>
   Widget build(BuildContext context) {
     final p = widget.post;
     final mine = reactionOf(p.myReaction);
-    final top = [
-      for (final k in p.topReactions)
-        if (reactionOf(k) != null) reactionOf(k)!,
-    ];
-    final color = mine?.color ?? context.muted;
-    final surface = context.colors.surface;
 
-    final Widget lead;
-    if (top.isEmpty) {
-      lead = AppIcon(Icons.favorite_border_rounded,
-          size: widget.iconSize, color: context.muted);
-    } else {
-      const step = 15.0;
-      lead = SizedBox(
-        width: 24 + (top.length - 1) * step,
-        height: 24,
-        child: Stack(
-          children: [
-            for (var i = top.length - 1; i >= 0; i--)
-              PositionedDirectional(
-                start: i * step,
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: top[i].key == mine?.key ? top[i].color : surface,
-                      width: 2,
-                    ),
-                  ),
-                  child: ReactionIcon(top[i], size: 13),
-                ),
-              ),
-          ],
-        ),
-      );
+    // تفاعلي أولاً ثم الباقي حسب الاستخدام.
+    final ranked = [...p.rankedReactions];
+    if (mine != null) {
+      ranked.remove(mine.key);
+      ranked.insert(0, mine.key);
     }
 
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, child) => Transform.scale(
-          scale: 1 + 0.2 * math.sin(math.pi * _c.value), child: child),
-      // الضغط المطوّل هنا (٣٠٠م.ث، أسرع من منطقة المنشور) يفتح قائمة المتفاعلين.
-      child: RawGestureDetector(
-        gestures: {
-          LongPressGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-            () => LongPressGestureRecognizer(
-                duration: const Duration(milliseconds: 300)),
-            (r) => r.onLongPress = p.likes <= 0
-                ? null
-                : () {
-                    HapticFeedback.mediumImpact();
-                    showLikersSheet(context, p.id);
-                  },
-          ),
-        },
-        child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+    final Widget child;
+    if (ranked.isEmpty) {
+      final size = math.max(widget.iconSize * 1.4, 28.0);
+      child = InkWell(
+        borderRadius: BorderRadius.circular(24),
         onTap: _Scope.maybeOf(context)?.open,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: mine != null ? mine.color.withAlpha(36) : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              lead,
-              const SizedBox(width: 6),
+              Icon(Icons.add_reaction_outlined, size: size, color: context.muted),
+              const SizedBox(width: 8),
               Text(
-                top.isEmpty && p.likes <= 0 ? 'تفاعل' : compactCount(p.likes),
-                style: context.textStyles.labelMedium?.copyWith(
-                  color: color,
+                'تفاعل',
+                style: context.textStyles.labelLarge?.copyWith(
+                  color: context.muted,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
         ),
-      ),
-      ),
+      );
+    } else {
+      const size = 26.0;
+      const step = 16.0;
+      final shown = ranked.take(3).toList();
+      var extra = 0;
+      for (final k in ranked.skip(3)) {
+        extra += p.reactions[k] ?? 0;
+      }
+      final w = size + (shown.length - 1) * step + (extra > 0 ? 32 : 0);
+      final tint = mine?.color;
+      final color = tint ?? context.muted;
+
+      final pill = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: tint != null
+              ? tint.withAlpha(34)
+              : context.colors.onSurface.withAlpha(10),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+            color: tint != null ? tint.withAlpha(150) : context.hairline,
+            width: tint != null ? 1.5 : 1,
+          ),
+        ),
+        child: SizedBox(
+          width: w,
+          height: size,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // الأول (الأمامي) يُرسم أخيراً فيعلو الباقي.
+              for (var i = shown.length - 1; i >= 0; i--)
+                if (reactionOf(shown[i]) != null)
+                  PositionedDirectional(
+                    start: i * step,
+                    child: ReactionIcon(reactionOf(shown[i])!, size: size),
+                  ),
+              if (extra > 0)
+                PositionedDirectional(
+                  start: (shown.length - 1) * step + size + 4,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: Text(
+                      '+${compactCount(extra)}',
+                      style: context.textStyles.labelSmall?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+
+      child = InkWell(
+        borderRadius: BorderRadius.circular(30),
+        onTap: p.likes <= 0
+            ? _Scope.maybeOf(context)?.open
+            : () {
+                HapticFeedback.selectionClick();
+                showLikersSheet(context, p.id);
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              pill,
+              const SizedBox(width: 8),
+              Text(
+                compactCount(p.likes),
+                style: context.textStyles.labelLarge?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, c) => Transform.scale(
+          scale: 1 + 0.2 * math.sin(math.pi * _c.value), child: c),
+      child: child,
     );
   }
 }

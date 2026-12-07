@@ -140,18 +140,19 @@ class PostCard extends StatelessWidget {
                       radius: cfg.dbl('postImageRadius')),
                 const SizedBox(height: 2),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     if (cfg.flag('postLike'))
-                      ReactionSummary(post: post, iconSize: iconSize),
+                      ReactionPill(post: post, iconSize: iconSize),
                     if (cfg.flag('postComment'))
                       _ActionButton(
                         onTap: () => showCommentsSheet(context, post),
-                        count: post.comments,
+                        count: post.comments > 0 ? post.comments : null,
+                        label: 'تعليق',
                         color: context.muted,
                         icon: AppIcon(Icons.chat_bubble_outline_rounded,
                             size: iconSize, color: context.muted),
                       ),
+                    const Spacer(),
                     if (cfg.flag('postShare'))
                       _ActionButton(
                         onTap: () => sharePost(context, post),
@@ -284,23 +285,24 @@ class PostCard extends StatelessWidget {
           Row(
             children: [
               if (cfg.flag('postLike'))
-                ReactionSummary(post: post, iconSize: iconSize),
+                ReactionPill(post: post, iconSize: iconSize),
               if (cfg.flag('postComment'))
-              _ActionButton(
-                onTap: () => showCommentsSheet(context, post),
-                count: post.comments,
-                color: context.muted,
-                icon: AppIcon(Icons.chat_bubble_outline_rounded,
-                    size: iconSize, color: context.muted),
-              ),
+                _ActionButton(
+                  onTap: () => showCommentsSheet(context, post),
+                  count: post.comments > 0 ? post.comments : null,
+                  label: 'تعليق',
+                  color: context.muted,
+                  icon: AppIcon(Icons.chat_bubble_outline_rounded,
+                      size: iconSize, color: context.muted),
+                ),
               const Spacer(),
               if (cfg.flag('postShare'))
-              _ActionButton(
-                onTap: () => sharePost(context, post),
-                color: context.muted,
-                icon: AppIcon(Icons.ios_share_rounded,
-                    size: iconSize, color: context.muted),
-              ),
+                _ActionButton(
+                  onTap: () => sharePost(context, post),
+                  color: context.muted,
+                  icon: AppIcon(Icons.ios_share_rounded,
+                      size: iconSize, color: context.muted),
+                ),
             ],
           ),
         ],
@@ -331,6 +333,7 @@ class _ActionButton extends StatelessWidget {
     required this.onTap,
     required this.color,
     this.count,
+    this.label,
     this.onLongPress,
     this.onCountTap,
   });
@@ -354,6 +357,16 @@ class _ActionButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             icon,
+            if (label != null) ...[
+              const SizedBox(width: 6),
+              Text(
+                label!,
+                style: context.textStyles.labelLarge?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
             if (count != null) ...[
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
