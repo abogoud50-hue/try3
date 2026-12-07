@@ -143,7 +143,6 @@ class PostCard extends StatelessWidget {
                   children: [
                     if (cfg.flag('postLike'))
                       ReactButton(post: post, iconSize: iconSize),
-                    ReactionStack(post: post),
                     if (cfg.flag('postComment'))
                       _ActionButton(
                         onTap: () => showCommentsSheet(context, post),
@@ -287,7 +286,6 @@ class PostCard extends StatelessWidget {
             children: [
               if (cfg.flag('postLike'))
                 ReactButton(post: post, iconSize: iconSize),
-              ReactionStack(post: post),
               if (cfg.flag('postComment'))
                 _ActionButton(
                   onTap: () => showCommentsSheet(context, post),

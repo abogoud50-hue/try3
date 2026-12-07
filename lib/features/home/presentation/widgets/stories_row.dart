@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app_studio.dart';
@@ -11,7 +13,6 @@ import '../../../../data/models/app_user.dart';
 import '../../../../data/models/story.dart';
 import '../../../../data/providers.dart';
 import 'story_composer_screen.dart';
-import 'story_privacy_sheet.dart';
 import 'story_viewer.dart';
 import '../../../../core/icons/app_icons.dart';
 
@@ -62,10 +63,10 @@ class StoriesRow extends ConsumerWidget {
               onTap: () => mine == null
                   ? showStoryComposer(context)
                   : openStories(context, ref, ordered, 0),
-              // ضغط مطوّل أو مزدوج: قائمة دائرية حول دائرة القصة
-              onMenu: (center) => _showOwnMenu(
+              // ضغط مزدوج: قائمة حول دائرة القصة. ضغط مطوّل + سحب + إفلات:
+              // نفس نظام التفاعلات.
+              menuItems: _ownItems(
                 context,
-                center: center,
                 canPreview: mine != null,
                 onPreview: () => openStories(context, ref, ordered, 0),
               ),
@@ -98,44 +99,24 @@ class StoriesRow extends ConsumerWidget {
     );
   }
 
-  /// قائمة قصتي: ثلاثة خيارات بشكل مائل حول الدائرة، بنفس شكل
-  /// قائمة اختيار الخصوصية في المنشور، مع ضباب خفيف جداً يزول بأي لمسة خارجها.
-  void _showOwnMenu(
+  /// خيارات قائمة قصتي: معاينة وإنشاء (الخصوصية في شاشة إنشاء القصة وعارضها).
+  List<_MenuItem> _ownItems(
     BuildContext context, {
-    required Offset center,
     required bool canPreview,
     required VoidCallback onPreview,
-  }) {
-    final items = <_MenuItem>[
-      _MenuItem(Icons.visibility_outlined, 'معاينة قصتي', () {
-        if (!canPreview) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('لا توجد قصة لمعاينتها بعد')));
-          return;
-        }
-        onPreview();
-      }, enabled: canPreview),
-      _MenuItem(Icons.add_circle_outline_rounded, 'إنشاء قصة',
-          () => showStoryComposer(context)),
-      _MenuItem(Icons.lock_outline_rounded, 'الخصوصية',
-          () => showStoryPrivacySheet(context)),
-    ];
-
-    showGeneralDialog<void>(
-      context: context,
-      useRootNavigator: true,
-      barrierDismissible: false,
-      barrierLabel: 'إغلاق',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 170),
-      pageBuilder: (ctx, _, __) =>
-          _OwnStoryMenu(center: center, items: items),
-      transitionBuilder: (_, anim, __, child) => FadeTransition(
-        opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
-        child: child,
-      ),
-    );
-  }
+  }) =>
+      <_MenuItem>[
+        _MenuItem(Icons.visibility_outlined, 'معاينة قصتي', () {
+          if (!canPreview) {
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('لا توجد قصة لمعاينتها بعد')));
+            return;
+          }
+          onPreview();
+        }, enabled: canPreview),
+        _MenuItem(Icons.add_circle_outline_rounded, 'إنشاء قصة',
+            () => showStoryComposer(context)),
+      ];
 
   void _otherMenu(BuildContext context, WidgetRef ref, StoryGroup g) {
     showModalBottomSheet<void>(
@@ -171,7 +152,7 @@ class StoriesRow extends ConsumerWidget {
   }
 }
 
-class _StoryBubble extends StatelessWidget {
+class _StoryBubble extends StatefulWidget {
   const _StoryBubble({
     required this.label,
     required this.user,
@@ -180,7 +161,7 @@ class _StoryBubble extends StatelessWidget {
     this.hasStory = false,
     this.seen = false,
     this.onLongPress,
-    this.onMenu,
+    this.menuItems,
   });
 
   final String label;
@@ -188,8 +169,8 @@ class _StoryBubble extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
-  /// يُستدعى بمركز دائرة الصورة (إحداثيات الشاشة) عند الضغط المطوّل/المزدوج.
-  final void Function(Offset center)? onMenu;
+  /// خيارات القائمة الدائرية (لقصتي فقط).
+  final List<_MenuItem>? menuItems;
   final bool isOwn;
   final bool hasStory;
 
@@ -197,85 +178,202 @@ class _StoryBubble extends StatelessWidget {
   final bool seen;
 
   @override
-  Widget build(BuildContext context) {
-    final background = Theme.of(context).scaffoldBackgroundColor;
+  State<_StoryBubble> createState() => _StoryBubbleState();
+}
 
-    void openMenu() {
-      final box = context.findRenderObject() as RenderBox?;
-      if (box == null || !box.attached) return;
-      final topLeft = box.localToGlobal(Offset.zero);
-      // مركز الدائرة: منتصف العرض، وعلى بُعد نصف قطرها من الأعلى
-      onMenu?.call(topLeft + Offset(box.size.width / 2, 30));
+class _StoryBubbleState extends State<_StoryBubble> {
+  final _circleKey = GlobalKey();
+  bool _menuOpen = false;
+  _MenuCtl? _ctl;
+  bool _fingerDown = false;
+  Offset _start = Offset.zero;
+
+  Widget _circle({required bool showPlus, Key? key}) => _StoryCircle(
+        key: key,
+        user: widget.user,
+        isOwn: widget.isOwn,
+        hasStory: widget.hasStory,
+        seen: widget.seen,
+        showPlus: showPlus,
+      );
+
+  Future<void> _openMenu({bool drag = false}) async {
+    final items = widget.menuItems;
+    if (items == null || _menuOpen) return;
+    final box = _circleKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final mq = MediaQuery.of(context);
+    final ctl = _MenuCtl(
+      rects: _menuRects(rect, mq.size, mq.padding, items.length),
+      start: _start,
+      dragging: drag && _fingerDown,
+    );
+    _ctl = ctl;
+    // تُخفى علامة + هنا، وتُرسم الدائرة نفسها (مع حلقتها إن وُجدت) بلا +
+    // فوق الضباب وبوضوح كامل.
+    setState(() => _menuOpen = true);
+    HapticFeedback.mediumImpact();
+    if (drag) ctl.move(_start);
+    await showGeneralDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: false,
+      barrierLabel: 'إغلاق',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 170),
+      pageBuilder: (ctx, _, __) => _OwnStoryMenu(
+        circleRect: rect,
+        items: items,
+        ctl: ctl,
+        circle: _circle(showPlus: false),
+      ),
+      transitionBuilder: (_, anim, __, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+        child: child,
+      ),
+    );
+    _ctl = null;
+    Future.delayed(const Duration(milliseconds: 400), ctl.dispose);
+    if (mounted) setState(() => _menuOpen = false);
+  }
+
+  void _close() {
+    if (!_menuOpen) return;
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  void _select(int i) {
+    final items = widget.menuItems;
+    if (items == null) return;
+    _close();
+    HapticFeedback.selectionClick();
+    items[i].onTap();
+  }
+
+  void _lpStart(LongPressStartDetails d) {
+    _fingerDown = true;
+    _start = d.globalPosition;
+    _openMenu(drag: true);
+  }
+
+  void _lpMove(LongPressMoveUpdateDetails d) => _ctl?.move(d.globalPosition);
+
+  void _lpEnd(LongPressEndDetails d) {
+    _fingerDown = false;
+    final c = _ctl;
+    if (c == null) return;
+    c.dragging = false;
+    final hot = c.hot.value;
+    if (hot != null) {
+      _select(hot);
+    } else if ((d.globalPosition - c.start).distance > 45) {
+      _close();
     }
+    // رُفع الإصبع دون تحريك: تبقى القائمة مفتوحة ليُضغط على خيار.
+  }
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      onLongPress: onMenu != null ? openMenu : onLongPress,
-      onDoubleTap: onMenu != null ? openMenu : null,
-      child: SizedBox(
-        width: 68,
-        child: Column(
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient:
-                        ((!isOwn || hasStory) && !seen) ? AppColors.warm : null,
-                    border: ((isOwn && !hasStory) || seen)
-                        ? Border.all(
-                            color: seen
-                                ? Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withAlpha(70)
-                                : context.hairline,
-                            width: 2)
-                        : null,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration:
-                        BoxDecoration(shape: BoxShape.circle, color: background),
-                    child: UserAvatar(user: user, radius: 24),
-                  ),
-                ),
-                if (isOwn)
-                  PositionedDirectional(
-                    bottom: 0,
-                    end: 0,
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: AppColors.brand,
-                        border: Border.all(color: background, width: 2),
-                      ),
-                      child: const AppIcon(Icons.add, size: 14, color: Colors.white),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textStyles.labelSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ],
+  void _lpCancel() {
+    _fingerDown = false;
+    if (_ctl?.dragging ?? false) _close();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final own = widget.menuItems != null;
+    return GestureDetector(
+      onLongPressStart: own ? _lpStart : null,
+      onLongPressMoveUpdate: own ? _lpMove : null,
+      onLongPressEnd: own ? _lpEnd : null,
+      onLongPressCancel: own ? _lpCancel : null,
+      onLongPress: own ? null : widget.onLongPress,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: widget.onTap,
+        onDoubleTap: own ? () => _openMenu() : null,
+        child: SizedBox(
+          width: 68,
+          child: Column(
+            children: [
+              _circle(showPlus: widget.isOwn && !_menuOpen, key: _circleKey),
+              const SizedBox(height: 6),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textStyles.labelSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
+/// دائرة القصة: الصورة + الحلقة (إن وُجدت) + علامة + اختيارياً.
+class _StoryCircle extends StatelessWidget {
+  const _StoryCircle({
+    super.key,
+    required this.user,
+    required this.isOwn,
+    required this.hasStory,
+    required this.seen,
+    required this.showPlus,
+  });
+
+  final AppUser user;
+  final bool isOwn;
+  final bool hasStory;
+  final bool seen;
+  final bool showPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: ((!isOwn || hasStory) && !seen) ? AppColors.warm : null,
+            border: ((isOwn && !hasStory) || seen)
+                ? Border.all(
+                    color: seen
+                        ? Theme.of(context).colorScheme.onSurface.withAlpha(70)
+                        : context.hairline,
+                    width: 2)
+                : null,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration:
+                BoxDecoration(shape: BoxShape.circle, color: background),
+            child: UserAvatar(user: user, radius: 24),
+          ),
+        ),
+        if (showPlus)
+          PositionedDirectional(
+            bottom: 0,
+            end: 0,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: AppColors.brand,
+                border: Border.all(color: background, width: 2),
+              ),
+              child: const AppIcon(Icons.add, size: 14, color: Colors.white),
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 class _MenuItem {
   const _MenuItem(this.icon, this.label, this.onTap, {this.enabled = true});
@@ -286,25 +384,84 @@ class _MenuItem {
   final bool enabled;
 }
 
+const double _chipW = 132;
+const double _chipH = 40;
+const double _chipGap = 8;
+
+/// مسافة حد الشريحة عن حد دائرة القصة: واحدة لكل الشرائح.
+const double _chipEdge = 12;
+
+/// مواضع الشرائح (إحداثيات الشاشة): مرتبة عمودياً حول مركز الدائرة نحو منتصف
+/// الشاشة، وكل شريحة أقرب نقطة فيها تبعد عن حد الدائرة [_chipEdge] بالضبط.
+List<Rect> _menuRects(Rect circle, Size screen, EdgeInsets pad, int n) {
+  final r = circle.width / 2;
+  final dir = circle.center.dx > screen.width / 2 ? -1.0 : 1.0;
+  final total = n * _chipH + (n - 1) * _chipGap;
+  final top0 = circle.center.dy - total / 2;
+  final rects = <Rect>[];
+  for (var k = 0; k < n; k++) {
+    final top = top0 + k * (_chipH + _chipGap);
+    final bottom = top + _chipH;
+    // أقرب بُعد رأسي بين مركز الدائرة والشريحة
+    final dy = circle.center.dy < top
+        ? top - circle.center.dy
+        : (circle.center.dy > bottom ? circle.center.dy - bottom : 0.0);
+    final d = r + _chipEdge;
+    final x0 = math.sqrt(math.max(0.0, d * d - dy * dy));
+    var cx = circle.center.dx + dir * (x0 + _chipW / 2);
+    var cy = top + _chipH / 2;
+    cx = cx.clamp(8 + _chipW / 2, screen.width - 8 - _chipW / 2).toDouble();
+    cy = cy
+        .clamp(pad.top + 8 + _chipH / 2,
+            screen.height - pad.bottom - 8 - _chipH / 2)
+        .toDouble();
+    rects.add(Rect.fromCenter(
+        center: Offset(cx, cy), width: _chipW, height: _chipH));
+  }
+  return rects;
+}
+
+/// حالة القائمة المفتوحة (السحب والإفلات مثل قائمة التفاعلات).
+class _MenuCtl {
+  _MenuCtl({required this.rects, required this.start, required this.dragging});
+
+  final List<Rect> rects;
+  final Offset start;
+  bool dragging;
+  final hot = ValueNotifier<int?>(null);
+
+  void move(Offset p) {
+    int? n;
+    for (var i = 0; i < rects.length; i++) {
+      if (rects[i].inflate(4).contains(p)) {
+        n = i;
+        break;
+      }
+    }
+    if (n != hot.value) {
+      hot.value = n;
+      if (n != null) HapticFeedback.selectionClick();
+    }
+  }
+
+  void dispose() => hot.dispose();
+}
+
 class _OwnStoryMenu extends StatelessWidget {
-  const _OwnStoryMenu({required this.center, required this.items});
+  const _OwnStoryMenu({
+    required this.circleRect,
+    required this.items,
+    required this.ctl,
+    required this.circle,
+  });
 
-  final Offset center;
+  final Rect circleRect;
   final List<_MenuItem> items;
-
-  static const double _chipW = 122;
-  static const double _chipH = 34;
-
-  // إزاحات الشرائح بالنسبة لمركز الدائرة نحو منتصف الشاشة: سلّم مائل.
-  static const _offsets = <Offset>[Offset(98, -2), Offset(72, 42), Offset(46, 86)];
+  final _MenuCtl ctl;
+  final Widget circle;
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final pad = MediaQuery.paddingOf(context);
-    // الاتجاه نحو منتصف الشاشة أفقياً
-    final dir = center.dx > size.width / 2 ? -1.0 : 1.0;
-
     return Stack(
       children: [
         // ضباب خفيف جداً + أي لمسة خارج القوائم تغلقه معها
@@ -318,28 +475,31 @@ class _OwnStoryMenu extends StatelessWidget {
             ),
           ),
         ),
+        // الدائرة نفسها ضمن التركيز (واضحة فوق الضباب)، بلا +
+        Positioned.fromRect(
+          rect: circleRect,
+          child: IgnorePointer(child: circle),
+        ),
         for (var i = 0; i < items.length; i++)
-          Builder(builder: (context) {
-            final o = _offsets[i];
-            var x = center.dx + dir * o.dx;
-            var y = center.dy + o.dy;
-            x = x.clamp(8 + _chipW / 2, size.width - 8 - _chipW / 2);
-            y = y.clamp(pad.top + 8 + _chipH / 2,
-                size.height - pad.bottom - 8 - _chipH / 2);
-            return Positioned(
-              left: x - _chipW / 2,
-              top: y - _chipH / 2,
-              width: _chipW,
-              height: _chipH,
-              child: _OptionChip(
-                item: items[i],
-                onTap: () {
-                  Navigator.of(context).pop();
-                  items[i].onTap();
-                },
+          Positioned.fromRect(
+            rect: ctl.rects[i],
+            child: ValueListenableBuilder<int?>(
+              valueListenable: ctl.hot,
+              builder: (_, h, __) => AnimatedScale(
+                scale: h == i ? 1.07 : 1.0,
+                duration: const Duration(milliseconds: 120),
+                curve: Curves.easeOut,
+                child: _OptionChip(
+                  item: items[i],
+                  hot: h == i,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    items[i].onTap();
+                  },
+                ),
               ),
-            );
-          }),
+            ),
+          ),
       ],
     );
   }
@@ -347,14 +507,20 @@ class _OwnStoryMenu extends StatelessWidget {
 
 /// نفس شكل شريحة الخصوصية في صفحة إنشاء المنشور.
 class _OptionChip extends StatelessWidget {
-  const _OptionChip({required this.item, required this.onTap});
+  const _OptionChip({
+    required this.item,
+    required this.onTap,
+    this.hot = false,
+  });
 
   final _MenuItem item;
   final VoidCallback onTap;
+  final bool hot;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors.primary;
+    final surface = context.colors.surface;
     return Material(
       type: MaterialType.transparency,
       child: GestureDetector(
@@ -363,25 +529,27 @@ class _OptionChip extends StatelessWidget {
         child: Opacity(
           opacity: item.enabled ? 1 : 0.5,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             decoration: BoxDecoration(
-              color: context.colors.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: c.withAlpha(150)),
+              color: hot
+                  ? Color.alphaBlend(c.withAlpha(36), surface)
+                  : surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: c.withAlpha(hot ? 230 : 150)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon(item.icon, size: 16, color: c),
-                const SizedBox(width: 7),
+                AppIcon(item.icon, size: 18, color: c),
+                const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     item.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.textStyles.labelLarge
-                        ?.copyWith(
-                        color: c, fontSize: 12.5, fontWeight: FontWeight.w700),
+                    style: context.textStyles.labelLarge?.copyWith(
+                        color: c, fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                 ),
               ],

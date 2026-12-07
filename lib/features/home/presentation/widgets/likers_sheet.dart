@@ -77,75 +77,143 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
     }
   }
 
+  /// نفس شكل شريحة «معاينة قصتي» والخصوصية: حدّ وتدوير ٢٠ وحشو واسع.
+  /// غير متابَع: ممتلئة بلون التطبيق. متابَع: شفافة بحدّ ونص بلون التطبيق.
+  Widget _followChip(bool following, VoidCallback onTap) {
+    final c = context.colors.primary;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          constraints: const BoxConstraints(minWidth: 92),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+          decoration: BoxDecoration(
+            color: following ? context.colors.surface : c,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: following ? c.withAlpha(150) : c),
+          ),
+          child: Text(
+            following ? 'تتابعه' : 'متابعة',
+            style: TextStyle(
+              color: following ? c : context.colors.onPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _row(PostLiker l, String myId) {
     final u = l.user;
     final r = reactionOf(l.reaction) ?? kReactions.first;
-    return ListTile(
-      leading: SizedBox(
-        width: 48,
-        height: 48,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Center(child: UserAvatar(user: u, radius: 22)),
-            PositionedDirectional(
-              end: -4,
-              bottom: -4,
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: context.colors.surface,
-                  shape: BoxShape.circle,
-                ),
-                child: ReactionIcon(r, size: 14),
-              ),
-            ),
-          ],
-        ),
-      ),
-      title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Row(
-          children: [
-            LevelBar(
-              fill: l.level.clamp(1, 3).toDouble(),
-              color: r.color,
-              segWidth: 22,
-              height: 4,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              kLevelNames[l.level.clamp(1, 3).toInt() - 1],
-              style: TextStyle(
-                color: r.color,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-      trailing: u.id == myId
-          ? null
-          : _following.contains(u.id)
-              ? OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(88, 36)),
-                  onPressed: () => _toggleFollow(u),
-                  child: const Text('تتابعه'),
-                )
-              : FilledButton(
-                  style:
-                      FilledButton.styleFrom(minimumSize: const Size(88, 36)),
-                  onPressed: () => _toggleFollow(u),
-                  child: const Text('متابعة'),
-                ),
+    final lv = l.level.clamp(1, 3).toInt();
+    // ارتفاع ثابت: الاسم ٢٢ + فراغ ٤ + سطر الخط ١٦ = ٤٢ داخل صف ٦٨، فمركز
+    // الخط عند y=٤٧ ويوضع الإيموجي بحيث يكون مركزه عند الخط تماماً.
+    const rowH = 68.0;
+    const badge = 22.0;
+    const lineY = 47.0;
+    return InkWell(
       onTap: () {
         final nav = Navigator.of(context);
         nav.pop();
         openUserProfile(nav.context, u);
       },
+      child: SizedBox(
+        height: rowH,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 48,
+                height: rowH,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: Center(child: UserAvatar(user: u, radius: 22)),
+                    ),
+                    PositionedDirectional(
+                      end: -6,
+                      top: lineY - badge / 2,
+                      child: Container(
+                        width: badge,
+                        height: badge,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: context.colors.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: ReactionIcon(r, size: 18),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: 22,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          u.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: 16,
+                      child: Row(
+                        children: [
+                          LevelBar(
+                            fill: lv.toDouble(),
+                            color: r.color,
+                            segWidth: 22,
+                            height: 4,
+                          ),
+                          const SizedBox(width: 8),
+                          // مرفوعة قليلاً لتصبح بمستوى الخط.
+                          Transform.translate(
+                            offset: const Offset(0, -1.5),
+                            child: Text(
+                              kLevelNames[lv - 1],
+                              style: TextStyle(
+                                color: r.color,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (u.id != myId) ...[
+                const SizedBox(width: 8),
+                _followChip(_following.contains(u.id), () => _toggleFollow(u)),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 

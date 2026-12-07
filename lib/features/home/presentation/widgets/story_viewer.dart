@@ -181,6 +181,7 @@ class _GroupPage extends ConsumerStatefulWidget {
 class _GroupPageState extends ConsumerState<_GroupPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ac;
+  final _menuKey = GlobalKey();
   late List<Story> _items;
   int _i = 0;
   int _holds = 0;
@@ -520,6 +521,58 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     });
   }
 
+  /// خيارات القصة: شرائح جانب بعض تحت زر القائمة (بشكل شرائح قصتي).
+  Future<void> _showOptions() async {
+    final box = _menuKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final g = widget.group;
+    final items = widget.isOwn
+        ? const [
+            _OptItem('add', Icons.add_circle_outline_rounded, 'إضافة قصة'),
+            _OptItem('delete', Icons.delete_outline_rounded, 'حذف القصة'),
+            _OptItem('privacy', Icons.lock_outline_rounded, 'الخصوصية'),
+          ]
+        : [
+            _OptItem('hide', Icons.visibility_off_outlined,
+                'إخفاء قصص ${g.user.firstName}'),
+          ];
+    _hold();
+    final v = await showGeneralDialog<String>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: Colors.black.withAlpha(40),
+      transitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (ctx, _, __) =>
+          _StoryOptionsRow(top: rect.bottom + 4, items: items),
+      transitionBuilder: (_, anim, __, child) {
+        final t = CurvedAnimation(parent: anim, curve: Curves.easeOut);
+        return FadeTransition(
+          opacity: t,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, -0.08), end: Offset.zero)
+                .animate(t),
+            child: child,
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    _release();
+    switch (v) {
+      case 'delete':
+        _delete();
+      case 'add':
+        _addStory();
+      case 'privacy':
+        _privacy();
+      case 'hide':
+        _hideUser();
+    }
+  }
+
   Future<void> _showViewers() async {
     _hold();
     final s = _story;
@@ -766,41 +819,10 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                             ],
                           ),
                         ),
-                        PopupMenuButton<String>(
+                        IconButton(
+                          key: _menuKey,
                           icon: AppIcon(Icons.more_vert_rounded, color: fg),
-                          onOpened: _hold,
-                          onCanceled: _release,
-                          onSelected: (v) {
-                            _release();
-                            switch (v) {
-                              case 'delete':
-                                _delete();
-                              case 'add':
-                                _addStory();
-                              case 'privacy':
-                                _privacy();
-                              case 'hide':
-                                _hideUser();
-                            }
-                          },
-                          itemBuilder: (_) => widget.isOwn
-                              ? const [
-                                  PopupMenuItem(
-                                      value: 'add',
-                                      child: Text('إضافة قصة')),
-                                  PopupMenuItem(
-                                      value: 'delete',
-                                      child: Text('حذف القصة')),
-                                  PopupMenuItem(
-                                      value: 'privacy',
-                                      child: Text('خصوصية القصص')),
-                                ]
-                              : [
-                                  PopupMenuItem(
-                                      value: 'hide',
-                                      child: Text(
-                                          'إخفاء قصص ${g.user.firstName}')),
-                                ],
+                          onPressed: _showOptions,
                         ),
                         IconButton(
                           icon: AppIcon(Icons.close_rounded, color: fg),
@@ -963,6 +985,85 @@ class _ViewersSheetState extends ConsumerState<_ViewersSheet> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+class _OptItem {
+  const _OptItem(this.value, this.icon, this.label);
+
+  final String value;
+  final IconData icon;
+  final String label;
+}
+
+/// صف خيارات القصة: شرائح جانب بعض (أول خيار في جهة البداية) بحشو معتدل
+/// ليتّسع الثلاثة في عرض الشاشة.
+class _StoryOptionsRow extends StatelessWidget {
+  const _StoryOptionsRow({required this.top, required this.items});
+
+  final double top;
+  final List<_OptItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Stack(
+      children: [
+        Positioned(
+          top: top,
+          left: 10,
+          right: 10,
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.of(context).pop(items[i].value),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 11, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: cs.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: cs.primary.withAlpha(150)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppIcon(items[i].icon, size: 17, color: cs.primary),
+                              const SizedBox(width: 5),
+                              Text(
+                                items[i].label,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: cs.primary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

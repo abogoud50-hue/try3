@@ -12,6 +12,7 @@ import '../../../../data/models/post.dart';
 import '../../../../data/models/post_comment.dart';
 import '../../../../data/providers.dart';
 import '../../application/feed_notifier.dart';
+import 'comment_heart.dart';
 import '../../../../core/icons/app_icons.dart';
 
 Future<void> showCommentsSheet(
@@ -184,15 +185,18 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     }
   }
 
-  Future<void> _react(PostComment c, int value) async {
-    final next = c.myReaction == value ? 0 : value;
+  Future<void> _react(PostComment c, int value, [String kind = 'heart']) async {
+    // نفس التفاعل يزيله، ونوع مختلف يبدّل النوع.
+    final same =
+        c.myReaction == value && (value != 1 || (c.myKind ?? 'heart') == kind);
+    final next = same ? 0 : value;
     final list = _items;
     if (list == null) return;
     final idx = list.indexWhere((x) => x.id == c.id);
     if (idx < 0) return;
-    setState(() => list[idx] = c.withReaction(next));
+    setState(() => list[idx] = c.withReaction(next, kind));
     try {
-      await ref.read(socialRepositoryProvider).reactToComment(c.id, next);
+      await ref.read(socialRepositoryProvider).reactToComment(c.id, next, reaction: kind);
     } catch (_) {
       if (!mounted) return;
       setState(() => list[idx] = c);
@@ -239,9 +243,10 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     final hl = c.id == widget.highlightCommentId;
     // قلب على طرف التعليق المقابل للصورة (نمط إنستغرام).
     Widget heart() {
-      final on = c.myReaction == 1;
+      final kind = c.myReaction == 1 ? (c.myKind ?? 'heart') : null;
       // الضغطتان: على منطقة واسعة حول القلب.
       // الضغطة الواحدة: على القلب نفسه فقط (بمسافة إصبع) وبلا تأخير.
+      // الضغط المطوّل: قائمة التفاعلات الخمسة (قلب فارغ بلا عدّاد).
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: () => _react(c, 1),
@@ -249,44 +254,19 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
           width: 52,
           child: Padding(
             padding: const EdgeInsets.only(top: 0, bottom: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    // ضغطتان سريعتان على القلب تُحسبان ضغطة واحدة
-                    final now = DateTime.now();
-                    final last = _lastHeartTap;
-                    _lastHeartTap = now;
-                    if (last != null &&
-                        now.difference(last).inMilliseconds < 350) {
-                      return;
-                    }
-                    _react(c, 1);
-                  },
-                  child: SizedBox(
-                    width: 40,
-                    height: 36,
-                    child: Center(
-                      child: AppIcon(
-                        on
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        size: 18,
-                        color: on ? Colors.redAccent : context.muted,
-                      ),
-                    ),
-                  ),
-                ),
-                if (c.likes > 0)
-                  Transform.translate(
-                    offset: const Offset(0, -8),
-                    child: Text(toArabicDigits(c.likes),
-                        style: context.textStyles.labelSmall?.copyWith(
-                            color: on ? Colors.redAccent : context.muted)),
-                  ),
-              ],
+            child: CommentHeart(
+              kind: kind,
+              onTap: () {
+                // ضغطتان سريعتان على القلب تُحسبان ضغطة واحدة
+                final now = DateTime.now();
+                final last = _lastHeartTap;
+                _lastHeartTap = now;
+                if (last != null && now.difference(last).inMilliseconds < 350) {
+                  return;
+                }
+                _react(c, 1, kind ?? 'heart');
+              },
+              onPick: (k) => _react(c, 1, k),
             ),
           ),
         ),

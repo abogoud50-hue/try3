@@ -22,10 +22,18 @@ const double _kBarGap = 0;
 
 /// يربط صف التفاعلات بمنطقة المنشور (فتح القائمة + النبض).
 class _Scope extends InheritedWidget {
-  const _Scope({required this.pulse, required this.open, required super.child});
+  const _Scope({
+    required this.pulse,
+    required this.open,
+    required this.remove,
+    required super.child,
+  });
 
   final ValueNotifier<int> pulse;
   final VoidCallback open;
+
+  /// إزالة تفاعلي.
+  final VoidCallback remove;
 
   static _Scope? maybeOf(BuildContext c) =>
       c.dependOnInheritedWidgetOfExactType<_Scope>();
@@ -139,6 +147,12 @@ class _ReactionAreaState extends State<ReactionArea> {
     _pulse.value++;
   }
 
+  void _remove() {
+    HapticFeedback.selectionClick();
+    widget.onReact(null, kDefaultLevel);
+    _pulse.value++;
+  }
+
   void _double() {
     HapticFeedback.lightImpact();
     if (widget.post.myReaction != kQuickReaction) {
@@ -179,6 +193,7 @@ class _ReactionAreaState extends State<ReactionArea> {
     return _Scope(
       pulse: _pulse,
       open: () => _open(drag: false),
+      remove: _remove,
       child: RawGestureDetector(
         behavior: HitTestBehavior.translucent,
         gestures: {
@@ -498,8 +513,10 @@ class _BarItem extends StatelessWidget {
   }
 }
 
-/// زر «تفاعل» تحت المنشور: يفتح قائمة التفاعلات. إن كان لي تفاعل يظهر
-/// شكله مكبّراً بلا خلفية ولا دائرة، ويتلوّن النص بلونه.
+/// صف «تفاعل» تحت المنشور:
+/// - إيموجي تفاعلي: ضغطة واحدة تزيله (وإن لم يكن لي تفاعل تفتح القائمة).
+/// - كلمة «تفاعل» والعدد: ضغطة واحدة تعرض المتفاعلين.
+/// الفراغ بين الكلمة والعدد = الفراغ بين العدد وزر «تعليق».
 class ReactButton extends StatefulWidget {
   const ReactButton({super.key, required this.post, required this.iconSize});
 
@@ -538,108 +555,85 @@ class _ReactButtonState extends State<ReactButton>
 
   @override
   Widget build(BuildContext context) {
+    final scope = _Scope.maybeOf(context);
     final mine = reactionOf(widget.post.myReaction);
-    final color = mine?.color ?? context.muted;
-    // بحجم أبرز التفاعلات القديم (٢٦).
-    const size = 26.0;
+    final likes = widget.post.likes;
+    final muted = context.muted;
 
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, child) => Transform.scale(
-          scale: 1 + 0.2 * math.sin(math.pi * _c.value), child: child),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: _Scope.maybeOf(context)?.open,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: size,
-                height: size,
-                child: mine != null
-                    ? ReactionIcon(mine, size: size)
-                    : Icon(Icons.add_reaction_outlined,
-                        size: size * 0.85, color: context.muted),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'تفاعل',
-                style: context.textStyles.labelLarge?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
+    void showLikers() {
+      if (likes <= 0) {
+        scope?.open();
+        return;
+      }
+      HapticFeedback.selectionClick();
+      showLikersSheet(context, widget.post.id);
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: mine != null ? scope?.remove : scope?.open,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+                start: 12, end: 4, top: 6, bottom: 6),
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, child) => Transform.scale(
+                  scale: 1 + 0.2 * math.sin(math.pi * _c.value), child: child),
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: Center(
+                  child: mine != null
+                      // لون خفيف خلف الإيموجي فقط.
+                      ? Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: mine.color.withAlpha(40),
+                          ),
+                          child: ReactionIcon(mine, size: 26),
+                        )
+                      : Icon(Icons.add_reaction_outlined,
+                          size: 24, color: muted),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// عدد التفاعلات ثم أكثر ٣ تفاعلات استخداماً، متراكبة جزئياً بلا خلفية.
-/// العدد من جهة «تفاعل»، والأكثر استخداماً من جهة «تعليق»، والأقل بينهما.
-/// الضغط عليها يفتح قائمة المتفاعلين.
-class ReactionStack extends StatelessWidget {
-  const ReactionStack({super.key, required this.post, this.size = 18});
-
-  final Post post;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final ranked = post.rankedReactions;
-    if (ranked.isEmpty) return const SizedBox.shrink();
-
-    final shown = ranked.take(3).toList();
-    final step = size * 0.62;
-    final width = size + (shown.length - 1) * step;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: post.likes <= 0
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              showLikersSheet(context, post.id);
-            },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (post.likes > 0) ...[
-              Text(
-                compactCount(post.likes),
-                style: context.textStyles.labelMedium?.copyWith(
-                  color: context.muted,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-            SizedBox(
-              width: width,
-              height: size,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // الأقل استخداماً يُرسم أولاً فيعلوه الأكثر استخداماً،
-                  // والأكثر استخداماً في الطرف الأقرب إلى «تعليق».
-                  for (var i = shown.length - 1; i >= 0; i--)
-                    if (reactionOf(shown[i]) != null)
-                      PositionedDirectional(
-                        start: (shown.length - 1 - i) * step,
-                        child: ReactionIcon(reactionOf(shown[i])!, size: size),
-                      ),
-                ],
               ),
             ),
-          ],
+          ),
         ),
-      ),
+        InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: showLikers,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+                start: 4, end: 8, top: 10, bottom: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'تفاعل',
+                  style: context.textStyles.labelLarge?.copyWith(
+                    color: muted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (likes > 0) ...[
+                  const SizedBox(width: 18),
+                  Text(
+                    compactCount(likes),
+                    style: context.textStyles.labelMedium?.copyWith(
+                      color: muted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

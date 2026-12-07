@@ -294,18 +294,31 @@ class SupabaseSocialRepository implements SocialRepository {
     final likes = <String, int>{};
     final dislikes = <String, int>{};
     final mine = <String, int>{};
+    final mineKind = <String, String>{};
     if (ids.isNotEmpty) {
       final me = _myId;
-      final rx = await _sb
-          .from('comment_reactions')
-          .select('comment_id,user_id,value')
-          .inFilter('comment_id', ids);
+      List<Map<String, dynamic>> rx;
+      try {
+        rx = await _sb
+            .from('comment_reactions')
+            .select('comment_id,user_id,value,reaction')
+            .inFilter('comment_id', ids);
+      } catch (_) {
+        // عمود reaction غير موجود بعد (update18 لم يُنفَّذ).
+        rx = await _sb
+            .from('comment_reactions')
+            .select('comment_id,user_id,value')
+            .inFilter('comment_id', ids);
+      }
       for (final r in rx) {
         final cid = r['comment_id'] as String;
         final v = (r['value'] as num).toInt();
         if (v == 1) likes[cid] = (likes[cid] ?? 0) + 1;
         if (v == -1) dislikes[cid] = (dislikes[cid] ?? 0) + 1;
-        if (r['user_id'] == me) mine[cid] = v;
+        if (r['user_id'] == me) {
+          mine[cid] = v;
+          if (v == 1) mineKind[cid] = (r['reaction'] as String?) ?? 'heart';
+        }
       }
     }
     return [
@@ -321,6 +334,7 @@ class SupabaseSocialRepository implements SocialRepository {
             likes: likes[r['id']] ?? 0,
             dislikes: dislikes[r['id']] ?? 0,
             myReaction: mine[r['id']] ?? 0,
+            myKind: mineKind[r['id']],
           ),
     ];
   }
@@ -353,7 +367,8 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<void> reactToComment(String commentId, int value) async {
+  Future<void> reactToComment(String commentId, int value,
+      {String reaction = 'heart'}) async {
     final me = _myId;
     if (me == null) return;
     if (value == 0) {
@@ -363,10 +378,23 @@ class SupabaseSocialRepository implements SocialRepository {
           .eq('comment_id', commentId)
           .eq('user_id', me);
     } else {
-      await _sb.from('comment_reactions').upsert(
-        {'comment_id': commentId, 'user_id': me, 'value': value},
-        onConflict: 'comment_id,user_id',
-      );
+      try {
+        await _sb.from('comment_reactions').upsert(
+          {
+            'comment_id': commentId,
+            'user_id': me,
+            'value': value,
+            'reaction': reaction,
+          },
+          onConflict: 'comment_id,user_id',
+        );
+      } catch (_) {
+        // عمود reaction غير موجود بعد (update18 لم يُنفَّذ).
+        await _sb.from('comment_reactions').upsert(
+          {'comment_id': commentId, 'user_id': me, 'value': value},
+          onConflict: 'comment_id,user_id',
+        );
+      }
     }
   }
 

@@ -11,6 +11,7 @@ class PostComment {
     this.likes = 0,
     this.dislikes = 0,
     this.myReaction = 0,
+    this.myKind,
   });
 
   final String id;
@@ -29,6 +30,9 @@ class PostComment {
   /// 1 إعجاب، -1 عدم إعجاب، 0 لا شيء.
   final int myReaction;
 
+  /// نوع تفاعلي (heart | laugh | wow | sad | angry) عندما يكون myReaction = 1.
+  final String? myKind;
+
   PostComment withText(String newText) => PostComment(
         id: id,
         author: author,
@@ -39,9 +43,10 @@ class PostComment {
         likes: likes,
         dislikes: dislikes,
         myReaction: myReaction,
+        myKind: myKind,
       );
 
-  PostComment withReaction(int value) {
+  PostComment withReaction(int value, [String? kind]) {
     var l = likes, d = dislikes;
     if (myReaction == 1) l--;
     if (myReaction == -1) d--;
@@ -57,6 +62,7 @@ class PostComment {
       likes: l,
       dislikes: d,
       myReaction: value,
+      myKind: value == 1 ? (kind ?? 'heart') : null,
     );
   }
 }
