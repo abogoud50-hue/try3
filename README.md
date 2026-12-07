@@ -64,3 +64,9 @@ lib/
 - الحزم الجديدة: `record` و `audioplayers` و `path_provider` (شغّل `flutter pub get`).
 - الويب: التسجيل يحتاج HTTPS (GitHub Pages مناسب) وإذن الميكروفون من المتصفح.
 - أندرويد: أضف في `AndroidManifest.xml` الإذن `android.permission.RECORD_AUDIO`، وتأكد أن `minSdkVersion` لا يقل عن 23.
+
+## توقيع APK (GitHub Secrets)
+
+يعتمد `.github/workflows/android-build.yml` على أربعة أسرار في Settings ← Secrets and variables ← Actions:
+`ANDROID_KEYSTORE_BASE64` · `ANDROID_KEYSTORE_PASSWORD` · `ANDROID_KEY_ALIAS` · `ANDROID_KEY_PASSWORD`.
+لا يُحفظ ملف المفتاح داخل المشروع أبداً (`*.jks` و`*.keystore` في `.gitignore`). كل بناء ينشر Release جديداً `apk-build-N` ولا يحذف السابق.

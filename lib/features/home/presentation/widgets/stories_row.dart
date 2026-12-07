@@ -205,7 +205,8 @@ class _StoryBubbleState extends State<_StoryBubble> {
     final rect = box.localToGlobal(Offset.zero) & box.size;
     final mq = MediaQuery.of(context);
     final ctl = _MenuCtl(
-      rects: _menuRects(rect, mq.size, mq.padding, items.length),
+      rects: _menuRects(rect, mq.size, mq.padding, items.length,
+          _chipWidth(context, items)),
       start: _start,
       dragging: drag && _fingerDown,
     );
@@ -384,16 +385,37 @@ class _MenuItem {
   final bool enabled;
 }
 
-const double _chipW = 132;
-const double _chipH = 40;
-const double _chipGap = 8;
+const double _chipH = 30;
+const double _chipGap = 6;
+const double _chipPadH = 10;
+const double _chipIcon = 16;
+const double _chipIconGap = 5;
 
 /// مسافة حد الشريحة عن حد دائرة القصة: واحدة لكل الشرائح.
-const double _chipEdge = 12;
+const double _chipEdge = 6;
+
+/// عرض الشريحة = أعرض نص + أيقونة + هوامش قليلة، فتبقى الكلمات محشوة بلا زوائد.
+double _chipWidth(BuildContext context, List<_MenuItem> items) {
+  final style = context.textStyles.labelLarge
+      ?.copyWith(fontSize: 12, fontWeight: FontWeight.w700);
+  final scaler = MediaQuery.textScalerOf(context);
+  var w = 0.0;
+  for (final it in items) {
+    final tp = TextPainter(
+      text: TextSpan(text: it.label, style: style),
+      textDirection: TextDirection.rtl,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    w = math.max(w, tp.width);
+  }
+  return (w + 2 * _chipPadH + _chipIcon + _chipIconGap + 4).ceilToDouble();
+}
 
 /// مواضع الشرائح (إحداثيات الشاشة): مرتبة عمودياً حول مركز الدائرة نحو منتصف
 /// الشاشة، وكل شريحة أقرب نقطة فيها تبعد عن حد الدائرة [_chipEdge] بالضبط.
-List<Rect> _menuRects(Rect circle, Size screen, EdgeInsets pad, int n) {
+List<Rect> _menuRects(
+    Rect circle, Size screen, EdgeInsets pad, int n, double chipW) {
   final r = circle.width / 2;
   final dir = circle.center.dx > screen.width / 2 ? -1.0 : 1.0;
   final total = n * _chipH + (n - 1) * _chipGap;
@@ -408,15 +430,15 @@ List<Rect> _menuRects(Rect circle, Size screen, EdgeInsets pad, int n) {
         : (circle.center.dy > bottom ? circle.center.dy - bottom : 0.0);
     final d = r + _chipEdge;
     final x0 = math.sqrt(math.max(0.0, d * d - dy * dy));
-    var cx = circle.center.dx + dir * (x0 + _chipW / 2);
+    var cx = circle.center.dx + dir * (x0 + chipW / 2);
     var cy = top + _chipH / 2;
-    cx = cx.clamp(8 + _chipW / 2, screen.width - 8 - _chipW / 2).toDouble();
+    cx = cx.clamp(8 + chipW / 2, screen.width - 8 - chipW / 2).toDouble();
     cy = cy
         .clamp(pad.top + 8 + _chipH / 2,
             screen.height - pad.bottom - 8 - _chipH / 2)
         .toDouble();
     rects.add(Rect.fromCenter(
-        center: Offset(cx, cy), width: _chipW, height: _chipH));
+        center: Offset(cx, cy), width: chipW, height: _chipH));
   }
   return rects;
 }
@@ -486,7 +508,7 @@ class _OwnStoryMenu extends StatelessWidget {
             child: ValueListenableBuilder<int?>(
               valueListenable: ctl.hot,
               builder: (_, h, __) => AnimatedScale(
-                scale: h == i ? 1.07 : 1.0,
+                scale: h == i ? 1.08 : 1.0,
                 duration: const Duration(milliseconds: 120),
                 curve: Curves.easeOut,
                 child: _OptionChip(
@@ -530,26 +552,26 @@ class _OptionChip extends StatelessWidget {
           opacity: item.enabled ? 1 : 0.5,
           child: Container(
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: _chipPadH),
             decoration: BoxDecoration(
               color: hot
                   ? Color.alphaBlend(c.withAlpha(36), surface)
                   : surface,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(_chipH / 2),
               border: Border.all(color: c.withAlpha(hot ? 230 : 150)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon(item.icon, size: 18, color: c),
-                const SizedBox(width: 8),
+                AppIcon(item.icon, size: _chipIcon, color: c),
+                const SizedBox(width: _chipIconGap),
                 Flexible(
                   child: Text(
                     item.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.textStyles.labelLarge?.copyWith(
-                        color: c, fontSize: 13, fontWeight: FontWeight.w700),
+                        color: c, fontSize: 12, fontWeight: FontWeight.w700),
                   ),
                 ),
               ],

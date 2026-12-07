@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,24 +6,34 @@ import 'package:flutter/services.dart';
 import '../../../../core/icons/app_icons.dart';
 import '../../../../core/reactions.dart';
 import '../../../../core/theme/theme_x.dart';
+import '../../../../core/utils/arabic_numbers.dart';
 
 const double _kItem = 44;
-const double _kRadius = 88;
+const double _kGap = 6;
 
-/// قلب التعليق: فارغ دائماً حتى أتفاعل (بلا عدّاد). عند تفاعلي يظهر شكل
-/// تفاعلي مكانه. ضغطة: وضع/إزالة. ضغط مطوّل: قائمة التفاعلات الخمسة على قوس
-/// حول القلب مع ضباب خفيف جداً، وسحب ثم إفلات لاختيار تفاعل (بلا مستويات).
+/// قلب التعليق: فارغ حتى أتفاعل، وعند تفاعلي يظهر شكل تفاعلي مكانه، وبجانبه
+/// من جهة زاوية الشاشة عدد التفاعلات. ضغطة: وضع/إزالة. ضغطتان سريعتان أو
+/// ضغط مطوّل: قائمة التفاعلات الخمسة في صف مستقيم بجانب القلب مع ضباب خفيف
+/// جداً (الضغط المطوّل يسمح بالسحب ثم الإفلات لاختيار تفاعل).
 class CommentHeart extends StatefulWidget {
   const CommentHeart({
     super.key,
     required this.kind,
     required this.onTap,
     required this.onPick,
+    this.count = 0,
+    this.onUndoTap,
   });
 
   /// نوع تفاعلي الحالي أو null.
   final String? kind;
+
+  /// عدد كل التفاعلات على التعليق (يُخفى إن كان صفراً).
+  final int count;
   final VoidCallback onTap;
+
+  /// تُستدعى عند الضغطة الثانية لإلغاء أثر الضغطة الأولى قبل فتح القائمة.
+  final VoidCallback? onUndoTap;
   final void Function(String kind) onPick;
 
   @override
@@ -36,6 +45,7 @@ class _CommentHeartState extends State<CommentHeart> {
   _CommentMenu? _menu;
   bool _fingerDown = false;
   Offset _start = Offset.zero;
+  DateTime? _lastTap;
 
   @override
   void dispose() {
@@ -62,7 +72,7 @@ class _CommentHeartState extends State<CommentHeart> {
     final mq = MediaQuery.of(context);
     final menu = _CommentMenu(
       heartRect: rect,
-      centers: _arc(rect, mq.size, mq.padding),
+      centers: _straight(rect, mq.size, mq.padding),
       start: _start,
       dragging: drag && _fingerDown,
       heart: _icon(),
@@ -88,6 +98,22 @@ class _CommentHeartState extends State<CommentHeart> {
     _close();
     HapticFeedback.selectionClick();
     widget.onPick(kReactions[i].key);
+  }
+
+  void _tap() {
+    final now = DateTime.now();
+    final last = _lastTap;
+    if (last != null && now.difference(last).inMilliseconds < 320) {
+      // ضغطتان سريعتان: تُلغى الضغطة الأولى ثم تُفتح القائمة المستقيمة.
+      _lastTap = null;
+      widget.onUndoTap?.call();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _open(drag: false);
+      });
+      return;
+    }
+    _lastTap = now;
+    widget.onTap();
   }
 
   void _lpStart(LongPressStartDetails d) {
@@ -117,48 +143,73 @@ class _CommentHeartState extends State<CommentHeart> {
 
   @override
   Widget build(BuildContext context) {
+    final n = widget.count;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
+      onTap: _tap,
       onLongPressStart: _lpStart,
       onLongPressMoveUpdate: (d) => _menu?.move(d.globalPosition),
       onLongPressEnd: _lpEnd,
       onLongPressCancel: _lpCancel,
       child: SizedBox(
-        key: _box,
-        width: 40,
-        height: 36,
-        child: Center(child: _icon()),
+        width: 66,
+        height: 38,
+        child: Row(
+          children: [
+            // القلب أولاً، والعدد بعده من جهة زاوية الشاشة
+            SizedBox(
+              key: _box,
+              width: 34,
+              height: 38,
+              child: Center(child: _icon()),
+            ),
+            SizedBox(
+              width: 32,
+              child: n > 0
+                  ? Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          compactCount(n),
+                          maxLines: 1,
+                          style: context.textStyles.labelSmall?.copyWith(
+                              color: context.muted,
+                              fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// مراكز التفاعلات الخمسة على قوس حول القلب، مفتوح نحو منتصف الشاشة.
-List<Offset> _arc(Rect heart, Size screen, EdgeInsets pad) {
+/// مراكز التفاعلات الخمسة في صف مستقيم بجانب القلب نحو منتصف الشاشة
+/// (القلب أقرب تفاعل إليه).
+List<Offset> _straight(Rect heart, Size screen, EdgeInsets pad) {
   final dir = heart.center.dx > screen.width / 2 ? -1.0 : 1.0;
   final n = kReactions.length;
-  final step = 2 * math.asin((_kItem / 2 + 3) / _kRadius);
-  final c = heart.center;
-  final pts = <Offset>[
-    for (var k = 0; k < n; k++)
-      Offset(
-        c.dx + dir * _kRadius * math.cos((k - (n - 1) / 2) * step),
-        c.dy + _kRadius * math.sin((k - (n - 1) / 2) * step),
-      ),
-  ];
-  // إزاحة رأسية موحّدة إن خرج القوس عن الشاشة
-  var minY = double.infinity, maxY = -double.infinity;
-  for (final p in pts) {
-    minY = math.min(minY, p.dy - _kItem / 2);
-    maxY = math.max(maxY, p.dy + _kItem / 2);
+  final first = heart.width / 2 + 8 + _kItem / 2;
+  final step = _kItem + _kGap;
+  var dx = 0.0;
+  final lastEdge = heart.center.dx + dir * (first + (n - 1) * step);
+  if (dir > 0 && lastEdge + _kItem / 2 > screen.width - 8) {
+    dx = screen.width - 8 - (lastEdge + _kItem / 2);
+  } else if (dir < 0 && lastEdge - _kItem / 2 < 8) {
+    dx = 8 - (lastEdge - _kItem / 2);
   }
-  var shift = 0.0;
-  final top = pad.top + 8;
-  final bottom = screen.height - pad.bottom - 8;
-  if (minY < top) shift = top - minY;
-  if (maxY + shift > bottom) shift = bottom - maxY;
-  return [for (final p in pts) p.translate(0, shift)];
+  final cy = heart.center.dy
+      .clamp(pad.top + 8 + _kItem / 2,
+          screen.height - pad.bottom - 8 - _kItem / 2)
+      .toDouble();
+  return [
+    for (var k = 0; k < n; k++)
+      Offset(heart.center.dx + dir * (first + k * step) + dx, cy),
+  ];
 }
 
 class _CommentMenu {
@@ -306,7 +357,7 @@ class _ArcItem extends StatelessWidget {
         child: AnimatedScale(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOutBack,
-          scale: isHot ? 1.5 : (anyHot ? 0.92 : 1.0),
+          scale: isHot ? 1.4 : (anyHot ? 0.92 : 1.0),
           child: Container(
             alignment: Alignment.center,
             decoration: BoxDecoration(

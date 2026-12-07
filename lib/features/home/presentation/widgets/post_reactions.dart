@@ -174,9 +174,16 @@ class _ReactionAreaState extends State<ReactionArea> {
     final c = _ctl;
     if (c == null) return;
     c.dragging = false;
+    final fl = c.floating.value;
     final hot = c.hot.value;
-    if (hot != null) {
-      _select(hot, c.level.value);
+    if (c.cancelling && fl == null) {
+      // سحب لأعلى بعد المرور على تفاعل: إلغاء بلا تفاعل.
+      _close();
+    } else if (fl != null) {
+      // تفاعل عائم: يُثبَّت بالمستوى الذي بلغه.
+      _select(fl, c.level.value);
+    } else if (hot != null) {
+      _select(hot, kDefaultLevel);
     } else if ((d.globalPosition - c.start).distance > 45) {
       _close();
     }
@@ -246,53 +253,89 @@ class _MenuCtl {
   final hot = ValueNotifier<int?>(null);
   final away = ValueNotifier<bool>(false);
 
-  /// تقدّم شريط الشدة (٠..١) والمستوى الحالي (١..٣) للتفاعل الذي تحته الإصبع.
+  /// التفاعل العائم (خرج من القائمة بالسحب لأسفل) وموضع الإصبع.
+  final floating = ValueNotifier<int?>(null);
+  final floatPos = ValueNotifier<Offset>(Offset.zero);
+
+  /// تقدّم المستوى (٠..١) والمستوى الحالي (١..٣) للتفاعل العائم فقط.
   final progress = ValueNotifier<double>(0);
   final level = ValueNotifier<int>(1);
+  int? lastHot;
+
+  /// مرّ الإصبع على تفاعل ثم ارتفع فوق القائمة: إلغاء بلا تفاعل عند الرفع.
+  bool everHot = false;
+  bool cancelling = false;
   Timer? _timer;
-  DateTime _since = DateTime.now();
+  DateTime _floatSince = DateTime.now();
+  DateTime _bumpAt = DateTime.now();
 
   void dispose() {
     _timer?.cancel();
     image?.dispose();
     hot.dispose();
     away.dispose();
+    floating.dispose();
+    floatPos.dispose();
     progress.dispose();
     level.dispose();
     entry.dispose();
   }
 
-  /// يحدّد التفاعل الذي تحته الإصبع ويبدأ ملء شريط الشدة من الصفر.
+  /// يحدّد التفاعل الذي تحته الإصبع داخل القائمة (يكبر مكانه فقط).
   void setHot(int? n) {
     if (n == hot.value) return;
     hot.value = n;
-    _timer?.cancel();
-    _timer = null;
+    if (n != null) HapticFeedback.selectionClick();
+  }
+
+  /// يُخرج التفاعل من القائمة ليطفو مع الإصبع، ويبدأ المستوى من «بالكاد».
+  void _detach(Offset p) {
+    final i = lastHot;
+    if (i == null) return;
+    setHot(null);
+    floating.value = i;
+    floatPos.value = p;
     progress.value = 0;
     level.value = 1;
-    if (n == null) return;
-    HapticFeedback.selectionClick();
-    _since = DateTime.now();
+    _floatSince = DateTime.now();
+    _bumpAt = _floatSince;
+    HapticFeedback.mediumImpact();
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(milliseconds: 30), (_) {
-      final p = (DateTime.now().difference(_since).inMilliseconds / kLevelFullMs)
+      final pr = (DateTime.now().difference(_floatSince).inMilliseconds /
+              kLevelFullMs)
           .clamp(0.0, 1.0)
           .toDouble();
-      final l = math.max(1, (p * 3).ceil());
+      final l = math.max(1, (pr * 3).ceil());
       if (l != level.value) {
         level.value = l;
+        _bumpAt = DateTime.now();
         HapticFeedback.lightImpact();
       }
-      progress.value = p;
+      progress.value = pr;
     });
   }
 
+  /// عودة الإصبع إلى القائمة: يرجع التفاعل ويُلغى المستوى.
+  void _attach() {
+    _timer?.cancel();
+    _timer = null;
+    floating.value = null;
+    progress.value = 0;
+    level.value = 1;
+    setHot(lastHot);
+  }
+
   void move(Offset p) {
-    int? n;
+    if (floating.value != null) {
+      floatPos.value = p;
+      if (p.dy < barRect.bottom + 12) _attach();
+      return;
+    }
     final r = barRect;
-    if (p.dx > r.left - 12 &&
-        p.dx < r.right + 12 &&
-        p.dy > r.top - 44 &&
-        p.dy < r.bottom + 64) {
+    final inX = p.dx > r.left - 12 && p.dx < r.right + 12;
+    int? n;
+    if (inX && p.dy > r.top - 44 && p.dy < r.bottom + 28) {
       var best = double.infinity;
       for (var i = 0; i < kReactions.length; i++) {
         final cx = r.left + _kPadH + _kItem / 2 + i * (_kItem + _kGap);
@@ -303,8 +346,20 @@ class _MenuCtl {
         }
       }
     }
+    if (n != null) {
+      lastHot = n;
+      everHot = true;
+      cancelling = false;
+    } else if (everHot && p.dy <= r.top - 44) {
+      cancelling = true;
+    }
+    if (n == null && !(inX && p.dy >= r.bottom + 28)) lastHot = null;
     setHot(n);
-    away.value = n == null && (p - start).distance > 45;
+    if (lastHot != null && inX && p.dy >= r.bottom + 28) {
+      _detach(p);
+      return;
+    }
+    away.value = cancelling || (n == null && (p - start).distance > 45);
   }
 
   Widget build(BuildContext context) {
@@ -336,55 +391,6 @@ class _MenuCtl {
               child: RawImage(image: image, fit: BoxFit.fill),
             ),
           ),
-        ValueListenableBuilder<int?>(
-          valueListenable: hot,
-          builder: (_, h, __) {
-            if (h == null) return const SizedBox.shrink();
-            final color = kReactions[h].color;
-            final cx = barRect.left + _kPadH + _kItem / 2 + h * (_kItem + _kGap);
-            return Positioned(
-              left: cx - 60,
-              width: 120,
-              top: math.max(8.0, barRect.top - 62),
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([level, progress]),
-                  builder: (_, __) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Material(
-                        color: theme.colorScheme.surface,
-                        elevation: 4,
-                        shadowColor: Colors.black45,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 3),
-                          child: Text(
-                            kLevelNames[level.value - 1],
-                            style: TextStyle(
-                              color: color,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              decoration: TextDecoration.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      LevelBar(
-                        fill: progress.value * 3,
-                        color: color,
-                        segWidth: 26,
-                        height: 5,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
         Positioned.fromRect(
           rect: barRect,
           child: TweenAnimationBuilder<double>(
@@ -422,9 +428,10 @@ class _MenuCtl {
                           _BarItem(
                             index: i,
                             hot: hot,
+                            floating: floating,
                             onDown: () => setHot(i),
-                            onTap: () => onSelect(i, level.value),
-                            onHoldEnd: () => onSelect(i, level.value),
+                            onTap: () => onSelect(i, kDefaultLevel),
+                            onHoldEnd: () => onSelect(i, kDefaultLevel),
                           ),
                         ],
                       ],
@@ -435,6 +442,109 @@ class _MenuCtl {
             ),
           ),
         ),
+        ValueListenableBuilder<int?>(
+          valueListenable: floating,
+          builder: (ctx, f, _) {
+            if (f == null) return const SizedBox.shrink();
+            final r = kReactions[f];
+            final mq = MediaQuery.of(ctx);
+            final from = Offset(
+                barRect.left + _kPadH + _kItem / 2 + f * (_kItem + _kGap),
+                barRect.center.dy);
+            return Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([floatPos, level, progress]),
+                  builder: (_, __) {
+                    final now = DateTime.now();
+                    final e = Curves.easeOut.transform(
+                        (now.difference(_floatSince).inMilliseconds / 180)
+                            .clamp(0.0, 1.0)
+                            .toDouble());
+                    final target = Offset(
+                      floatPos.value.dx
+                          .clamp(30.0, mq.size.width - 30)
+                          .toDouble(),
+                      math.max(mq.padding.top + 60, floatPos.value.dy - 46),
+                    );
+                    final c = Offset.lerp(from, target, e)!;
+                    final bump = (1 -
+                            now.difference(_bumpAt).inMilliseconds / 260)
+                        .clamp(0.0, 1.0)
+                        .toDouble();
+                    // يكبر قليلاً مع الزمن، وقفزة خفيفة عند كل مستوى جديد.
+                    final sc = 1.2 + 0.4 * progress.value + 0.06 * bump * bump;
+                    final icon = 30 * sc;
+                    final dia = 44 * sc + 8 + level.value * 6;
+                    final color = r.color;
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          left: c.dx - dia / 2,
+                          top: c.dy - dia / 2,
+                          width: dia,
+                          height: dia,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: color.withAlpha(24),
+                              border: Border.all(
+                                  color: color.withAlpha(40 + 25 * level.value),
+                                  width: 1.5),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: c.dx - icon / 2,
+                          top: c.dy - icon / 2,
+                          child: ReactionIcon(r, size: icon),
+                        ),
+                        Positioned(
+                          left: c.dx - 60,
+                          width: 120,
+                          top: math.max(
+                              mq.padding.top + 4, c.dy - dia / 2 - 44),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Material(
+                                color: Theme.of(ctx).colorScheme.surface,
+                                elevation: 3,
+                                shadowColor: Colors.black38,
+                                borderRadius: BorderRadius.circular(12),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 3),
+                                  child: Text(
+                                    kLevelNames[level.value - 1],
+                                    style: TextStyle(
+                                      color: color,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              LevelBar(
+                                fill: progress.value * 3,
+                                color: color,
+                                segWidth: 26,
+                                height: 5,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -444,6 +554,7 @@ class _BarItem extends StatelessWidget {
   const _BarItem({
     required this.index,
     required this.hot,
+    required this.floating,
     required this.onDown,
     required this.onTap,
     required this.onHoldEnd,
@@ -451,57 +562,66 @@ class _BarItem extends StatelessWidget {
 
   final int index;
   final ValueNotifier<int?> hot;
+  final ValueNotifier<int?> floating;
   final VoidCallback onDown;
   final VoidCallback onTap;
   final VoidCallback onHoldEnd;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int?>(
-      valueListenable: hot,
-      builder: (_, h, __) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([hot, floating]),
+      builder: (_, __) {
+        final h = hot.value;
         final isHot = h == index;
-        final scale = isHot ? 1.75 : (h == null ? 1.0 : 0.82);
+        final isFloat = floating.value == index;
+        final other = h != null || floating.value != null;
+        // يكبر مكانه ويتوسع حول نفسه فقط (بلا ارتفاع)؛ والجيران يتباعدون.
+        final scale = isFloat ? 0.8 : (isHot ? 1.6 : (other ? 0.88 : 1.0));
         var dx = 0.0;
         if (h != null && !isHot) {
           final d = index - h;
-          dx = d.sign * (d.abs() == 1 ? 24.0 : 14.0);
+          dx = d.sign * (d.abs() == 1 ? 20.0 : 12.0);
         }
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) => onDown(),
           onTap: onTap,
           onLongPressEnd: (_) => onHoldEnd(),
-          child: AnimatedSlide(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutBack,
-            offset: Offset(dx / _kItem, isHot ? -6 / _kItem : 0),
-            child: AnimatedScale(
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 120),
+            opacity: isFloat ? 0.25 : 1,
+            child: AnimatedSlide(
               duration: const Duration(milliseconds: 160),
               curve: Curves.easeOutBack,
-              alignment: Alignment.bottomCenter,
-              scale: scale,
-              child: SizedBox(
-                width: _kItem,
-                height: _kItem,
-                child: Center(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: isHot
-                          ? [
-                              BoxShadow(
-                                color: kReactions[index].color.withAlpha(120),
-                                blurRadius: 16,
-                                spreadRadius: 1,
-                              ),
-                            ]
-                          : const [],
+              offset: Offset(dx / _kItem, 0),
+              child: AnimatedScale(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutBack,
+                scale: scale,
+                child: SizedBox(
+                  width: _kItem,
+                  height: _kItem,
+                  child: Center(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: isHot
+                            ? [
+                                BoxShadow(
+                                  color:
+                                      kReactions[index].color.withAlpha(90),
+                                  blurRadius: 14,
+                                  spreadRadius: 1,
+                                ),
+                              ]
+                            : const [],
+                      ),
+                      child: ReactionIcon(kReactions[index], size: 30),
                     ),
-                    child: ReactionIcon(kReactions[index], size: 30),
                   ),
                 ),
               ),

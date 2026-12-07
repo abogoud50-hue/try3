@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +17,7 @@ import '../../../../data/models/post_comment.dart';
 import '../../../../data/providers.dart';
 import '../../application/feed_notifier.dart';
 import 'comment_heart.dart';
+import 'comment_options_menu.dart';
 import '../../../../core/icons/app_icons.dart';
 
 Future<void> showCommentsSheet(
@@ -50,11 +55,19 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   List<PostComment>? _items;
   bool _sending = false;
   PostComment? _replyTo;
-  DateTime? _lastHeartTap;
+  Timer? _tapTimer;
+  VoidCallback? _tapCommit;
+  PostComment? _tapBase;
   PostComment? _editing;
   final Set<String> _expanded = {};
   final _focus = FocusNode();
   final _hlKey = GlobalKey();
+  final Map<String, GlobalKey> _tileKeys = {};
+  OptionsMenuCtl? _opt;
+  bool _optDown = false;
+  Offset _optPos = Offset.zero;
+
+  GlobalKey _tileKey(String id) => _tileKeys.putIfAbsent(id, GlobalKey.new);
 
   @override
   void initState() {
@@ -64,6 +77,13 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
 
   @override
   void dispose() {
+    final o = _opt;
+    if (o != null) {
+      o.entry.remove();
+      o.dispose();
+    }
+    _tapTimer?.cancel();
+    _tapCommit?.call();
     _ctrl.dispose();
     _focus.dispose();
     super.dispose();
@@ -185,7 +205,59 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     }
   }
 
+  /// ضغطة سريعة على القلب: تتغيّر الواجهة فوراً، ويُرسَل الطلب بعد لحظة
+  /// ليتمكّن الضغط المزدوج من إلغائها وفتح قائمة التفاعلات.
+  void _quickTap(PostComment c, String? kind) {
+    final list = _items;
+    if (list == null) return;
+    final idx = list.indexWhere((x) => x.id == c.id);
+    if (idx < 0) return;
+    _flushTap();
+    final k = kind ?? 'heart';
+    final same = c.myReaction == 1 && (c.myKind ?? 'heart') == k;
+    final next = same ? 0 : 1;
+    final repo = ref.read(socialRepositoryProvider);
+    setState(() => list[idx] = c.withReaction(next, k));
+    _tapBase = c;
+    _tapCommit = () async {
+      try {
+        await repo.reactToComment(c.id, next, reaction: k);
+      } catch (_) {
+        if (!mounted) return;
+        final i = list.indexWhere((x) => x.id == c.id);
+        if (i >= 0) setState(() => list[i] = c);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('تعذّر التفاعل')));
+      }
+    };
+    _tapTimer = Timer(const Duration(milliseconds: 340), _flushTap);
+  }
+
+  /// يرسل الضغطة السريعة المعلّقة (إن وُجدت) فوراً.
+  void _flushTap() {
+    _tapTimer?.cancel();
+    _tapTimer = null;
+    final f = _tapCommit;
+    _tapCommit = null;
+    _tapBase = null;
+    f?.call();
+  }
+
+  /// ضغطة ثانية: يُلغى أثر الضغطة الأولى دون إرسال أي طلب.
+  void _undoQuickTap() {
+    final base = _tapBase;
+    _tapTimer?.cancel();
+    _tapTimer = null;
+    _tapCommit = null;
+    _tapBase = null;
+    final list = _items;
+    if (base == null || list == null) return;
+    final i = list.indexWhere((x) => x.id == base.id);
+    if (i >= 0 && mounted) setState(() => list[i] = base);
+  }
+
   Future<void> _react(PostComment c, int value, [String kind = 'heart']) async {
+    _flushTap();
     // نفس التفاعل يزيله، ونوع مختلف يبدّل النوع.
     final same =
         c.myReaction == value && (value != 1 || (c.myKind ?? 'heart') == kind);
@@ -244,31 +316,16 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     // قلب على طرف التعليق المقابل للصورة (نمط إنستغرام).
     Widget heart() {
       final kind = c.myReaction == 1 ? (c.myKind ?? 'heart') : null;
-      // الضغطتان: على منطقة واسعة حول القلب.
-      // الضغطة الواحدة: على القلب نفسه فقط (بمسافة إصبع) وبلا تأخير.
-      // الضغط المطوّل: قائمة التفاعلات الخمسة (قلب فارغ بلا عدّاد).
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: () => _react(c, 1),
-        child: SizedBox(
-          width: 52,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 0, bottom: 6),
-            child: CommentHeart(
-              kind: kind,
-              onTap: () {
-                // ضغطتان سريعتان على القلب تُحسبان ضغطة واحدة
-                final now = DateTime.now();
-                final last = _lastHeartTap;
-                _lastHeartTap = now;
-                if (last != null && now.difference(last).inMilliseconds < 350) {
-                  return;
-                }
-                _react(c, 1, kind ?? 'heart');
-              },
-              onPick: (k) => _react(c, 1, k),
-            ),
-          ),
+      // ضغطة واحدة: وضع/إزالة فوراً. ضغطتان سريعتان أو ضغط مطوّل: قائمة
+      // التفاعلات المستقيمة. بجانب القلب عدد التفاعلات من جهة الزاوية.
+      return Padding(
+        padding: const EdgeInsets.only(top: 0, bottom: 6),
+        child: CommentHeart(
+          kind: kind,
+          count: c.likes,
+          onTap: () => _quickTap(c, kind),
+          onUndoTap: _undoQuickTap,
+          onPick: (k) => _react(c, 1, k),
         ),
       );
     }
@@ -279,8 +336,29 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       behavior: HitTestBehavior.translucent,
       // الضغط على أي مكان من التعليق يفتح الرد
       onTap: () => _startReply(c),
-      onLongPress: mine ? () => _showOptions(c) : null,
-      child: Container(
+      onLongPressStart: mine
+          ? (d) {
+              _optDown = true;
+              _optPos = d.globalPosition;
+              _openOptions(c, isReply: isReply, start: d.globalPosition);
+            }
+          : null,
+      onLongPressMoveUpdate: mine
+          ? (d) {
+              _optPos = d.globalPosition;
+              _opt?.move(d.globalPosition);
+            }
+          : null,
+      onLongPressEnd: mine ? _optEnd : null,
+      onLongPressCancel: mine
+          ? () {
+              _optDown = false;
+              if (_opt?.dragging ?? false) _optClose();
+            }
+          : null,
+      child: RepaintBoundary(
+        key: _tileKey(c.id),
+        child: Container(
       key: hl ? _hlKey : null,
       color: hl ? context.colors.primary.withAlpha(28) : null,
       padding: EdgeInsetsDirectional.only(
@@ -337,47 +415,84 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
               ],
             ),
           ),
-          // الطرف المقابل للصورة: القلب (الخيارات بالضغط المطوّل فقط)
+          // الطرف المقابل للصورة: القلب مع عدد التفاعلات بجانبه
           heart(),
         ],
+      ),
       ),
       ),
     );
   }
 
-  /// خيارات تعليقي (تعديل/حذف): تُفتح بزر الخيارات أو بالضغط المطوّل.
-  Future<void> _showOptions(PostComment c) async {
-    HapticFeedback.mediumImpact();
-    final v = await showModalBottomSheet<String>(
-      context: context,
-      useRootNavigator: true,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const AppIcon(Icons.edit_outlined),
-              title: const Text('تعديل'),
-              onTap: () => Navigator.pop(ctx, 'edit'),
-            ),
-            ListTile(
-              leading: AppIcon(Icons.delete_outline_rounded,
-                  color: Theme.of(ctx).colorScheme.error),
-              title: Text('حذف',
-                  style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-              onTap: () => Navigator.pop(ctx, 'delete'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || v == null) return;
-    if (v == 'edit') {
-      _startEdit(c);
-    } else {
-      _delete(c);
+  /// خيارات تعليقي (تعديل/حذف): شرائح عائمة بنفس هوية قوائم التطبيق، تُفتح
+  /// بالضغط المطوّل مع إمكانية السحب ثم الإفلات لاختيار خيار.
+  Future<void> _openOptions(PostComment c,
+      {required bool isReply, required Offset start}) async {
+    if (_opt != null) return;
+    final ro = _tileKeys[c.id]?.currentContext?.findRenderObject();
+    if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) return;
+    final rect = ro.localToGlobal(Offset.zero) & ro.size;
+    final ratio = MediaQuery.of(context).devicePixelRatio;
+    ui.Image? img;
+    try {
+      img = await ro.toImage(pixelRatio: ratio);
+    } catch (_) {}
+    if (!mounted || _opt != null) {
+      img?.dispose();
+      return;
     }
+    final items = <OptionItem>[
+      OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(c)),
+      OptionItem(Icons.delete_outline_rounded, 'حذف', () => _delete(c),
+          danger: true),
+    ];
+    final w = optionChipWidth(context, items);
+    final ctl = OptionsMenuCtl(
+      tileRect: rect,
+      image: img,
+      rects: optionRects(context, rect, items.length, w, isReply ? 74 : 62),
+      items: items,
+      start: start,
+      dragging: _optDown,
+      onSelect: _optSelect,
+      onClose: _optClose,
+    );
+    _opt = ctl;
+    ctl.entry = OverlayEntry(builder: ctl.build);
+    Overlay.of(context, rootOverlay: true).insert(ctl.entry);
+    HapticFeedback.mediumImpact();
+    if (_optDown) ctl.move(_optPos);
+  }
+
+  void _optClose() {
+    final c = _opt;
+    if (c == null) return;
+    _opt = null;
+    c.entry.remove();
+    WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
+  }
+
+  void _optSelect(int i) {
+    final c = _opt;
+    if (c == null) return;
+    final item = c.items[i];
+    _optClose();
+    HapticFeedback.selectionClick();
+    item.onTap();
+  }
+
+  void _optEnd(LongPressEndDetails d) {
+    _optDown = false;
+    final c = _opt;
+    if (c == null) return;
+    c.dragging = false;
+    final h = c.hot.value;
+    if (h != null) {
+      _optSelect(h);
+    } else if ((d.globalPosition - c.start).distance > 45) {
+      _optClose();
+    }
+    // رُفع الإصبع دون تحريك: تبقى القائمة مفتوحة ليُضغط على خيار.
   }
 
   List<Widget> _threads(List<PostComment> items) {
