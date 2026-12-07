@@ -83,25 +83,11 @@ jobs:
       - name: Generate Android project
         run: flutter create . --platforms android --org "$APP_ORG" --project-name nadim
 
-      - name: Pin AGP / Gradle / Kotlin (fix lintVitalAnalyzeRelease NoSuchMethodError)
+      - name: Use JDK 21 for the Gradle daemon (keep Flutter's own Gradle/AGP/Kotlin versions)
         run: |
-          # تعارض إصدار Lint (من AGP) مع Kotlin/Gradle يسبب JavaDocParser.parseDataItem.
-          # نثبّت مجموعة متوافقة مع JDK 21: Gradle 8.14.3 + AGP 8.11.1 + Kotlin 2.2.20
-          GW=android/gradle/wrapper/gradle-wrapper.properties
-          sed -i -E 's#distributionUrl=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-all.zip#' "$GW"
-          if [ -f android/settings.gradle.kts ]; then
-            S=android/settings.gradle.kts
-            sed -i -E 's/(id\("com\.android\.application"\) version )"[^"]+"/\1"8.11.1"/' "$S"
-            sed -i -E 's/(id\("org\.jetbrains\.kotlin\.android"\) version )"[^"]+"/\1"2.2.20"/' "$S"
-          elif [ -f android/settings.gradle ]; then
-            S=android/settings.gradle
-            sed -i -E "s/(id \"com\.android\.application\" version )\"[^\"]+\"/\\1\"8.11.1\"/" "$S"
-            sed -i -E "s/(id \"org\.jetbrains\.kotlin\.android\" version )\"[^\"]+\"/\\1\"2.2.20\"/" "$S"
-          fi
           echo "org.gradle.java.home=$JAVA_HOME" >> android/gradle.properties
-          grep -E "distributionUrl" "$GW"
-          grep -nE "com.android.application|kotlin.android" "$S"
-          grep -q "8.11.1" "$S" || { echo "::error::تعذّر تثبيت AGP في $S"; exit 1; }
+          grep -E "distributionUrl" android/gradle/wrapper/gradle-wrapper.properties
+          grep -nE "com.android.application|kotlin" android/settings.gradle* || true
 
       - name: Patch Android (permissions, name, minSdk)
         env:
