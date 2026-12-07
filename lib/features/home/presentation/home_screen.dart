@@ -119,8 +119,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
                 itemBuilder: (context, i) => PostCard(
                   post: posts[i],
-                  onLike: () =>
-                      ref.read(feedProvider.notifier).toggleLike(posts[i].id),
+                  onReact: (r) =>
+                      ref.read(feedProvider.notifier).react(posts[i].id, r),
                 ),
               ),
             ),

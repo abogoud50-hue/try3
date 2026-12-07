@@ -128,7 +128,7 @@ class MockProfileRepository implements ProfileRepository {
     String? coverVisibility,
   }) async {}
   @override
-  Future<List<AppUser>> likers(String postId) async => const [];
+  Future<List<PostLiker>> likers(String postId) async => const [];
 }
 
 class MockSearchRepository implements SearchRepository {

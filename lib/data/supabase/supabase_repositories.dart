@@ -74,6 +74,14 @@ class SupabaseUserRepository implements UserRepository {
   }
 }
 
+Map<String, int> _reactionCounts(Object? raw) {
+  if (raw is! Map) return const {};
+  return {
+    for (final e in raw.entries)
+      if (_int(e.value) > 0) e.key.toString(): _int(e.value),
+  };
+}
+
 Post _postFromFeed(Map<String, dynamic> r) => Post(
       id: r['id'] as String,
       author: AppUser(
@@ -87,7 +95,9 @@ Post _postFromFeed(Map<String, dynamic> r) => Post(
       createdAt: _time(r['created_at']),
       likes: _int(r['like_count']),
       comments: _int(r['comment_count']),
-      isLiked: r['liked_by_me'] == true,
+      myReaction: (r['my_reaction'] as String?) ??
+          (r['liked_by_me'] == true ? 'heart' : null),
+      reactions: _reactionCounts(r['reaction_counts']),
       imageUrl: r['image_url'] as String?,
       imageRatio: (r['image_ratio'] as String?) ?? 'auto',
       visibility: (r['visibility'] as String?) ?? 'public',
@@ -243,15 +253,14 @@ class SupabaseNotificationRepository implements NotificationRepository {
 
 class SupabaseSocialRepository implements SocialRepository {
   @override
-  Future<void> setLike(String postId, bool liked) async {
+  Future<void> setReaction(String postId, String? reaction) async {
     final me = _myId;
     if (me == null) return;
-    if (liked) {
-      try {
-        await _sb.from('likes').insert({'post_id': postId});
-      } on PostgrestException catch (e) {
-        if (e.code != '23505') rethrow; // الإعجاب موجود مسبقاً
-      }
+    if (reaction != null) {
+      await _sb.from('likes').upsert(
+        {'post_id': postId, 'user_id': me, 'reaction': reaction},
+        onConflict: 'post_id,user_id',
+      );
     } else {
       await _sb.from('likes').delete().eq('post_id', postId).eq('user_id', me);
     }
@@ -903,16 +912,18 @@ class SupabaseProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<List<AppUser>> likers(String postId) async {
+  Future<List<PostLiker>> likers(String postId) async {
     final rows = await _sb
         .from('likes')
-        .select('created_at,user:profiles!user_id($_profileCols)')
+        .select('created_at,reaction,user:profiles!user_id($_profileCols)')
         .eq('post_id', postId)
         .order('created_at', ascending: false)
         .limit(200);
     return [
       for (final r in rows)
-        if (r['user'] != null) _user(r['user'] as Map<String, dynamic>),
+        if (r['user'] != null)
+          PostLiker(_user(r['user'] as Map<String, dynamic>),
+              (r['reaction'] as String?) ?? 'heart'),
     ];
   }
 

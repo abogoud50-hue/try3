@@ -48,7 +48,7 @@ abstract class ProfileRepository {
     String? avatarVisibility,
     String? coverVisibility,
   });
-  Future<List<AppUser>> likers(String postId);
+  Future<List<PostLiker>> likers(String postId);
 }
 
 abstract class ChatRepository {
@@ -61,7 +61,8 @@ abstract class NotificationRepository {
 
 /// إعجاب / تعليق / رسائل / قراءة الإشعارات.
 abstract class SocialRepository {
-  Future<void> setLike(String postId, bool liked);
+  /// وضع تفاعلي على المنشور (heart | laugh | wow | sad | angry)، أو إزالته بـ null.
+  Future<void> setReaction(String postId, String? reaction);
   Future<List<PostComment>> comments(String postId);
   Future<void> addComment(String postId, String text, {String? parentId});
   Future<void> editComment(String commentId, String text);
@@ -111,7 +112,7 @@ abstract class SearchRepository {
 /// تنفيذ فارغ يُستخدم عند عدم ضبط Supabase.
 class NoopSocialRepository implements SocialRepository {
   @override
-  Future<void> setLike(String postId, bool liked) async {}
+  Future<void> setReaction(String postId, String? reaction) async {}
   @override
   Future<List<PostComment>> comments(String postId) async => const [];
   @override

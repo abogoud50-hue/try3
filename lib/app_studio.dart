@@ -2037,7 +2037,7 @@ class _PostTab extends StatelessWidget {
         createdAt: now.subtract(const Duration(hours: 3)),
         likes: 87,
         comments: 9,
-        isLiked: true,
+        myReaction: 'heart',
       ),
     ];
     final flat = c.flag('postFlat');
@@ -2062,9 +2062,9 @@ class _PostTab extends StatelessWidget {
           ),
           child: Column(
             children: [
-              IgnorePointer(child: PostCard(post: posts[0], onLike: () {})),
+              IgnorePointer(child: PostCard(post: posts[0], onReact: (_) {})),
               gap(),
-              IgnorePointer(child: PostCard(post: posts[1], onLike: () {})),
+              IgnorePointer(child: PostCard(post: posts[1], onReact: (_) {})),
             ],
           ),
         ),

@@ -149,28 +149,17 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     }
   }
 
-  void _like(Post post) {
+  void _react(Post post, String? r) {
     final list = _posts;
     if (list == null) return;
-    var nowLiked = false;
     setState(() {
       _posts = [
-        for (final p in list)
-          if (p.id == post.id)
-            () {
-              nowLiked = !p.isLiked;
-              return p.copyWith(
-                isLiked: nowLiked,
-                likes: p.isLiked ? p.likes - 1 : p.likes + 1,
-              );
-            }()
-          else
-            p,
+        for (final p in list) if (p.id == post.id) p.withReaction(r) else p,
       ];
     });
     ref
         .read(socialRepositoryProvider)
-        .setLike(post.id, nowLiked)
+        .setReaction(post.id, r)
         .catchError((_) {});
   }
 
@@ -473,7 +462,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     if (posts.isEmpty) return [const ProfileEmpty('لا توجد منشورات بعد')];
     return [
       for (final post in posts)
-        PostCard(key: ValueKey(post.id), post: post, onLike: () => _like(post)),
+        PostCard(key: ValueKey(post.id), post: post, onReact: (r) => _react(post, r)),
     ];
   }
 }

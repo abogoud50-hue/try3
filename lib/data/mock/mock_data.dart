@@ -45,7 +45,8 @@ class MockData {
         createdAt: now.subtract(const Duration(hours: 1, minutes: 20)),
         likes: 1210,
         comments: 96,
-        isLiked: true,
+        myReaction: 'heart',
+        reactions: {'heart': 900, 'laugh': 210, 'wow': 100},
       ),
       Post(
         id: 'p3',

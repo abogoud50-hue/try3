@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app_studio.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/arabic_numbers.dart';
 import '../../../../core/utils/time_ago.dart';
@@ -10,21 +9,26 @@ import '../../../../core/widgets/post_content.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/post.dart';
 import 'comments_sheet.dart';
-import 'likers_sheet.dart';
 import 'post_actions.dart';
 import 'post_options.dart';
+import 'post_reactions.dart';
 import '../../../../core/icons/app_icons.dart';
 
 class PostCard extends StatelessWidget {
-  const PostCard({super.key, required this.post, required this.onLike});
+  const PostCard({super.key, required this.post, required this.onReact});
 
   final Post post;
-  final VoidCallback onLike;
+  /// تفاعلي الجديد (heart | laugh | wow | sad | angry) أو null لإزالته.
+  final ValueChanged<String?> onReact;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
         valueListenable: AppStudio.config,
-        builder: (context, cfg, _) => _scaled(context, cfg, _body(context, cfg)),
+        builder: (context, cfg, _) => ReactionArea(
+          post: post,
+          onReact: onReact,
+          child: _scaled(context, cfg, _body(context, cfg)),
+        ),
       );
 
   /// حجم نص المنشور من الاستوديو (يُضرب في حجم خط النظام).
@@ -139,20 +143,7 @@ class PostCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     if (cfg.flag('postLike'))
-                      _ActionButton(
-                        onTap: onLike,
-                        onLongPress: () => showLikersSheet(context, post.id),
-                        onCountTap: () => showLikersSheet(context, post.id),
-                        count: post.likes,
-                        color: post.isLiked ? AppColors.rose : context.muted,
-                        icon: AppIcon(
-                          post.isLiked
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: iconSize,
-                          color: post.isLiked ? AppColors.rose : context.muted,
-                        ),
-                      ),
+                      ReactionSummary(post: post, iconSize: iconSize),
                     if (cfg.flag('postComment'))
                       _ActionButton(
                         onTap: () => showCommentsSheet(context, post),
@@ -293,26 +284,7 @@ class PostCard extends StatelessWidget {
           Row(
             children: [
               if (cfg.flag('postLike'))
-              _ActionButton(
-                onTap: onLike,
-                        onLongPress: () => showLikersSheet(context, post.id),
-                        onCountTap: () => showLikersSheet(context, post.id),
-                count: post.likes,
-                color: post.isLiked ? AppColors.rose : context.muted,
-                icon: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  transitionBuilder: (child, anim) =>
-                      ScaleTransition(scale: anim, child: child),
-                  child: AppIcon(
-                    post.isLiked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    key: ValueKey(post.isLiked),
-                    size: iconSize,
-                    color: post.isLiked ? AppColors.rose : context.muted,
-                  ),
-                ),
-              ),
+                ReactionSummary(post: post, iconSize: iconSize),
               if (cfg.flag('postComment'))
               _ActionButton(
                 onTap: () => showCommentsSheet(context, post),

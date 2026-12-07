@@ -22,24 +22,16 @@ class MyPostsNotifier extends AsyncNotifier<List<Post>> {
     ]);
   }
 
-  void toggleLike(String id) {
+  void react(String id, String? reaction) {
     final current = state.valueOrNull;
     if (current == null) return;
-    var nowLiked = false;
     state = AsyncData([
-      for (final p in current)
-        if (p.id == id)
-          () {
-            nowLiked = !p.isLiked;
-            return p.copyWith(
-              isLiked: nowLiked,
-              likes: p.isLiked ? p.likes - 1 : p.likes + 1,
-            );
-          }()
-        else
-          p,
+      for (final p in current) if (p.id == id) p.withReaction(reaction) else p,
     ]);
-    ref.read(socialRepositoryProvider).setLike(id, nowLiked).catchError((_) {});
+    ref
+        .read(socialRepositoryProvider)
+        .setReaction(id, reaction)
+        .catchError((_) {});
   }
 }
 

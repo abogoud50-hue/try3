@@ -8,7 +8,8 @@ class Post {
     required this.createdAt,
     this.likes = 0,
     this.comments = 0,
-    this.isLiked = false,
+    this.myReaction,
+    this.reactions = const {},
     this.imageUrl,
     this.imageRatio = 'auto',
     this.visibility = 'public',
@@ -18,25 +19,88 @@ class Post {
   final AppUser author;
   final String text;
   final DateTime createdAt;
+
+  /// مجموع التفاعلات.
   final int likes;
   final int comments;
-  final bool isLiked;
+
+  /// تفاعلي الحالي (heart | laugh | wow | sad | angry) أو null.
+  final String? myReaction;
+
+  /// عدد كل تفاعل.
+  final Map<String, int> reactions;
   final String? imageUrl;
   final String imageRatio; // auto | square | wide | tall
   final String visibility; // public | friends
 
-  Post copyWith(
-          {int? likes, int? comments, bool? isLiked, String? visibility}) =>
-      Post(
+  bool get isLiked => myReaction != null;
+
+  Post copyWith({int? likes, int? comments, String? visibility}) => Post(
         id: id,
         author: author,
         text: text,
         createdAt: createdAt,
         likes: likes ?? this.likes,
         comments: comments ?? this.comments,
-        isLiked: isLiked ?? this.isLiked,
+        myReaction: myReaction,
+        reactions: reactions,
         imageUrl: imageUrl,
         imageRatio: imageRatio,
         visibility: visibility ?? this.visibility,
       );
+
+  /// نسخة بعد أن أضع [r] (أو أزيل تفاعلي إن كان null).
+  Post withReaction(String? r) {
+    if (r == myReaction) return this;
+    final m = Map<String, int>.from(reactions);
+    var total = likes;
+    final old = myReaction;
+    if (old != null) {
+      final v = (m[old] ?? 0) - 1;
+      if (v > 0) {
+        m[old] = v;
+      } else {
+        m.remove(old);
+      }
+      total -= 1;
+    }
+    if (r != null) {
+      m[r] = (m[r] ?? 0) + 1;
+      total += 1;
+    }
+    return Post(
+      id: id,
+      author: author,
+      text: text,
+      createdAt: createdAt,
+      likes: total < 0 ? 0 : total,
+      comments: comments,
+      myReaction: r,
+      reactions: m,
+      imageUrl: imageUrl,
+      imageRatio: imageRatio,
+      visibility: visibility,
+    );
+  }
+
+  /// أكثر التفاعلات استخداماً (٣ كحد أقصى)، ويدخل تفاعلي إن لم يكن بينها.
+  List<String> get topReactions {
+    final keys = reactions.keys.where((k) => (reactions[k] ?? 0) > 0).toList()
+      ..sort((a, b) => reactions[b]!.compareTo(reactions[a]!));
+    final top = keys.take(3).toList();
+    final mine = myReaction;
+    if (mine != null && !top.contains(mine)) {
+      if (top.length >= 3) top.removeLast();
+      top.add(mine);
+    }
+    if (top.isEmpty && likes > 0) top.add('heart');
+    return top;
+  }
+}
+
+/// شخص تفاعل مع منشور، مع نوع تفاعله.
+class PostLiker {
+  const PostLiker(this.user, this.reaction);
+  final AppUser user;
+  final String reaction;
 }

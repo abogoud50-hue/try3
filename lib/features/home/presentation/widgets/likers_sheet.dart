@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/reactions.dart';
 import '../../../../core/theme/theme_x.dart';
+import '../../../../core/utils/arabic_numbers.dart';
 import '../../../../core/widgets/open_profile.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
+import '../../../../data/models/post.dart';
 import '../../../../data/providers.dart';
 
 Future<void> showLikersSheet(BuildContext context, String postId) {
   return showModalBottomSheet<void>(
-      useRootNavigator: true,
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -18,6 +21,7 @@ Future<void> showLikersSheet(BuildContext context, String postId) {
   );
 }
 
+/// المتفاعلون: تبويب «الكل» ثم تبويب لكل تفاعل، من الأكثر إلى الأقل.
 class LikersSheet extends ConsumerStatefulWidget {
   const LikersSheet({super.key, required this.postId});
 
@@ -28,7 +32,7 @@ class LikersSheet extends ConsumerStatefulWidget {
 }
 
 class _LikersSheetState extends ConsumerState<LikersSheet> {
-  List<AppUser>? _users;
+  List<PostLiker>? _likers;
   bool _failed = false;
   final Set<String> _following = {};
 
@@ -48,7 +52,7 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
       } catch (_) {}
       if (mounted) {
         setState(() {
-          _users = list;
+          _likers = list;
           _following
             ..clear()
             ..addAll(ids);
@@ -73,69 +77,131 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final users = _users;
-    final h = MediaQuery.of(context).size.height;
-    // يمتد لأعلى الشاشة، إلا إذا كان العدد قليلاً فيأخذ حجم المحتوى
-    final wanted = users == null ? h * 0.5 : 70.0 + users.length * 72;
-    final me = ref.watch(currentUserProvider);
-    return SizedBox(
-      height: wanted.clamp(h * 0.3, h).toDouble(),
+  Widget _row(PostLiker l, String myId) {
+    final u = l.user;
+    final r = reactionOf(l.reaction) ?? kReactions.first;
+    return ListTile(
+      leading: SizedBox(
+        width: 48,
+        height: 48,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Center(child: UserAvatar(user: u, radius: 22)),
+            PositionedDirectional(
+              end: -4,
+              bottom: -4,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  shape: BoxShape.circle,
+                ),
+                child: ReactionIcon(r, size: 14),
+              ),
+            ),
+          ],
+        ),
+      ),
+      title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+      trailing: u.id == myId
+          ? null
+          : _following.contains(u.id)
+              ? OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(88, 36)),
+                  onPressed: () => _toggleFollow(u),
+                  child: const Text('تتابعه'),
+                )
+              : FilledButton(
+                  style:
+                      FilledButton.styleFrom(minimumSize: const Size(88, 36)),
+                  onPressed: () => _toggleFollow(u),
+                  child: const Text('متابعة'),
+                ),
+      onTap: () {
+        final nav = Navigator.of(context);
+        nav.pop();
+        openUserProfile(nav.context, u);
+      },
+    );
+  }
+
+  Widget _tab(Widget icon, int n) => Tab(
+        height: 40,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            icon,
+            const SizedBox(width: 5),
+            Text(toArabicDigits(n),
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ),
+      );
+
+  Widget _body(List<PostLiker> all, String myId) {
+    if (all.isEmpty) {
+      return Center(
+        child: Text('لا تفاعلات بعد', style: TextStyle(color: context.muted)),
+      );
+    }
+    final counts = <String, int>{};
+    for (final l in all) {
+      counts[l.reaction] = (counts[l.reaction] ?? 0) + 1;
+    }
+    final order = counts.keys.where((k) => reactionOf(k) != null).toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+
+    Widget list(List<PostLiker> items) => ListView(
+          children: [for (final l in items) _row(l, myId)],
+        );
+
+    return DefaultTabController(
+      length: order.length + 1,
       child: Column(
         children: [
-          const Text('المعجبون',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          const SizedBox(height: 8),
-          const Divider(height: 1),
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            dividerColor: context.hairline,
+            tabs: [
+              Tab(
+                height: 40,
+                child: Text('الكل ${toArabicDigits(all.length)}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              for (final k in order)
+                _tab(ReactionIcon(reactionOf(k)!, size: 16), counts[k]!),
+            ],
+          ),
           Expanded(
-            child: _failed
-                ? const Center(child: Text('تعذّر تحميل المعجبين'))
-                : users == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : users.isEmpty
-                        ? Center(
-                            child: Text('لا إعجابات بعد',
-                                style: TextStyle(color: context.muted)),
-                          )
-                        : ListView(
-                            children: [
-                              for (final u in users)
-                                ListTile(
-                                  leading: UserAvatar(user: u, radius: 22),
-                                  title: Text(u.name,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w800)),
-                                  trailing: u.id == me.id
-                                      ? null
-                                      : _following.contains(u.id)
-                                          ? OutlinedButton(
-                                              style: OutlinedButton.styleFrom(
-                                                  minimumSize:
-                                                      const Size(88, 36)),
-                                              onPressed: () =>
-                                                  _toggleFollow(u),
-                                              child: const Text('تتابعه'),
-                                            )
-                                          : FilledButton(
-                                              style: FilledButton.styleFrom(
-                                                  minimumSize:
-                                                      const Size(88, 36)),
-                                              onPressed: () =>
-                                                  _toggleFollow(u),
-                                              child: const Text('متابعة'),
-                                            ),
-                                  onTap: () {
-                                    final nav = Navigator.of(context);
-                                    nav.pop();
-                                    openUserProfile(nav.context, u);
-                                  },
-                                ),
-                            ],
-                          ),
+            child: TabBarView(
+              children: [
+                list(all),
+                for (final k in order)
+                  list([for (final l in all) if (l.reaction == k) l]),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final likers = _likers;
+    final h = MediaQuery.of(context).size.height;
+    final wanted = likers == null ? h * 0.5 : 120.0 + likers.length * 72;
+    final me = ref.watch(currentUserProvider);
+    return SizedBox(
+      height: wanted.clamp(h * 0.4, h).toDouble(),
+      child: _failed
+          ? const Center(child: Text('تعذّر تحميل المتفاعلين'))
+          : likers == null
+              ? const Center(child: CircularProgressIndicator())
+              : _body(likers, me.id),
     );
   }
 }

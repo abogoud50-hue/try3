@@ -51,13 +51,11 @@ class _PostLinkScreenState extends ConsumerState<PostLinkScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  void _toggleLike() {
+  void _react(String? r) {
     final p = _post;
     if (p == null) return;
-    final on = !p.isLiked;
-    setState(() => _post =
-        p.copyWith(isLiked: on, likes: on ? p.likes + 1 : p.likes - 1));
-    ref.read(socialRepositoryProvider).setLike(p.id, on).catchError((_) {});
+    setState(() => _post = p.withReaction(r));
+    ref.read(socialRepositoryProvider).setReaction(p.id, r).catchError((_) {});
   }
 
   void _toAuth({required bool login}) {
@@ -104,11 +102,11 @@ class _PostLinkScreenState extends ConsumerState<PostLinkScreen> {
               : ListView(
                   children: [
                     _loggedIn
-                        ? PostCard(post: p, onLike: _toggleLike)
+                        ? PostCard(post: p, onReact: _react)
                         : GestureDetector(
                             onTap: () => setState(() => _showBanner = true),
                             child: AbsorbPointer(
-                              child: PostCard(post: p, onLike: () {}),
+                              child: PostCard(post: p, onReact: (_) {}),
                             ),
                           ),
                   ],
