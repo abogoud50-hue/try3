@@ -1,3 +1,4 @@
+import '../../../../core/config/features.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app_studio.dart';
@@ -106,7 +107,7 @@ class PostCard extends StatelessWidget {
                                 ),
                             ],
                           ),
-                          if (cfg.flag('postHandle'))
+                          if (kShowHandle && cfg.flag('postHandle'))
                             GestureDetector(
                               onTap: () =>
                                   openUserProfile(context, post.author),
@@ -143,6 +144,7 @@ class PostCard extends StatelessWidget {
                   children: [
                     if (cfg.flag('postLike'))
                       ReactButton(post: post, iconSize: iconSize),
+                    const Spacer(),
                     if (cfg.flag('postComment'))
                       _ActionButton(
                         onTap: () => showCommentsSheet(context, post),
@@ -150,14 +152,6 @@ class PostCard extends StatelessWidget {
                         label: 'تعليق',
                         color: context.muted,
                         icon: AppIcon(Icons.chat_bubble_outline_rounded,
-                            size: iconSize, color: context.muted),
-                      ),
-                    const Spacer(),
-                    if (cfg.flag('postShare'))
-                      _ActionButton(
-                        onTap: () => sharePost(context, post),
-                        color: context.muted,
-                        icon: AppIcon(Icons.share_outlined,
                             size: iconSize, color: context.muted),
                       ),
                   ],
@@ -244,7 +238,7 @@ class PostCard extends StatelessWidget {
                             ),
                         ],
                       ),
-                      if (cfg.flag('postHandle'))
+                      if (kShowHandle && cfg.flag('postHandle'))
                         GestureDetector(
                           onTap: () => openUserProfile(context, post.author),
                           child: Text(
@@ -286,6 +280,7 @@ class PostCard extends StatelessWidget {
             children: [
               if (cfg.flag('postLike'))
                 ReactButton(post: post, iconSize: iconSize),
+              const Spacer(),
               if (cfg.flag('postComment'))
                 _ActionButton(
                   onTap: () => showCommentsSheet(context, post),
@@ -293,14 +288,6 @@ class PostCard extends StatelessWidget {
                   label: 'تعليق',
                   color: context.muted,
                   icon: AppIcon(Icons.chat_bubble_outline_rounded,
-                      size: iconSize, color: context.muted),
-                ),
-              const Spacer(),
-              if (cfg.flag('postShare'))
-                _ActionButton(
-                  onTap: () => sharePost(context, post),
-                  color: context.muted,
-                  icon: AppIcon(Icons.ios_share_rounded,
                       size: iconSize, color: context.muted),
                 ),
             ],

@@ -1,3 +1,4 @@
+import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -299,7 +300,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  if (kShowHandle) Text(
                     '@${user.handle}',
                     textDirection: TextDirection.ltr,
                     style: TextStyle(color: context.muted, fontSize: 16),
@@ -337,6 +338,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                   else if (isSelf)
                     Row(
                       children: [
+                        if (kShowHandle) ...[
                         Expanded(
                           child: ProfilePillButton(
                             label: 'مشاركة',
@@ -348,6 +350,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
+                        ],
                         Expanded(
                           child: ProfilePillButton(
                             label: 'تعديل الملف الشخصي',

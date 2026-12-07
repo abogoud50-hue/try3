@@ -1,3 +1,4 @@
+import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -128,7 +129,7 @@ class _FollowersListState extends ConsumerState<_FollowersList> {
                     onTap: () => openUserProfile(context, u),
                     title: Text(u.name,
                         style: const TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text('@${u.handle}',
+                    subtitle: !kShowHandle ? null : Text('@${u.handle}',
                         textDirection: TextDirection.ltr,
                         textAlign: TextAlign.start),
                     trailing: followed

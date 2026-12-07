@@ -1,3 +1,4 @@
+import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -75,7 +76,7 @@ class FriendRequestsList extends ConsumerWidget {
                       leading: UserAvatar(user: u, radius: 24, openProfile: true),
                       title: Text(u.name,
                           style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text('@${u.handle}',
+                      subtitle: !kShowHandle ? null : Text('@${u.handle}',
                           textDirection: TextDirection.ltr,
                           textAlign: TextAlign.start),
                       onTap: () => openUserProfile(context, u),

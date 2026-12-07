@@ -11,7 +11,7 @@ String? validateFullName(String raw) {
       raw.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
 
   if (parts.length < 2 || parts.length > 3) {
-    return 'اكتب الاسم الأول والاسم الثالث، والاسم الثاني اختياري';
+    return 'اكتب الاسم الأول والأخير، والاسم الثاني اختياري';
   }
 
   final allAr = parts.every(_arLetters.hasMatch);

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../../core/config/features.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/name_rules.dart';
 import '../../../core/widgets/app_logo.dart';
@@ -56,6 +57,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   int? _year;
   int? _month;
   int? _day;
+  String? _gender; // إجباري: male | female
 
   final _code = TextEditingController();
 
@@ -77,12 +79,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _newPass = TextEditingController();
   final _newPass2 = TextEditingController();
 
-  static const _stepTitles = [
-    'ما اسمك؟',
-    'تاريخ ميلادك',
-    'اختر اسم المستخدم',
-    'اربط حسابك بالبريد الإلكتروني',
-  ];
+  // أنواع الخطوات: 0 الاسم، 1 الميلاد والجنس، 2 اليوزر (مخفي مؤقتاً)، 3 البريد
+  static const _kinds = kShowHandle ? [0, 1, 2, 3] : [0, 1, 3];
+  static const _stepTitles = {
+    0: 'ما اسمك؟',
+    1: 'تاريخ ميلادك',
+    2: 'اختر اسم المستخدم',
+    3: 'اربط حسابك بالبريد الإلكتروني',
+  };
+  static const _identLabel =
+      kShowHandle ? 'البريد الإلكتروني أو اسم المستخدم' : 'البريد الإلكتروني';
 
   @override
   void dispose() {
@@ -138,11 +144,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   // ───────────── التنقل بين خطوات إنشاء الحساب ─────────────
   Future<void> _next() async {
     setState(() => _msg = null);
-    switch (_step) {
+    switch (_kinds[_step]) {
       case 0:
         final nameErr = validateFullName(_fullName);
         if (nameErr != null) return _err(nameErr);
-        setState(() => _step = 1);
+        setState(() => _step = _step + 1);
       case 1:
         final y = _year, m = _month, d = _day;
         if (y == null || m == null || d == null) {
@@ -151,7 +157,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         if (_ageOf(y, m, d) < _minAge) {
           return _err('لا يمكن التسجيل لمن عمره أقل من $_minAge سنة');
         }
-        setState(() => _step = 2);
+        if (_gender == null) return _err('اختر الجنس');
+        setState(() => _step = _step + 1);
       case 2:
         final h = _handle.text.trim();
         if (!_handleRe.hasMatch(h)) {
@@ -164,7 +171,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           if (ok != true) {
             _err('اسم المستخدم مستخدم، اختر غيره');
           } else if (mounted) {
-            setState(() => _step = 3);
+            setState(() => _step = _step + 1);
           }
         } catch (_) {
           _err('تعذّر التحقق، حاول مرة أخرى');
@@ -186,6 +193,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (y == null || m == null || d == null || _ageOf(y, m, d) < _minAge) {
       return _err('لا يمكن التسجيل لمن عمره أقل من $_minAge سنة');
     }
+    if (_gender == null) return _err('اختر الجنس');
     if (!_emailRe.hasMatch(email)) {
       return _err('أدخل بريداً إلكترونياً صحيحاً');
     }
@@ -207,7 +215,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         password: pass,
         data: {
           'name': _fullName,
-          'handle': _handle.text.trim().toLowerCase(),
+          if (kShowHandle) 'handle': _handle.text.trim().toLowerCase(),
+          'gender': _gender,
           'birth_date': '$y-$mm-$dd',
           'terms_accepted': true,
           'age_confirmed': true,
@@ -322,7 +331,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _sendResetCode({bool resend = false}) async {
     final ident = _ident.text.trim();
     if (!resend && ident.isEmpty) {
-      return _err('أدخل البريد الإلكتروني أو اسم المستخدم');
+      return _err(kShowHandle
+          ? 'أدخل البريد الإلكتروني أو اسم المستخدم'
+          : 'أدخل البريد الإلكتروني');
     }
     setState(() {
       _busy = true;
@@ -439,7 +450,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final ident = _ident.text.trim();
     final pass = _pass.text;
     if (ident.isEmpty || pass.isEmpty) {
-      return _err('أدخل البريد أو اسم المستخدم وكلمة المرور');
+      return _err(kShowHandle
+          ? 'أدخل البريد أو اسم المستخدم وكلمة المرور'
+          : 'أدخل البريد وكلمة المرور');
     }
     setState(() {
       _busy = true;
@@ -655,7 +668,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             onPressed: _busy ? null : _next,
             child: _busy
                 ? spinner
-                : Text(_step == 3 ? 'إنشاء الحساب' : 'التالي'),
+                : Text(_step == _kinds.length - 1 ? 'إنشاء الحساب' : 'التالي'),
           ),
         ),
       ],
@@ -668,7 +681,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           textDirection: TextDirection.ltr,
           keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(
-            labelText: 'البريد الإلكتروني أو اسم المستخدم',
+            labelText: _identLabel,
           ),
         ),
         const SizedBox(height: 12),
@@ -690,22 +703,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   List<Widget> _signupFields() {
     return [
-      LinearProgressIndicator(value: (_step + 1) / 4),
+      LinearProgressIndicator(value: (_step + 1) / _kinds.length),
       const SizedBox(height: 8),
       Text(
-        'الخطوة ${toArabicDigits(_step + 1)} من ${toArabicDigits(4)}',
+        'الخطوة ${toArabicDigits(_step + 1)} من ${toArabicDigits(_kinds.length)}',
         style: Theme.of(context).textTheme.labelMedium,
       ),
       const SizedBox(height: 16),
       Text(
-        _stepTitles[_step],
+        _stepTitles[_kinds[_step]]!,
         style: Theme.of(context)
             .textTheme
             .titleLarge
             ?.copyWith(fontWeight: FontWeight.w900),
       ),
       const SizedBox(height: 16),
-      ...switch (_step) {
+      ...switch (_kinds[_step]) {
         0 => _nameStep(),
         1 => _dateStep(),
         2 => _handleStep(),
@@ -792,6 +805,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ],
       ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        value: _gender,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'الجنس'),
+        items: const [
+          DropdownMenuItem(value: 'male', child: Text('ذكر')),
+          DropdownMenuItem(value: 'female', child: Text('أنثى')),
+        ],
+        onChanged: (v) => setState(() => _gender = v),
+      ),
     ];
   }
 
@@ -870,8 +894,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   List<Widget> _forgotFields() => switch (_forgot) {
         1 => [
-            const Text(
-              'أدخل بريدك الإلكتروني أو اسم المستخدم وسنرسل إليك رمز تحقق',
+            Text(
+              kShowHandle
+                  ? 'أدخل بريدك الإلكتروني أو اسم المستخدم وسنرسل إليك رمز تحقق'
+                  : 'أدخل بريدك الإلكتروني وسنرسل إليك رمز تحقق',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
@@ -881,7 +907,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               textDirection: TextDirection.ltr,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'البريد الإلكتروني أو اسم المستخدم',
+                labelText: _identLabel,
               ),
               onSubmitted: (_) => _sendResetCode(),
             ),

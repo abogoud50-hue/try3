@@ -1,3 +1,4 @@
+import '../../../core/config/features.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -523,7 +524,7 @@ class _PersonTileState extends ConsumerState<_PersonTile> {
       onTap: () => openUserProfile(context, u),
       title: Text.rich(_highlight(u.name, widget.query,
           const TextStyle(fontWeight: FontWeight.w800), context)),
-      subtitle: Text('@${u.handle}', textDirection: TextDirection.ltr),
+      subtitle: !kShowHandle ? null : Text('@${u.handle}', textDirection: TextDirection.ltr),
       trailing: followed
           ? OutlinedButton(
               style:

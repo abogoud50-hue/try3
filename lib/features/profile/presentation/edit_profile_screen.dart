@@ -1,3 +1,4 @@
+import '../../../core/config/features.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -322,6 +323,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           prefixIcon: AppIcon(Icons.location_on_outlined),
                         ),
                       ),
+                      if (kShowHandle) ...[
                       const SizedBox(height: 4),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -330,6 +332,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           style: TextStyle(color: context.muted),
                         ),
                       ),
+                      ],
                     ],
                   ),
                 ),

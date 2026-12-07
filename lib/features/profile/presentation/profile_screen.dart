@@ -1,3 +1,4 @@
+import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -342,6 +343,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                   ),
+                  if (kShowHandle)
                   PositionedDirectional(
                     top: topPad + 20,
                     start: 22,
@@ -400,7 +402,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ?.copyWith(fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  if (kShowHandle) Text(
                     '@${user.handle}',
                     textDirection: TextDirection.ltr,
                     style: TextStyle(color: muted, fontSize: 16),

@@ -1,3 +1,4 @@
+import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -135,7 +136,7 @@ void _newChat(BuildContext context) {
                       ListTile(
                         leading: UserAvatar(user: u, radius: 22),
                         title: Text(u.name),
-                        subtitle: Text(
+                        subtitle: !kShowHandle ? null : Text(
                           '@${u.handle}',
                           textDirection: TextDirection.ltr,
                         ),

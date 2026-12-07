@@ -1,3 +1,4 @@
+import '../../../../core/config/features.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -370,7 +371,7 @@ class _PeoplePickerState extends ConsumerState<_PeoplePicker> {
                             return ListTile(
                               leading: UserAvatar(user: u, radius: 20),
                               title: Text(u.name),
-                              subtitle: Text('@${u.handle}'),
+                              subtitle: !kShowHandle ? null : Text('@${u.handle}'),
                               trailing: Icon(
                                 on
                                     ? Icons.check_circle_rounded
