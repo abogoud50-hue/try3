@@ -331,24 +331,11 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
             ),
             ProfileInfoCard(
               bio: bio,
-              chips: [
-                if (location.isNotEmpty)
-                  ProfileChip(Icons.location_on_outlined, location),
-                if (birth != null)
-                  ProfileChip(
-                    Icons.cake_outlined,
-                    '${birth.day} ${kProfileMonths[birth.month - 1]}',
-                    detail:
-                        'مولود في ${birth.day} ${kProfileMonths[birth.month - 1]} ${birth.year}',
-                  ),
-                if (joined != null)
-                  ProfileChip(
-                    Icons.calendar_month_outlined,
-                    '${joined.day} ${kProfileMonths[joined.month - 1]}',
-                    detail:
-                        'انضم في ${joined.day} ${kProfileMonths[joined.month - 1]} ${joined.year}',
-                  ),
-              ],
+              chips: buildProfileChips(
+                location: location,
+                birth: birth,
+                joined: joined,
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),

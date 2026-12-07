@@ -332,56 +332,125 @@ class ProfileAvatar extends StatelessWidget {
   }
 }
 
-/// شريحة معلومة صغيرة. إن وُجد [detail] فالضغط عليها يبدّل بين النص المختصر والتفصيل.
-class ProfileChip extends StatefulWidget {
-  const ProfileChip(this.icon, this.text, {this.detail});
+/// ورقة سفلية صغيرة تعرض تفصيل معلومة (ميلاد / انضمام / موقع).
+void showProfileInfoSheet(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String detail,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(icon, size: 30, color: sheetContext.colors.primary),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: sheetContext.muted, fontSize: 14),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// شريحة معلومة صغيرة. إن وُجد [detail] فالضغط عليها يفتح ورقة سفلية بالتفصيل.
+class ProfileChip extends StatelessWidget {
+  const ProfileChip(this.icon, this.text, {this.detail, this.sheetTitle = ''});
 
   final IconData icon;
   final String text;
   final String? detail;
-
-  @override
-  State<ProfileChip> createState() => _ProfileChipState();
-}
-
-class _ProfileChipState extends State<ProfileChip> {
-  bool _open = false;
+  final String sheetTitle;
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.detail;
-    final shown = (_open && d != null) ? d : widget.text;
+    final d = detail;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: d == null ? null : () => setState(() => _open = !_open),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        alignment: AlignmentDirectional.centerStart,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: context.colors.onSurface.withAlpha(14),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(widget.icon, size: 15, color: context.muted),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(shown,
-                    style: TextStyle(color: context.muted, fontSize: 13)),
+      onTap: d == null
+          ? null
+          : () => showProfileInfoSheet(
+                context,
+                icon: icon,
+                title: sheetTitle,
+                detail: d,
               ),
-            ],
-          ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: context.colors.onSurface.withAlpha(14),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(icon, size: 15, color: context.muted),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(text,
+                  style: TextStyle(color: context.muted, fontSize: 13)),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// بطاقة تعريف واحدة: النبذة + شرائح المعلومات.
+/// يبني شرائح (ميلاد، انضمام، موقع) بالترتيب المطلوب: الميلاد قبل الموقع.
+List<ProfileChip> buildProfileChips({
+  required String location,
+  DateTime? birth,
+  DateTime? joined,
+}) {
+  String dm(DateTime d) =>
+      '${toArabicDigits(d.day)} ${kProfileMonths[d.month - 1]}';
+  String my(DateTime d) =>
+      '${kProfileMonths[d.month - 1]} ${toArabicDigits(d.year)}';
+  final parts = location.split(RegExp(r'[،,]'));
+  final city = parts.first.trim();
+  return [
+    if (birth != null)
+      ProfileChip(
+        Icons.cake_outlined,
+        dm(birth),
+        sheetTitle: 'تاريخ الميلاد',
+        detail: 'مواليد سنة ${toArabicDigits(birth.year)}، شهر ${kProfileMonths[birth.month - 1]}',
+      ),
+    if (joined != null)
+      ProfileChip(
+        Icons.calendar_month_outlined,
+        dm(joined),
+        sheetTitle: 'تاريخ الانضمام',
+        detail: 'انضم في ${my(joined)}',
+      ),
+    if (location.trim().isNotEmpty)
+      ProfileChip(
+        Icons.location_on_outlined,
+        city,
+        sheetTitle: 'الموقع',
+        detail: parts.map((e) => e.trim()).where((e) => e.isNotEmpty).join('، '),
+      ),
+  ];
+}
+
+/// بطاقة تعريف واحدة: النبذة + شرائح المعلومات (كلها في المنتصف).
 class ProfileInfoCard extends StatelessWidget {
   const ProfileInfoCard({this.bio = '', this.chips = const []});
 
@@ -396,14 +465,20 @@ class ProfileInfoCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (bio.isNotEmpty)
             Text(bio,
+                textAlign: TextAlign.center,
                 style: context.textStyles.bodyLarge?.copyWith(height: 1.55)),
           if (bio.isNotEmpty && chips.isNotEmpty) const SizedBox(height: 10),
           if (chips.isNotEmpty)
-            Wrap(spacing: 8, runSpacing: 8, children: chips),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: chips,
+            ),
         ],
       ),
     );
