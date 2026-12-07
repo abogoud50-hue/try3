@@ -464,7 +464,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                             style: context.textStyles.bodyLarge
                                 ?.copyWith(fontSize: 18, height: 1.6),
                             decoration: InputDecoration(
-                              hintText: 'شارك ما تفكر به مع الآخرين',
+                              hintText: 'شارك أفكارك مع الآخرين',
                               hintStyle: TextStyle(
                                   color: context.muted, fontSize: 18),
                               filled: false,

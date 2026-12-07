@@ -122,14 +122,7 @@ class PostCard extends StatelessWidget {
                       ),
                     ),
                     if (cfg.flag('postMore'))
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        onPressed: () => showPostOptions(context, post),
-                        icon: AppIcon(Icons.more_vert_rounded,
-                            size: iconSize, color: context.muted),
-                      ),
+                      PostMoreButton(post: post, iconSize: iconSize),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -140,21 +133,22 @@ class PostCard extends StatelessWidget {
                       ratio: post.imageRatio,
                       radius: cfg.dbl('postImageRadius')),
                 const SizedBox(height: 2),
-                Row(
-                  children: [
-                    if (cfg.flag('postLike'))
-                      ReactButton(post: post, iconSize: iconSize),
-                    const Spacer(),
-                    if (cfg.flag('postComment'))
-                      _ActionButton(
-                        onTap: () => showCommentsSheet(context, post),
-                        count: post.comments > 0 ? post.comments : null,
-                        label: 'تعليق',
-                        color: context.muted,
-                        icon: AppIcon(Icons.chat_bubble_outline_rounded,
-                            size: iconSize, color: context.muted),
-                      ),
-                  ],
+                PostFooter(
+                  post: post,
+                  onComments: () => showCommentsSheet(context, post),
+                  react: cfg.flag('postLike')
+                      ? ReactButton(post: post, iconSize: iconSize)
+                      : null,
+                  comment: cfg.flag('postComment')
+                      ? _ActionButton(
+                          onTap: () => showCommentsSheet(context, post),
+                          count: post.comments > 0 ? post.comments : null,
+                          label: 'تعليق',
+                          color: context.muted,
+                          icon: AppIcon(Icons.chat_bubble_outline_rounded,
+                              size: iconSize, color: context.muted),
+                        )
+                      : null,
                 ),
               ],
             ),
@@ -252,11 +246,7 @@ class PostCard extends StatelessWidget {
                   ),
                 ),
                 if (cfg.flag('postMore'))
-                  IconButton(
-                    onPressed: () => showPostOptions(context, post),
-                    icon: AppIcon(Icons.more_vert_rounded,
-                        size: iconSize, color: context.muted),
-                  ),
+                  PostMoreButton(post: post, iconSize: iconSize),
               ],
             ),
           ),
@@ -276,21 +266,22 @@ class PostCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              if (cfg.flag('postLike'))
-                ReactButton(post: post, iconSize: iconSize),
-              const Spacer(),
-              if (cfg.flag('postComment'))
-                _ActionButton(
-                  onTap: () => showCommentsSheet(context, post),
-                  count: post.comments > 0 ? post.comments : null,
-                  label: 'تعليق',
-                  color: context.muted,
-                  icon: AppIcon(Icons.chat_bubble_outline_rounded,
-                      size: iconSize, color: context.muted),
-                ),
-            ],
+          PostFooter(
+            post: post,
+            onComments: () => showCommentsSheet(context, post),
+            react: cfg.flag('postLike')
+                ? ReactButton(post: post, iconSize: iconSize)
+                : null,
+            comment: cfg.flag('postComment')
+                ? _ActionButton(
+                    onTap: () => showCommentsSheet(context, post),
+                    count: post.comments > 0 ? post.comments : null,
+                    label: 'تعليق',
+                    color: context.muted,
+                    icon: AppIcon(Icons.chat_bubble_outline_rounded,
+                        size: iconSize, color: context.muted),
+                  )
+                : null,
           ),
         ],
       ),

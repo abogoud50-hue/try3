@@ -220,6 +220,19 @@ class SupabaseNotificationRepository implements NotificationRepository {
             'actor:profiles!actor_id($_profileCols)')
         .order('created_at', ascending: false)
         .limit(60);
+    final females = <String>{};
+    try {
+      final ids = {
+        for (final r in rows)
+          if (r['actor'] != null) (r['actor'] as Map)['id'] as String
+      }.toList();
+      final g = await _sb.rpc('visible_genders', params: {'ids': ids});
+      for (final e in g as List) {
+        if (e['gender'] == 'female') females.add(e['id'] as String);
+      }
+    } catch (_) {
+      // قبل تشغيل update20.sql تبقى الصيغة المذكّرة
+    }
     return [
       for (final r in rows)
         if (r['actor'] != null)
@@ -233,8 +246,9 @@ class SupabaseNotificationRepository implements NotificationRepository {
               type: type,
               text: type == NotificationType.mention &&
                       r['comment_id'] != null
-                  ? 'ذكرك ${user.name} في تعليق'
-                  : notificationSentence(type, user.name),
+                  ? '${females.contains(user.id) ? 'ذكرتك' : 'ذكرك'} ${user.name} في تعليق'
+                  : notificationSentence(type, user.name,
+                      female: females.contains(user.id)),
               preview: (type == NotificationType.comment ||
                           type == NotificationType.reply ||
                           type == NotificationType.mention ||

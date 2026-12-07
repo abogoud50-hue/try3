@@ -493,27 +493,38 @@ class ProfileTabsBar extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    Widget label(int i, String t) {
-      final selected = i == index;
-      return Expanded(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onChanged(i),
-          child: Center(
-            child: Text(
-              t,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? context.colors.onPrimary : context.muted,
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: index.toDouble()),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        builder: (context, pos, _) => SlidingPillBar(
+          position: pos,
+          onTap: onChanged,
+          labels: [
+            (_) => const Text('الكل'),
+            (_) => const Text('الصور'),
+          ],
         ),
       );
-    }
+}
 
+/// شريط حبّة منزلقة لأي عدد من التبويبات؛ [position] قد يكون كسرياً أثناء
+/// التمرير فتتحرك الحبّة مع الإصبع.
+class SlidingPillBar extends StatelessWidget {
+  const SlidingPillBar({
+    super.key,
+    required this.position,
+    required this.labels,
+    required this.onTap,
+  });
+
+  final double position;
+  final List<WidgetBuilder> labels;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = labels.length;
     return Container(
       height: 44,
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -524,14 +535,11 @@ class ProfileTabsBar extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          AnimatedAlign(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            alignment: index == 0
-                ? AlignmentDirectional.centerStart
-                : AlignmentDirectional.centerEnd,
+          Align(
+            alignment: AlignmentDirectional(
+                n < 2 ? 0 : -1 + 2 * position / (n - 1), 0),
             child: FractionallySizedBox(
-              widthFactor: 0.5,
+              widthFactor: 1 / n,
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -541,8 +549,101 @@ class ProfileTabsBar extends StatelessWidget {
               ),
             ),
           ),
-          Row(children: [label(0, 'الكل'), label(1, 'الصور')]),
+          Row(
+            children: [
+              for (var i = 0; i < n; i++)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onTap(i),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: DefaultTextStyle.merge(
+                          style: TextStyle(
+                            fontSize: n > 2 ? 13 : 15,
+                            fontWeight: FontWeight.w800,
+                            color: position.round() == i
+                                ? context.colors.onPrimary
+                                : context.muted,
+                          ),
+                          child: Builder(builder: labels[i]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// تبديل تبويبين بالتمرير الأفقي: المحتوى يتبع الإصبع ثم ينزلق التالي.
+class SwipeTabs extends StatefulWidget {
+  const SwipeTabs({
+    super.key,
+    required this.index,
+    required this.onChanged,
+    required this.children,
+  });
+
+  final int index;
+  final ValueChanged<int> onChanged;
+  final List<Widget> children;
+
+  @override
+  State<SwipeTabs> createState() => _SwipeTabsState();
+}
+
+class _SwipeTabsState extends State<SwipeTabs> {
+  double _drag = 0;
+  double _from = 0; // جهة دخول المحتوى الجديد
+
+  /// +1 إن كان التبويب التالي يأتي بالسحب نحو اليمين (واجهة عربية).
+  double get _sign =>
+      Directionality.of(context) == TextDirection.rtl ? 1 : -1;
+
+  @override
+  void didUpdateWidget(SwipeTabs old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _from = (widget.index > old.index ? -1 : 1) * _sign;
+      _drag = 0;
+    }
+  }
+
+  void _end(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    final move = v.abs() > 300 ? v : (_drag.abs() > 70 ? _drag : 0.0);
+    final next = widget.index + (move * _sign > 0 ? 1 : -1);
+    if (move != 0 && next >= 0 && next <= 1) widget.onChanged(next);
+    setState(() => _drag = 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (d) => setState(() => _drag += d.delta.dx),
+      onHorizontalDragEnd: _end,
+      onHorizontalDragCancel: () => setState(() => _drag = 0),
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(widget.index),
+        tween: Tween(begin: _from, end: 0),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        builder: (_, t, child) => Transform.translate(
+          offset: Offset(t * width + _drag * 0.6, 0),
+          child: child,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 320),
+          child: Column(children: widget.children),
+        ),
       ),
     );
   }

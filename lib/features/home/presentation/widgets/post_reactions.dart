@@ -26,6 +26,7 @@ class _Scope extends InheritedWidget {
     required this.pulse,
     required this.open,
     required this.remove,
+    required this.focus,
     required super.child,
   });
 
@@ -34,6 +35,9 @@ class _Scope extends InheritedWidget {
 
   /// إزالة تفاعلي.
   final VoidCallback remove;
+
+  /// تركيز على المنشور وحده فوق ضباب (بلا قائمة تفاعلات).
+  final VoidCallback focus;
 
   static _Scope? maybeOf(BuildContext c) =>
       c.dependOnInheritedWidgetOfExactType<_Scope>();
@@ -161,6 +165,42 @@ class _ReactionAreaState extends State<ReactionArea> {
     _pulse.value++;
   }
 
+  Future<void> _focus() async {
+    final ro = _boundary.currentContext?.findRenderObject();
+    if (_ctl != null || _lifted || ro is! RenderRepaintBoundary) return;
+    final rect = ro.localToGlobal(Offset.zero) & ro.size;
+    _lifted = true;
+    final img =
+        await ro.toImage(pixelRatio: MediaQuery.of(context).devicePixelRatio);
+    if (!mounted) return img.dispose();
+    setState(() {});
+    HapticFeedback.mediumImpact();
+    await showGeneralDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 170),
+      pageBuilder: (ctx, _, __) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.pop(ctx),
+        child: Stack(children: [
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: ColoredBox(color: Colors.black.withAlpha(60)),
+            ),
+          ),
+          Positioned.fromRect(
+              rect: rect, child: RawImage(image: img, fit: BoxFit.fill)),
+        ]),
+      ),
+      transitionBuilder: (_, a, __, child) =>
+          FadeTransition(opacity: a, child: child),
+    );
+    if (mounted) setState(() => _lifted = false);
+    Future.delayed(const Duration(milliseconds: 300), img.dispose);
+  }
+
   void _lpStart(LongPressStartDetails d) {
     _fingerDown = true;
     _start = d.globalPosition;
@@ -201,6 +241,7 @@ class _ReactionAreaState extends State<ReactionArea> {
       pulse: _pulse,
       open: () => _open(drag: false),
       remove: _remove,
+      focus: _focus,
       child: RawGestureDetector(
         behavior: HitTestBehavior.translucent,
         gestures: {
@@ -752,6 +793,72 @@ class _ReactButtonState extends State<ReactButton>
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// أسفل المنشور بنصفين: جهة التفاعل وجهة التعليقات.
+class PostFooter extends StatelessWidget {
+  const PostFooter({
+    super.key,
+    required this.post,
+    required this.react,
+    required this.comment,
+    required this.onComments,
+  });
+
+  final Post post;
+  final Widget? react;
+  final Widget? comment;
+  final VoidCallback onComments;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _Scope.maybeOf(context);
+    return Row(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // الضغط خارج الإيموجي: معاينة المتفاعلين. أما المزدوج والمطوّل
+            // فتتولاهما منطقة المنشور كما كانا.
+            onTap: react == null
+                ? null
+                : () => post.likes > 0
+                    ? showLikersSheet(context, post.id)
+                    : scope?.open(),
+            child: Align(
+                alignment: AlignmentDirectional.centerStart, child: react),
+          ),
+        ),
+        Expanded(
+          child: comment == null
+              ? const SizedBox()
+              : RawGestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  gestures: {
+                    TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<
+                            TapGestureRecognizer>(
+                        TapGestureRecognizer.new, (r) => r.onTap = onComments),
+                    DoubleTapGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                                DoubleTapGestureRecognizer>(
+                            DoubleTapGestureRecognizer.new,
+                            (r) => r.onDoubleTap = onComments),
+                    // أقصر من مهلة منطقة المنشور (350) ليفوز عليها.
+                    LongPressGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                                LongPressGestureRecognizer>(
+                            () => LongPressGestureRecognizer(
+                                duration: const Duration(milliseconds: 300)),
+                            (r) => r.onLongPress = scope?.focus),
+                  },
+                  child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: comment),
+                ),
         ),
       ],
     );

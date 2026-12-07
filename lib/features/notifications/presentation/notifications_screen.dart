@@ -3,7 +3,9 @@ import '../../../core/widgets/open_profile.dart';
 import '../../profile/presentation/friend_requests_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_colors.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/time_ago.dart';
 import '../../../core/widgets/user_avatar.dart';
@@ -74,7 +76,7 @@ class _NotificationTile extends ConsumerWidget {
 
   IconData get _icon => switch (item.type) {
         NotificationType.like => Icons.favorite_rounded,
-        NotificationType.comment => Icons.mode_comment_rounded,
+        NotificationType.comment => Icons.chat_bubble_outline_rounded,
         NotificationType.reply => Icons.reply_rounded,
         NotificationType.follow => Icons.person_add_alt_1_rounded,
         NotificationType.mention => Icons.alternate_email_rounded,
@@ -83,30 +85,27 @@ class _NotificationTile extends ConsumerWidget {
         NotificationType.storyReaction => Icons.auto_stories_rounded,
       };
 
-  Color get _color => switch (item.type) {
-        NotificationType.like => AppColors.rose,
-        NotificationType.comment => AppColors.violet,
-        NotificationType.reply => AppColors.violet,
-        NotificationType.follow => const Color(0xFF0E9F6E),
-        NotificationType.mention => AppColors.amber,
-        NotificationType.friendRequest => const Color(0xFF0E9F6E),
-        NotificationType.friendAccept => const Color(0xFF0E9F6E),
-        NotificationType.storyReaction => AppColors.rose,
-      };
-
-  TextSpan _title() {
-    const bold = TextStyle(fontWeight: FontWeight.w800);
+  /// الجملة، والضغط على الاسم يفتح الملف الشخصي.
+  TextSpan _title(BuildContext context) {
     final name = item.user.name;
     final i = name.isEmpty ? -1 : item.text.indexOf(name);
+    final link = WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: GestureDetector(
+        onTap: () => openUserProfile(context, item.user),
+        child: Text(name,
+            style: DefaultTextStyle.of(context)
+                .style
+                .copyWith(fontWeight: FontWeight.w800)),
+      ),
+    );
     if (i < 0) {
-      return TextSpan(children: [
-        TextSpan(text: name, style: bold),
-        TextSpan(text: ' ${item.text}'),
-      ]);
+      return TextSpan(children: [link, TextSpan(text: ' ${item.text}')]);
     }
     return TextSpan(children: [
       TextSpan(text: item.text.substring(0, i)),
-      TextSpan(text: name, style: bold),
+      link,
       TextSpan(text: item.text.substring(i + name.length)),
     ]);
   }
@@ -146,16 +145,18 @@ class _NotificationTile extends ConsumerWidget {
               child: Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: _color,
+                  color: context.colors.surface,
                   shape: BoxShape.circle,
                   border: Border.all(color: context.colors.surface, width: 2),
                 ),
-                child: AppIcon(_icon, size: 11, color: Colors.white),
+                child: AppIcon(_icon, size: 12, color: context.colors.onSurface),
               ),
             ),
           ],
         ),
-        onTap: item.type == NotificationType.storyReaction
+        onTap: item.type == NotificationType.like && item.postId != null
+            ? () => context.push('${AppRoutes.post}/${item.postId}')
+            : item.type == NotificationType.storyReaction
             ? () => _openMyStory(context, ref)
             : item.type == NotificationType.friendRequest
             ? () => Navigator.of(context, rootNavigator: true).push(
@@ -180,7 +181,8 @@ class _NotificationTile extends ConsumerWidget {
                             highlightCommentId: item.commentId);
                       }
                     : null,
-        title: Text.rich(_title()),
+        // Builder ليأخذ الاسم نمط عنوان العنصر.
+        title: Builder(builder: (c) => Text.rich(_title(c))),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

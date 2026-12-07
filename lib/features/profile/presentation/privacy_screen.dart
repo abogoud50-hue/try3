@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/theme_x.dart';
 import '../../../data/providers.dart';
@@ -18,12 +19,39 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
   String _avatarVis = 'public';
   String _coverVis = 'public';
   bool _loaded = false;
+  bool? _hideGender; // null: غير متاح (لم يُشغَّل update20.sql)
   bool _failed = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadGender();
+  }
+
+  Future<void> _loadGender() async {
+    try {
+      final sb = Supabase.instance.client;
+      final r = await sb
+          .from('profile_private')
+          .select('hide_gender')
+          .eq('id', sb.auth.currentUser!.id)
+          .single();
+      if (mounted) setState(() => _hideGender = r['hide_gender'] == true);
+    } catch (_) {}
+  }
+
+  Future<void> _setHideGender(bool v) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _hideGender = v);
+    try {
+      await Supabase.instance.client
+          .rpc('set_hide_gender', params: {'v': v});
+    } catch (_) {
+      if (mounted) setState(() => _hideGender = !v);
+      messenger.showSnackBar(
+          const SnackBar(content: Text('تعذّر حفظ الإعداد')));
+    }
   }
 
   Future<void> _load() async {
@@ -124,6 +152,15 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                   subtitle: const Text(
                       'لا يرى منشوراتك وغلافك إلا من يرسل طلب صداقة وتقبله.'),
                 ),
+                if (_hideGender != null)
+                  SwitchListTile(
+                    value: _hideGender!,
+                    onChanged: _setHideGender,
+                    title: const Text('إخفاء جنسي',
+                        style: TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: const Text(
+                        'تظهر إشعاراتي للآخرين بالصيغة العامة.'),
+                  ),
                 const Divider(height: 24),
                 _visibility('من يرى صورتي الشخصية؟', _avatarVis,
                     (v) => _save(avatar: v)),

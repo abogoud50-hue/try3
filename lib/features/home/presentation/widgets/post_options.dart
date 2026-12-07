@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,65 +8,186 @@ import '../../../../data/models/post.dart';
 import '../../../../data/providers.dart';
 import '../../../profile/application/my_posts_notifier.dart';
 import '../../application/feed_notifier.dart';
+import '../../../../core/theme/theme_x.dart';
+import 'post_actions.dart';
 
-/// خيارات المنشور (قائمة الثلاث نقاط).
-Future<void> showPostOptions(BuildContext context, Post post) async {
+/// زر الثلاث نقاط: ضغطة تفتح شريط الأيقونات، وضغط مطوّل ثم سحب وإفلات يختار.
+class PostMoreButton extends StatefulWidget {
+  const PostMoreButton(
+      {super.key, required this.post, required this.iconSize});
+
+  final Post post;
+  final double iconSize;
+
+  @override
+  State<PostMoreButton> createState() => _PostMoreButtonState();
+}
+
+class _PostMoreButtonState extends State<PostMoreButton> {
+  final _hot = ValueNotifier<int?>(null);
+  List<Rect> _rects = const [];
+  List<(String, String, IconData)> _items = const [];
+  OverlayEntry? _menu;
+
+  void _open() {
+    if (_menu != null) return;
+    final box = context.findRenderObject() as RenderBox;
+    final at = box.localToGlobal(box.size.center(Offset.zero));
+    final mine = ProviderScope.containerOf(context)
+            .read(currentUserProvider)
+            .id ==
+        widget.post.author.id;
+    _items = [
+      ('share', 'مشاركة', Icons.share_outlined),
+      ('copy', 'نسخ', Icons.copy_rounded),
+      if (mine) ...[
+        ('privacy', 'خصوصية', Icons.lock_outline_rounded),
+        ('delete', 'حذف', Icons.delete_outline_rounded),
+      ] else ...[
+        ('hide', 'إخفاء', Icons.visibility_off_outlined),
+        ('report', 'إبلاغ', Icons.flag_outlined),
+      ],
+    ];
+    // تبدأ من جهة زر الخيارات (مشاركة أولاً) وتمتد نحو وسط الشاشة.
+    final dir = at.dx < MediaQuery.of(context).size.width / 2 ? 1.0 : -1.0;
+    final first = box.size.width / 2 + 20;
+    _rects = [
+      for (var i = 0; i < _items.length; i++)
+        Rect.fromCircle(
+            center: at.translate(dir * (first + i * 40), 0), radius: 18),
+    ];
+    _hot.value = null;
+    HapticFeedback.selectionClick();
+    // طبقة Overlay لا نافذة جديدة، كي لا تُلغى اللمسة أثناء السحب.
+    final entry = OverlayEntry(
+      builder: (ctx) {
+        final colors = Theme.of(ctx).colorScheme;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _close,
+          child: Material(
+            type: MaterialType.transparency,
+            child: ValueListenableBuilder<int?>(
+              valueListenable: _hot,
+              builder: (_, hot, __) => Stack(children: [
+                for (var i = 0; i < _items.length; i++)
+                  Positioned.fromRect(
+                    rect: _rects[i],
+                    child: AnimatedScale(
+                      scale: hot == i ? 1.25 : 1,
+                      duration: const Duration(milliseconds: 120),
+                      child: Tooltip(
+                        message: _items[i].$2,
+                        child: Material(
+                          color: colors.surface,
+                          elevation: 3,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => _select(i),
+                            child: AppIcon(_items[i].$3,
+                                size: 18,
+                                color: _items[i].$1 == 'delete'
+                                    ? Colors.redAccent
+                                    : colors.onSurface),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (hot != null)
+                  Positioned(
+                    left: _rects[hot].center.dx - 40,
+                    width: 80,
+                    top: _rects[hot].top - 22,
+                    child: Text(_items[hot].$2,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onSurface)),
+                  ),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+    _menu = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+  }
+
+  void _close() {
+    final m = _menu;
+    if (m == null) return;
+    _menu = null;
+    m.remove();
+    WidgetsBinding.instance.addPostFrameCallback((_) => m.dispose());
+  }
+
+  void _select(int i) {
+    final id = _items[i].$1;
+    _close();
+    _runPostAction(context, widget.post, id);
+  }
+
+  void _move(Offset p) {
+    final i = _rects.indexWhere((r) => r.inflate(2).contains(p));
+    final n = i < 0 ? null : i;
+    if (n != _hot.value) {
+      _hot.value = n;
+      if (n != null) HapticFeedback.selectionClick();
+    }
+  }
+
+  @override
+  void dispose() {
+    _close();
+    _hot.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        gestures: {
+          TapGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                  TapGestureRecognizer.new, (r) => r.onTap = _open),
+          // أقصر من مهلة منطقة المنشور (350) كي لا تفتح قائمة التفاعلات بدلها.
+          LongPressGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+            () => LongPressGestureRecognizer(
+                duration: const Duration(milliseconds: 300)),
+            (r) => r
+              ..onLongPressStart = ((_) => _open())
+              ..onLongPressMoveUpdate = ((d) => _move(d.globalPosition))
+              ..onLongPressEnd = (_) {
+                final i = _hot.value;
+                if (i != null && _menu != null) _select(i);
+              },
+          ),
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: AppIcon(Icons.more_vert_rounded,
+              size: widget.iconSize, color: context.muted),
+        ),
+      );
+}
+
+Future<void> _runPostAction(
+    BuildContext context, Post post, String action) async {
   final container = ProviderScope.containerOf(context);
   final messenger = ScaffoldMessenger.of(context);
-  final isMine = container.read(currentUserProvider).id == post.author.id;
 
   void toast(String m) => messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(m)));
 
-  final action = await showModalBottomSheet<String>(
-    useRootNavigator: true,
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isMine)
-            ListTile(
-              leading: AppIcon(post.visibility == 'friends'
-                  ? Icons.group_rounded
-                  : Icons.public_rounded),
-              title: const Text('تعديل الخصوصية'),
-              subtitle:
-                  Text(post.visibility == 'friends' ? 'الأصدقاء' : 'للجميع'),
-              onTap: () => Navigator.pop(ctx, 'privacy'),
-            ),
-          if (post.text.trim().isNotEmpty)
-            ListTile(
-              leading: const AppIcon(Icons.copy_rounded),
-              title: const Text('نسخ نص المنشور'),
-              onTap: () => Navigator.pop(ctx, 'copy'),
-            ),
-          ListTile(
-            leading: const AppIcon(Icons.visibility_off_outlined),
-            title: const Text('إخفاء هذا المنشور'),
-            onTap: () => Navigator.pop(ctx, 'hide'),
-          ),
-          ListTile(
-            leading: const AppIcon(Icons.flag_outlined),
-            title: const Text('إبلاغ عن المنشور'),
-            onTap: () => Navigator.pop(ctx, 'report'),
-          ),
-          if (isMine)
-            ListTile(
-              leading: const AppIcon(Icons.delete_outline_rounded,
-                  color: Colors.redAccent),
-              title: const Text('حذف المنشور',
-                  style: TextStyle(color: Colors.redAccent)),
-              onTap: () => Navigator.pop(ctx, 'delete'),
-            ),
-        ],
-      ),
-    ),
-  );
-
   switch (action) {
+    case 'share':
+      await sharePost(context, post);
     case 'privacy':
       if (!context.mounted) return;
       final v = await showModalBottomSheet<String>(

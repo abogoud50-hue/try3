@@ -88,6 +88,13 @@ class _LiveNotificationsState extends ConsumerState<LiveNotifications> {
           .maybeSingle();
       if (p != null) name = p['name'] as String;
     } catch (_) {}
+    var female = false;
+    try {
+      final g = await Supabase.instance.client.rpc('visible_genders', params: {
+        'ids': [rec['actor_id']]
+      });
+      female = (g as List).any((e) => e['gender'] == 'female');
+    } catch (_) {}
     if (!mounted) return;
 
     rootMessengerKey.currentState
@@ -97,7 +104,8 @@ class _LiveNotificationsState extends ConsumerState<LiveNotifications> {
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 4),
           content: Text(
-            notificationSentence(notificationTypeFrom(rec['type']), name),
+            notificationSentence(notificationTypeFrom(rec['type']), name,
+                female: female),
           ),
         ),
       );

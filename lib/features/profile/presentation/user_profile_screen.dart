@@ -392,7 +392,11 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                 index: _tab,
                 onChanged: (i) => setState(() => _tab = i),
               ),
-              ..._content(),
+              SwipeTabs(
+                index: _tab,
+                onChanged: (i) => setState(() => _tab = i),
+                children: _content(),
+              ),
             ],
             const SizedBox(height: 96),
           ],

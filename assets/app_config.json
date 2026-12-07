@@ -179,6 +179,8 @@
     "moonColor": "#F3F0FF",
     "requestsBadge": true,
     "searchTabKeywords": false,
-    "storyExpandedHeight": 0.4927363527957269
+    "storyExpandedHeight": 0.4927363527957269,
+    "editorStoryFrame": "original",
+    "editorBlurBgDefault": false
   }
 }

@@ -561,7 +561,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
             const Text('التعليقات',
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 8),
-            const Divider(height: 1),
+            const SizedBox(height: 6),
             Expanded(
               child: items == null
                   ? const Center(child: CircularProgressIndicator())
@@ -572,7 +572,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                         )
                       : ListView(children: _threads(items)),
             ),
-            const Divider(height: 1),
+            const SizedBox(height: 6),
             if (_replyTo != null || _editing != null)
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 0),

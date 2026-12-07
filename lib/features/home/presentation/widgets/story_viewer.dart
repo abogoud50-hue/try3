@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,7 +19,6 @@ import 'story_privacy_sheet.dart';
 import 'story_style.dart';
 
 const _storySeconds = 6;
-const _reactionEmojis = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
 
 /// يفتح عارض القصص على مجموعة [index] ضمن [groups]،
 /// وينتقل تلقائياً بين المستخدمين بالتتابع.
@@ -116,8 +116,12 @@ class _StoryViewerState extends ConsumerState<StoryViewer> {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(currentUserProvider);
-    return Scaffold(
-      backgroundColor: Colors.black,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: Theme.of(context).brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: PageView.builder(
         controller: _gc,
         itemCount: _groups.length,
@@ -150,6 +154,7 @@ class _StoryViewerState extends ConsumerState<StoryViewer> {
           );
         },
       ),
+    ),
     );
   }
 }
@@ -185,6 +190,9 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   late List<Story> _items;
   int _i = 0;
   int _holds = 0;
+  bool _optionsOpen = false;
+  final _reply = TextEditingController();
+  final _replyFocus = FocusNode();
   final Set<String> _marked = {};
   Offset? _downPos;
   DateTime? _downAt;
@@ -197,6 +205,8 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   @override
   void initState() {
     super.initState();
+    _replyFocus.addListener(
+        () => _replyFocus.hasFocus ? _hold() : _release());
     _items = widget.group.items.where((s) => !s.expired).toList();
     final firstNew = _items.indexWhere((s) => !s.viewed);
     _i = (widget.isOwn || firstNew < 0) ? 0 : firstNew;
@@ -230,6 +240,8 @@ class _GroupPageState extends ConsumerState<_GroupPage>
 
   @override
   void dispose() {
+    _reply.dispose();
+    _replyFocus.dispose();
     _ac.dispose();
     super.dispose();
   }
@@ -292,6 +304,11 @@ class _GroupPageState extends ConsumerState<_GroupPage>
 
   // ── لمس: ضغط مستمر = إيقاف مؤقت، نقرة سريعة = تنقل ──
   void _onDown(PointerDownEvent e) {
+    if (_replyFocus.hasFocus) {
+      _replyFocus.unfocus();
+      _ignoreGesture = true;
+      return;
+    }
     if (_onMoreArea) {
       _onMoreArea = false;
       _ignoreGesture = true;
@@ -337,23 +354,19 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   }
 
   // ── إجراءات ──
-  Future<void> _react(String emoji) async {
-    final s = _story;
-    final removing = s.myReaction == emoji;
-    setState(() {
-      _items[_i] = removing
-          ? s.copyWith(clearReaction: true)
-          : s.copyWith(myReaction: emoji);
-    });
+  Future<void> _sendReply() async {
+    final text = _reply.text.trim();
+    if (text.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    _reply.clear();
+    _replyFocus.unfocus();
     try {
       await ref
           .read(socialRepositoryProvider)
-          .reactToStory(s.id, removing ? null : emoji);
+          .sendMessage(widget.group.user.id, 'ردّ على قصتك: $text');
+      messenger.showSnackBar(const SnackBar(content: Text('تم إرسال الرد')));
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _items[_i] = s);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تعذّر إرسال التفاعل')));
+      messenger.showSnackBar(const SnackBar(content: Text('تعذّر إرسال الرد')));
     }
   }
 
@@ -526,17 +539,20 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     final box = _menuKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    final g = widget.group;
     final items = widget.isOwn
         ? const [
-            _OptItem('add', Icons.add_circle_outline_rounded, 'إضافة قصة'),
+            // الترتيب من جهة الزر: حذف ثم خصوصية ثم إضافة.
             _OptItem('delete', Icons.delete_outline_rounded, 'حذف القصة'),
             _OptItem('privacy', Icons.lock_outline_rounded, 'الخصوصية'),
+            _OptItem('add', Icons.add_circle_outline_rounded, 'إضافة قصة'),
           ]
         : [
             _OptItem('hide', Icons.visibility_off_outlined,
-                'إخفاء قصص ${g.user.firstName}'),
+                'إخفاء قصص ${widget.group.user.firstName}'),
           ];
+    final onLeft = rect.center.dx < MediaQuery.sizeOf(context).width / 2;
+    // يُخفى الاسم مؤقتاً كي لا تتراكب الشرائح فوقه.
+    setState(() => _optionsOpen = true);
     _hold();
     final v = await showGeneralDialog<String>(
       context: context,
@@ -546,13 +562,14 @@ class _GroupPageState extends ConsumerState<_GroupPage>
       barrierColor: Colors.black.withAlpha(40),
       transitionDuration: const Duration(milliseconds: 160),
       pageBuilder: (ctx, _, __) =>
-          _StoryOptionsRow(top: rect.bottom + 4, items: items),
+          _StoryOptionsRow(button: rect, items: items),
       transitionBuilder: (_, anim, __, child) {
         final t = CurvedAnimation(parent: anim, curve: Curves.easeOut);
         return FadeTransition(
           opacity: t,
           child: SlideTransition(
-            position: Tween(begin: const Offset(0, -0.08), end: Offset.zero)
+            position: Tween(
+                    begin: Offset(onLeft ? -0.08 : 0.08, 0), end: Offset.zero)
                 .animate(t),
             child: child,
           ),
@@ -560,6 +577,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
       },
     );
     if (!mounted) return;
+    setState(() => _optionsOpen = false);
     _release();
     switch (v) {
       case 'delete':
@@ -683,24 +701,21 @@ class _GroupPageState extends ConsumerState<_GroupPage>
 
   @override
   Widget build(BuildContext context) {
-    if (_items.isEmpty) return const ColoredBox(color: Colors.black);
+    if (_items.isEmpty) {
+      return ColoredBox(color: Theme.of(context).scaffoldBackgroundColor);
+    }
     final g = widget.group;
-    final base = Color(g.user.colorValue);
     final s = _story;
-    final fg = storyForeground(s.bgColor);
+    final theme = Theme.of(context);
+    final fg = theme.colorScheme.onSurface;
 
-    return DecoratedBox(
-      decoration: s.bgColor != null
-          ? BoxDecoration(color: Color(s.bgColor!))
-          : BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [base, Colors.black87],
-              ),
-            ),
+    return ColoredBox(
+      color: theme.scaffoldBackgroundColor,
       child: Stack(
         children: [
+          // خلفية ضبابية اختيارية (bg_color == storyBlurBg)
+          if (s.bgColor == storyBlurBg && s.hasImage)
+            Positioned.fill(child: storyBlur(NetworkImage(s.imageUrl!), theme)),
           // المحتوى + اللمس
           Positioned.fill(
             child: GestureDetector(
@@ -799,7 +814,10 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                             user: g.user, radius: 20, openProfile: true),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Column(
+                          child: AnimatedOpacity(
+                            opacity: _optionsOpen ? 0 : 1,
+                            duration: const Duration(milliseconds: 140),
+                            child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
@@ -817,6 +835,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                                     color: fg.withAlpha(180), fontSize: 12),
                               ),
                             ],
+                            ),
                           ),
                         ),
                         IconButton(
@@ -865,39 +884,38 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                           ),
                         ),
                       )
-                    : Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.black38,
-                          borderRadius: BorderRadius.circular(32),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            for (final e in _reactionEmojis)
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => _react(e),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: AnimatedScale(
-                                    scale: s.myReaction == e ? 1.35 : 1,
-                                    duration:
-                                        const Duration(milliseconds: 160),
-                                    child: Opacity(
-                                      opacity: s.myReaction == null ||
-                                              s.myReaction == e
-                                          ? 1
-                                          : 0.45,
-                                      child: Text(e,
-                                          style:
-                                              const TextStyle(fontSize: 26)),
-                                    ),
-                                  ),
-                                ),
+                    : Center(
+                        child: FractionallySizedBox(
+                          widthFactor: 0.7,
+                          child: TextField(
+                            controller: _reply,
+                            focusNode: _replyFocus,
+                            maxLength: 500,
+                            textAlign: TextAlign.center,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => _sendReply(),
+                            cursorColor: fg,
+                            style: TextStyle(color: fg, fontSize: 13),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: false,
+                              counterText: '',
+                              hintText: 'اكتب رداً...',
+                              hintStyle: TextStyle(color: fg.withAlpha(150)),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 8),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                borderSide:
+                                    BorderSide(color: fg.withAlpha(70)),
                               ),
-                          ],
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                borderSide:
+                                    BorderSide(color: fg.withAlpha(150)),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
               ),
@@ -998,32 +1016,37 @@ class _OptItem {
   final String label;
 }
 
-/// صف خيارات القصة: شرائح جانب بعض (أول خيار في جهة البداية) بحشو معتدل
-/// ليتّسع الثلاثة في عرض الشاشة.
+/// صف خيارات القصة: على مستوى زر القائمة وإلى جانبه، وأول خيار أقرب إليه.
 class _StoryOptionsRow extends StatelessWidget {
-  const _StoryOptionsRow({required this.top, required this.items});
+  const _StoryOptionsRow({required this.button, required this.items});
 
-  final double top;
+  final Rect button;
   final List<_OptItem> items;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final width = MediaQuery.sizeOf(context).width;
+    final onLeft = button.center.dx < width / 2;
+    final side = onLeft ? Alignment.centerLeft : Alignment.centerRight;
     return Stack(
       children: [
         Positioned(
-          top: top,
-          left: 10,
-          right: 10,
+          top: button.center.dy - 15,
+          height: 30,
+          left: onLeft ? button.right : 8,
+          right: onLeft ? 8 : width - button.left,
           child: Align(
-            alignment: AlignmentDirectional.centerEnd,
+            alignment: side,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerEnd,
+              alignment: side,
               child: Material(
                 type: MaterialType.transparency,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
+                  textDirection:
+                      onLeft ? TextDirection.ltr : TextDirection.rtl,
                   children: [
                     for (var i = 0; i < items.length; i++) ...[
                       if (i > 0) const SizedBox(width: 6),
@@ -1031,8 +1054,8 @@ class _StoryOptionsRow extends StatelessWidget {
                         behavior: HitTestBehavior.opaque,
                         onTap: () => Navigator.of(context).pop(items[i].value),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 11, vertical: 9),
+                          height: 30,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
                             color: cs.surface,
                             borderRadius: BorderRadius.circular(20),
@@ -1041,14 +1064,14 @@ class _StoryOptionsRow extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              AppIcon(items[i].icon, size: 17, color: cs.primary),
+                              AppIcon(items[i].icon, size: 16, color: cs.primary),
                               const SizedBox(width: 5),
                               Text(
                                 items[i].label,
                                 maxLines: 1,
                                 style: TextStyle(
                                   color: cs.primary,
-                                  fontSize: 12.5,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),

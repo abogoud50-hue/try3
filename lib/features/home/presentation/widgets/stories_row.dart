@@ -79,7 +79,10 @@ class StoriesRow extends ConsumerWidget {
             user: g.user,
             seen: g.allViewed,
             onTap: () => openStories(context, ref, ordered, index),
-            onLongPress: () => _otherMenu(context, ref, g),
+            menuItems: [
+              _MenuItem(Icons.visibility_off_outlined, 'إخفاء',
+                  () => _hide(context, ref, g)),
+            ],
           );
         },
       ),
@@ -118,37 +121,17 @@ class StoriesRow extends ConsumerWidget {
             () => showStoryComposer(context)),
       ];
 
-  void _otherMenu(BuildContext context, WidgetRef ref, StoryGroup g) {
-    showModalBottomSheet<void>(
-      useRootNavigator: true,
-      context: context,
-      showDragHandle: true,
-      builder: (sheetCtx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const AppIcon(Icons.visibility_off_outlined),
-              title: Text('إخفاء قصص ${g.user.firstName}'),
-              onTap: () async {
-                Navigator.pop(sheetCtx);
-                try {
-                  await ref
-                      .read(socialRepositoryProvider)
-                      .setStoriesHidden(g.user.id, true);
-                  ref.invalidate(storiesProvider);
-                } catch (_) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تعذّر إخفاء القصص')));
-                  }
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _hide(
+      BuildContext context, WidgetRef ref, StoryGroup g) async {
+    try {
+      await ref.read(socialRepositoryProvider).setStoriesHidden(g.user.id, true);
+      ref.invalidate(storiesProvider);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تعذّر إخفاء القصص')));
+      }
+    }
   }
 }
 
@@ -160,16 +143,14 @@ class _StoryBubble extends StatefulWidget {
     this.isOwn = false,
     this.hasStory = false,
     this.seen = false,
-    this.onLongPress,
     this.menuItems,
   });
 
   final String label;
   final AppUser user;
   final VoidCallback onTap;
-  final VoidCallback? onLongPress;
 
-  /// خيارات القائمة الدائرية (لقصتي فقط).
+  /// خيارات القائمة الدائرية.
   final List<_MenuItem>? menuItems;
   final bool isOwn;
   final bool hasStory;
@@ -185,6 +166,7 @@ class _StoryBubbleState extends State<_StoryBubble> {
   final _circleKey = GlobalKey();
   bool _menuOpen = false;
   _MenuCtl? _ctl;
+  OverlayEntry? _entry;
   bool _fingerDown = false;
   Offset _start = Offset.zero;
 
@@ -197,7 +179,7 @@ class _StoryBubbleState extends State<_StoryBubble> {
         showPlus: showPlus,
       );
 
-  Future<void> _openMenu({bool drag = false}) async {
+  void _openMenu({bool drag = false}) {
     final items = widget.menuItems;
     if (items == null || _menuOpen) return;
     final box = _circleKey.currentContext?.findRenderObject() as RenderBox?;
@@ -216,32 +198,50 @@ class _StoryBubbleState extends State<_StoryBubble> {
     setState(() => _menuOpen = true);
     HapticFeedback.mediumImpact();
     if (drag) ctl.move(_start);
-    await showGeneralDialog<void>(
-      context: context,
-      useRootNavigator: true,
-      barrierDismissible: false,
-      barrierLabel: 'إغلاق',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 170),
-      pageBuilder: (ctx, _, __) => _OwnStoryMenu(
-        circleRect: rect,
-        items: items,
-        ctl: ctl,
-        circle: _circle(showPlus: false),
-      ),
-      transitionBuilder: (_, anim, __, child) => FadeTransition(
-        opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
-        child: child,
+    final circle = _circle(showPlus: false);
+    final entry = OverlayEntry(
+      builder: (_) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 170),
+        curve: Curves.easeOut,
+        builder: (_, v, child) => Opacity(opacity: v, child: child),
+        child: _OwnStoryMenu(
+          circleRect: rect,
+          items: items,
+          ctl: ctl,
+          circle: circle,
+          blur: widget.isOwn ? 1.6 : 8,
+          onClose: _close,
+          onSelect: _select,
+        ),
       ),
     );
+    _entry = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+  }
+
+  void _removeMenu() {
+    final entry = _entry;
+    final ctl = _ctl;
+    if (entry == null) return;
+    _entry = null;
     _ctl = null;
-    Future.delayed(const Duration(milliseconds: 400), ctl.dispose);
-    if (mounted) setState(() => _menuOpen = false);
+    entry.remove();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      entry.dispose();
+      ctl?.dispose();
+    });
   }
 
   void _close() {
-    if (!_menuOpen) return;
-    Navigator.of(context, rootNavigator: true).pop();
+    _removeMenu();
+    if (mounted) setState(() => _menuOpen = false);
+  }
+
+  @override
+  void dispose() {
+    _removeMenu();
+    super.dispose();
   }
 
   void _select(int i) {
@@ -281,17 +281,17 @@ class _StoryBubbleState extends State<_StoryBubble> {
 
   @override
   Widget build(BuildContext context) {
-    final own = widget.menuItems != null;
+    final own = widget.isOwn;
     return GestureDetector(
       onLongPressStart: own ? _lpStart : null,
       onLongPressMoveUpdate: own ? _lpMove : null,
       onLongPressEnd: own ? _lpEnd : null,
       onLongPressCancel: own ? _lpCancel : null,
-      onLongPress: own ? null : widget.onLongPress,
+      onLongPress: own ? null : _openMenu,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: widget.onTap,
-        onDoubleTap: own ? () => _openMenu() : null,
+        onDoubleTap: own ? () => _openMenu() : widget.onTap,
         child: SizedBox(
           width: 68,
           child: Column(
@@ -475,8 +475,14 @@ class _OwnStoryMenu extends StatelessWidget {
     required this.items,
     required this.ctl,
     required this.circle,
+    required this.blur,
+    required this.onClose,
+    required this.onSelect,
   });
 
+  final double blur;
+  final VoidCallback onClose;
+  final void Function(int) onSelect;
   final Rect circleRect;
   final List<_MenuItem> items;
   final _MenuCtl ctl;
@@ -490,9 +496,9 @@ class _OwnStoryMenu extends StatelessWidget {
         Positioned.fill(
           child: Listener(
             behavior: HitTestBehavior.opaque,
-            onPointerDown: (_) => Navigator.of(context).pop(),
+            onPointerDown: (_) => onClose(),
             child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 1.6, sigmaY: 1.6),
+              filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
               child: ColoredBox(color: Colors.black.withAlpha(18)),
             ),
           ),
@@ -514,10 +520,7 @@ class _OwnStoryMenu extends StatelessWidget {
                 child: _OptionChip(
                   item: items[i],
                   hot: h == i,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    items[i].onTap();
-                  },
+                  onTap: () => onSelect(i),
                 ),
               ),
             ),

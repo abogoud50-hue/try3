@@ -10,6 +10,7 @@ import '../../../../core/utils/arabic_numbers.dart';
 
 const double _kItem = 44;
 const double _kGap = 6;
+const double _kReach = 90;
 
 /// قلب التعليق: فارغ حتى أتفاعل، وعند تفاعلي يظهر شكل تفاعلي مكانه، وبجانبه
 /// من جهة زاوية الشاشة عدد التفاعلات. ضغطة: وضع/إزالة. ضغطتان سريعتان أو
@@ -238,16 +239,24 @@ class _CommentMenu {
     entry.dispose();
   }
 
-  void move(Offset p) {
+  /// التحكم من محيط الصف كله: يكفي أن يكون الإصبع ضمن [_kReach] فوقه أو تحته،
+  /// ويُختار أقرب تفاعل أفقياً.
+  int? _at(Offset p) {
+    if ((p.dy - centers.first.dy).abs() > _kReach) return null;
+    var best = (_kItem + _kGap) / 2 + 4;
     int? n;
-    var best = 32.0;
     for (var i = 0; i < centers.length; i++) {
-      final d = (centers[i] - p).distance;
+      final d = (centers[i].dx - p.dx).abs();
       if (d < best) {
         best = d;
         n = i;
       }
     }
+    return n;
+  }
+
+  void move(Offset p) {
+    final n = _at(p);
     if (n != hot.value) {
       hot.value = n;
       if (n != null) HapticFeedback.selectionClick();
@@ -262,7 +271,17 @@ class _CommentMenu {
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: onClose,
+            // ضغطة أو سحب قرب الصف يختار، وبعيداً عنه يغلق.
+            onTapUp: (d) {
+              final i = _at(d.globalPosition);
+              i == null ? onClose() : onSelect(i);
+            },
+            onPanStart: (d) => move(d.globalPosition),
+            onPanUpdate: (d) => move(d.globalPosition),
+            onPanEnd: (_) {
+              final i = hot.value;
+              if (i != null) onSelect(i);
+            },
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
               duration: const Duration(milliseconds: 180),
@@ -355,8 +374,8 @@ class _ArcItem extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: AnimatedScale(
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOutBack,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
           scale: isHot ? 1.4 : (anyHot ? 0.92 : 1.0),
           child: Container(
             alignment: Alignment.center,

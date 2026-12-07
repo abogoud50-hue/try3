@@ -9,6 +9,7 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/models/post.dart';
 import '../../../../data/providers.dart';
+import '../../../profile/presentation/profile_widgets.dart';
 
 Future<void> showLikersSheet(BuildContext context, String postId) {
   return showModalBottomSheet<void>(
@@ -88,19 +89,17 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          constraints: const BoxConstraints(minWidth: 92),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: following ? context.colors.surface : c,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: following ? c.withAlpha(150) : c),
           ),
           child: Text(
-            following ? 'تتابعه' : 'متابعة',
+            following ? 'أتابع' : 'متابعة',
             style: TextStyle(
               color: following ? c : context.colors.onPrimary,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -217,17 +216,9 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
     );
   }
 
-  Widget _tab(Widget icon, int n) => Tab(
-        height: 40,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            icon,
-            const SizedBox(width: 5),
-            Text(toArabicDigits(n),
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-          ],
-        ),
+  Widget _tabLabel(Widget icon, int n) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [icon, const SizedBox(width: 4), Text(toArabicDigits(n))],
       );
 
   Widget _body(List<PostLiker> all, String myId) {
@@ -251,20 +242,23 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
       length: order.length + 1,
       child: Column(
         children: [
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            dividerColor: context.hairline,
-            tabs: [
-              Tab(
-                height: 40,
-                child: Text('الكل ${toArabicDigits(all.length)}',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+          Builder(builder: (context) {
+            final tabs = DefaultTabController.of(context);
+            return AnimatedBuilder(
+              animation: tabs.animation!,
+              builder: (_, __) => SlidingPillBar(
+                position: tabs.animation!.value,
+                onTap: tabs.animateTo,
+                labels: [
+                  (_) => Text('الكل ${toArabicDigits(all.length)}'),
+                  for (final k in order)
+                    (_) => _tabLabel(
+                        ReactionIcon(reactionOf(k)!, size: 16), counts[k]!),
+                ],
               ),
-              for (final k in order)
-                _tab(ReactionIcon(reactionOf(k)!, size: 16), counts[k]!),
-            ],
-          ),
+            );
+          }),
+          const SizedBox(height: 4),
           Expanded(
             child: TabBarView(
               children: [

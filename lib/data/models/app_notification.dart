@@ -19,17 +19,23 @@ NotificationType notificationTypeFrom(Object? v) => switch (v) {
           orElse: () => NotificationType.like),
     };
 
-/// الجملة تبدأ بالفعل ثم الاسم: «علّق أحمد على منشورك».
-String notificationSentence(NotificationType t, String name) => switch (t) {
-      NotificationType.like => 'أعجب $name بمنشورك',
-      NotificationType.comment => 'علّق $name على منشورك',
-      NotificationType.reply => 'قام $name بالرد على تعليقك',
-      NotificationType.follow => 'بدأ $name بمتابعتك',
-      NotificationType.mention => 'ذكرك $name في منشور',
-      NotificationType.friendRequest => 'أرسل $name لك طلب صداقة',
-      NotificationType.friendAccept => 'قبل $name طلب صداقتك',
-      NotificationType.storyReaction => 'تفاعل $name مع قصتك',
-    };
+/// الجملة تبدأ بالفعل ثم الاسم: «علّق أحمد على منشورك» / «علّقت سارة ...».
+/// [female] تكون true فقط إن كان الجنس أنثى وغير مخفي.
+String notificationSentence(NotificationType t, String name,
+    {bool female = false}) {
+  final ta = female ? 'ت' : '';
+  return switch (t) {
+    NotificationType.like => 'أعجب$ta $name بمنشورك',
+    NotificationType.comment => 'علّق$ta $name على منشورك',
+    NotificationType.reply => 'قام$ta $name بالرد على تعليقك',
+    NotificationType.follow => 'بدأ$ta $name بمتابعتك',
+    NotificationType.mention =>
+      '${female ? 'ذكرتك' : 'ذكرك'} $name في منشور',
+    NotificationType.friendRequest => 'أرسل$ta $name لك طلب صداقة',
+    NotificationType.friendAccept => 'قبل$ta $name طلب صداقتك',
+    NotificationType.storyReaction => 'تفاعل$ta $name مع قصتك',
+  };
+}
 
 class AppNotification {
   const AppNotification({

@@ -59,7 +59,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
   _Layer _layer = _Layer.none;
   static const double _hitPad = 34;
 
-  Color _bg = storyBackgrounds.first;
+  bool _blur = false;
 
   /// خط النص ثابت (الافتراضي)؛ اللون null = تلقائي حسب الخلفية.
   static const String _font = AppFonts.plexKey;
@@ -197,11 +197,6 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     );
   }
 
-  Future<void> _pickBackground() async {
-    final c = await _colorSheet(storyBackgrounds, _bg);
-    if (c != null && mounted) setState(() => _bg = c);
-  }
-
   static const _textColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFF000000),
@@ -248,7 +243,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
         textFont: hasText ? _font : null,
         textColor: hasText ? _textColor?.value : null,
         // ignore: deprecated_member_use
-        bgColor: _bg.value,
+        bgColor: _blur && _image != null ? storyBlurBg : null,
       );
       ref.invalidate(storiesProvider);
       navigator.pop();
@@ -356,12 +351,11 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     final pad = MediaQuery.paddingOf(context);
     final bannerBg = context.colors.surface;
     final bannerFg = context.colors.onSurface;
-    // ignore: deprecated_member_use
-    final fg = storyForeground(_bg.value);
+    final fg = bannerFg;
     final topInset = pad.top + _appBarH;
 
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       // البانر العلوي ثابت بلون الوضع (أبيض/داكن) ولا يتأثر بلون الخلفية
       appBar: AppBar(
@@ -424,6 +418,9 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
           child: Stack(
             children: [
               // لوحة مفتوحة بكامل الصفحة (الصورة قد تكون أسفل الأيقونات)
+              if (_blur && _image != null)
+                Positioned.fill(
+                    child: storyBlur(MemoryImage(_image!), Theme.of(context))),
               Positioned.fill(child: _canvas(screen, fg)),
               PositionedDirectional(
                 end: 6,
@@ -498,7 +495,9 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
       children: [
         tool(Icons.text_fields_rounded, 'نص', _focus.requestFocus),
         tool(Icons.format_color_text_rounded, 'لون النص', _pickTextColor),
-        tool(Icons.palette_outlined, 'الخلفية', _pickBackground),
+        if (_image != null)
+          tool(_blur ? Icons.blur_off_rounded : Icons.blur_on_rounded,
+              'ضبابية', () => setState(() => _blur = !_blur)),
         if (_image == null)
           tool(Icons.add_photo_alternate_outlined, 'إضافة صورة', _pickImage)
         else ...[

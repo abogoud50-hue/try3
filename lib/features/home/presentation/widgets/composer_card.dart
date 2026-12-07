@@ -41,7 +41,7 @@ class ComposerCard extends ConsumerWidget {
                   ],
                   Expanded(
                     child: Text(
-                      'شارك ما تفكر به مع الآخرين',
+                      'شارك أفكارك مع الآخرين',
                       style: context.textStyles.bodyMedium
                           ?.copyWith(color: context.muted),
                     ),
