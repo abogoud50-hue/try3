@@ -11,12 +11,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find uploaded ZIP
+        run: |
+          set -e
+          # يبحث عن أي ملف ZIP في جذر المستودع مهما كان اسمه، ويختار الأحدث رفعاً
+          ZIP=""
+          BEST=0
+          while IFS= read -r -d '' f; do
+            f="${f#./}"
+            ts="$(git log -1 --format=%ct -- "$f" 2>/dev/null || echo 0)"
+            ts="${ts:-0}"
+            if [ -z "$ZIP" ] || [ "$ts" -gt "$BEST" ]; then
+              ZIP="$f"; BEST="$ts"
+            fi
+          done < <(find . -maxdepth 1 -type f -iname '*.zip' -print0)
+
+          if [ -z "$ZIP" ]; then
+            echo "::error::لم يُعثر على أي ملف ZIP في جذر المستودع. ارفع ملف ZIP ثم أعد التشغيل."
+            exit 1
+          fi
+          echo "ZIP file: $ZIP"
+          printf '%s' "$ZIP" > "$RUNNER_TEMP/zipname"
 
       - name: Extract ZIP
         run: |
           set -e
+          ZIP="$(cat "$RUNNER_TEMP/zipname")"
           mkdir -p /tmp/project
-          unzip -q "try.zip" -d /tmp/project
+          unzip -q "$ZIP" -d /tmp/project
 
           SOURCE="/tmp/project"
           while [ "$(find "$SOURCE" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find "$SOURCE" -mindepth 1 -maxdepth 1 -type d)" ]; do
@@ -24,7 +49,7 @@ jobs:
           done
 
           rsync -a --exclude='.github/' "$SOURCE"/ ./
-          rm -f "try.zip"
+          rm -f "$ZIP"
 
       - name: Commit project files
         run: |
