@@ -401,26 +401,19 @@ class _BarItem extends StatelessWidget {
   }
 }
 
-/// مكان التفاعل تحت المنشور.
-///
-/// • لا تفاعلات بعد: زر «تفاعل» يفتح قائمة الإيموجي بضغطة.
-/// • توجد تفاعلات: أيقونة بشكل كبسولة تضم حتى ٣ إيموجي متراكبة جزئياً، تبدأ
-///   بتفاعلي أنا (إن وُجد) ويُلوَّن به إطار الكبسولة، ثم الأكثر استخداماً.
-///   إن زادت الأنواع عن ٣ يظهر «+عدد» داخل الكبسولة. العدد الكلي خارجها
-///   من جهة التعليق.
-///   ضغطة واحدة ← قائمة المتفاعلين، وضغط مطوّل ← قائمة الإيموجي
-///   (تلتقطه ReactionArea لأن الكبسولة داخل المنشور).
-class ReactionPill extends StatefulWidget {
-  const ReactionPill({super.key, required this.post, required this.iconSize});
+/// زر «تفاعل» تحت المنشور: يفتح قائمة التفاعلات. إن كان لي تفاعل يظهر
+/// شكله مكبّراً بلا خلفية ولا دائرة، ويتلوّن النص بلونه.
+class ReactButton extends StatefulWidget {
+  const ReactButton({super.key, required this.post, required this.iconSize});
 
   final Post post;
   final double iconSize;
 
   @override
-  State<ReactionPill> createState() => _ReactionPillState();
+  State<ReactButton> createState() => _ReactButtonState();
 }
 
-class _ReactionPillState extends State<ReactionPill>
+class _ReactButtonState extends State<ReactButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 480));
@@ -448,20 +441,15 @@ class _ReactionPillState extends State<ReactionPill>
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.post;
-    final mine = reactionOf(p.myReaction);
+    final mine = reactionOf(widget.post.myReaction);
+    final color = mine?.color ?? context.muted;
+    final size = math.max(widget.iconSize * 1.6, 32.0);
 
-    // تفاعلي أولاً ثم الباقي حسب الاستخدام.
-    final ranked = [...p.rankedReactions];
-    if (mine != null) {
-      ranked.remove(mine.key);
-      ranked.insert(0, mine.key);
-    }
-
-    final Widget child;
-    if (ranked.isEmpty) {
-      final size = math.max(widget.iconSize * 1.4, 28.0);
-      child = InkWell(
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, child) => Transform.scale(
+          scale: 1 + 0.2 * math.sin(math.pi * _c.value), child: child),
+      child: InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: _Scope.maybeOf(context)?.open,
         child: Padding(
@@ -469,50 +457,69 @@ class _ReactionPillState extends State<ReactionPill>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.add_reaction_outlined, size: size, color: context.muted),
+              SizedBox(
+                width: size,
+                height: size,
+                child: mine != null
+                    ? ReactionIcon(mine, size: size)
+                    : Icon(Icons.add_reaction_outlined,
+                        size: size * 0.85, color: context.muted),
+              ),
               const SizedBox(width: 8),
               Text(
                 'تفاعل',
                 style: context.textStyles.labelLarge?.copyWith(
-                  color: context.muted,
+                  color: color,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
         ),
-      );
-    } else {
-      const size = 26.0;
-      const step = 16.0;
-      final shown = ranked.take(3).toList();
-      var extra = 0;
-      for (final k in ranked.skip(3)) {
-        extra += p.reactions[k] ?? 0;
-      }
-      final w = size + (shown.length - 1) * step + (extra > 0 ? 32 : 0);
-      final tint = mine?.color;
-      final color = tint ?? context.muted;
+      ),
+    );
+  }
+}
 
-      final pill = Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: tint != null
-              ? tint.withAlpha(34)
-              : context.colors.onSurface.withAlpha(10),
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(
-            color: tint != null ? tint.withAlpha(150) : context.hairline,
-            width: tint != null ? 1.5 : 1,
-          ),
-        ),
+/// أكثر ٣ تفاعلات استخداماً في المنشور، متراكبة جزئياً بلا خلفية، من الأكثر
+/// إلى الأقل. إن وُجد أكثر من ٣ أنواع يظهر «+عدد» عند طرف آخر إيموجي.
+/// الضغط عليها يفتح قائمة المتفاعلين.
+class ReactionStack extends StatelessWidget {
+  const ReactionStack({super.key, required this.post, this.size = 26});
+
+  final Post post;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ranked = post.rankedReactions;
+    if (ranked.isEmpty) return const SizedBox.shrink();
+
+    final shown = ranked.take(3).toList();
+    var extra = 0;
+    for (final k in ranked.skip(3)) {
+      extra += post.reactions[k] ?? 0;
+    }
+    final step = size * 0.62;
+    final width = size + (shown.length - 1) * step + (extra > 0 ? 14 : 0);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: post.likes <= 0
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              showLikersSheet(context, post.id);
+            },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: SizedBox(
-          width: w,
+          width: width,
           height: size,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // الأول (الأمامي) يُرسم أخيراً فيعلو الباقي.
+              // الأقل استخداماً يُرسم أولاً، فيعلوه الأكثر استخداماً.
               for (var i = shown.length - 1; i >= 0; i--)
                 if (reactionOf(shown[i]) != null)
                   PositionedDirectional(
@@ -521,15 +528,22 @@ class _ReactionPillState extends State<ReactionPill>
                   ),
               if (extra > 0)
                 PositionedDirectional(
-                  start: (shown.length - 1) * step + size + 4,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
+                  start: (shown.length - 1) * step + size - 8,
+                  bottom: -4,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: context.colors.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: context.hairline),
+                    ),
                     child: Text(
                       '+${compactCount(extra)}',
                       style: context.textStyles.labelSmall?.copyWith(
-                        color: color,
+                        color: context.muted,
                         fontWeight: FontWeight.w800,
+                        fontSize: 10,
                       ),
                     ),
                   ),
@@ -537,42 +551,7 @@ class _ReactionPillState extends State<ReactionPill>
             ],
           ),
         ),
-      );
-
-      child = InkWell(
-        borderRadius: BorderRadius.circular(30),
-        onTap: p.likes <= 0
-            ? _Scope.maybeOf(context)?.open
-            : () {
-                HapticFeedback.selectionClick();
-                showLikersSheet(context, p.id);
-              },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              pill,
-              const SizedBox(width: 8),
-              Text(
-                compactCount(p.likes),
-                style: context.textStyles.labelLarge?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 4),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, c) => Transform.scale(
-          scale: 1 + 0.2 * math.sin(math.pi * _c.value), child: c),
-      child: child,
+      ),
     );
   }
 }

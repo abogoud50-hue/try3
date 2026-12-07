@@ -142,7 +142,7 @@ class PostCard extends StatelessWidget {
                 Row(
                   children: [
                     if (cfg.flag('postLike'))
-                      ReactionPill(post: post, iconSize: iconSize),
+                      ReactButton(post: post, iconSize: iconSize),
                     if (cfg.flag('postComment'))
                       _ActionButton(
                         onTap: () => showCommentsSheet(context, post),
@@ -152,6 +152,7 @@ class PostCard extends StatelessWidget {
                         icon: AppIcon(Icons.chat_bubble_outline_rounded,
                             size: iconSize, color: context.muted),
                       ),
+                    ReactionStack(post: post),
                     const Spacer(),
                     if (cfg.flag('postShare'))
                       _ActionButton(
@@ -285,7 +286,7 @@ class PostCard extends StatelessWidget {
           Row(
             children: [
               if (cfg.flag('postLike'))
-                ReactionPill(post: post, iconSize: iconSize),
+                ReactButton(post: post, iconSize: iconSize),
               if (cfg.flag('postComment'))
                 _ActionButton(
                   onTap: () => showCommentsSheet(context, post),
@@ -295,6 +296,7 @@ class PostCard extends StatelessWidget {
                   icon: AppIcon(Icons.chat_bubble_outline_rounded,
                       size: iconSize, color: context.muted),
                 ),
+              ReactionStack(post: post),
               const Spacer(),
               if (cfg.flag('postShare'))
                 _ActionButton(
@@ -344,6 +346,7 @@ class _ActionButton extends StatelessWidget {
   final VoidCallback? onCountTap;
   final Color color;
   final int? count;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
