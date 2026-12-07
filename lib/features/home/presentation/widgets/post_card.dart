@@ -19,7 +19,7 @@ class PostCard extends StatelessWidget {
 
   final Post post;
   /// تفاعلي الجديد (heart | laugh | wow | sad | angry) أو null لإزالته.
-  final ValueChanged<String?> onReact;
+  final void Function(String? reaction, int level) onReact;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
@@ -143,6 +143,7 @@ class PostCard extends StatelessWidget {
                   children: [
                     if (cfg.flag('postLike'))
                       ReactButton(post: post, iconSize: iconSize),
+                    ReactionStack(post: post),
                     if (cfg.flag('postComment'))
                       _ActionButton(
                         onTap: () => showCommentsSheet(context, post),
@@ -152,7 +153,6 @@ class PostCard extends StatelessWidget {
                         icon: AppIcon(Icons.chat_bubble_outline_rounded,
                             size: iconSize, color: context.muted),
                       ),
-                    ReactionStack(post: post),
                     const Spacer(),
                     if (cfg.flag('postShare'))
                       _ActionButton(
@@ -287,6 +287,7 @@ class PostCard extends StatelessWidget {
             children: [
               if (cfg.flag('postLike'))
                 ReactButton(post: post, iconSize: iconSize),
+              ReactionStack(post: post),
               if (cfg.flag('postComment'))
                 _ActionButton(
                   onTap: () => showCommentsSheet(context, post),
@@ -296,7 +297,6 @@ class PostCard extends StatelessWidget {
                   icon: AppIcon(Icons.chat_bubble_outline_rounded,
                       size: iconSize, color: context.muted),
                 ),
-              ReactionStack(post: post),
               const Spacer(),
               if (cfg.flag('postShare'))
                 _ActionButton(

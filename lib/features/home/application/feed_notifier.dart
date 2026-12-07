@@ -23,15 +23,15 @@ class FeedNotifier extends AsyncNotifier<List<Post>> {
     state = AsyncData([created, ...current]);
   }
 
-  void react(String id, String? reaction) {
+  void react(String id, String? reaction, [int level = 1]) {
     final current = state.valueOrNull;
     if (current == null) return;
     state = AsyncData([
-      for (final p in current) if (p.id == id) p.withReaction(reaction) else p,
+      for (final p in current) if (p.id == id) p.withReaction(reaction, level) else p,
     ]);
     ref
         .read(socialRepositoryProvider)
-        .setReaction(id, reaction)
+        .setReaction(id, reaction, level: level)
         .catchError((_) {});
   }
 

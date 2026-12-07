@@ -97,6 +97,7 @@ Post _postFromFeed(Map<String, dynamic> r) => Post(
       comments: _int(r['comment_count']),
       myReaction: (r['my_reaction'] as String?) ??
           (r['liked_by_me'] == true ? 'heart' : null),
+      myLevel: _int(r['my_level'], 1).clamp(1, 3).toInt(),
       reactions: _reactionCounts(r['reaction_counts']),
       imageUrl: r['image_url'] as String?,
       imageRatio: (r['image_ratio'] as String?) ?? 'auto',
@@ -253,14 +254,28 @@ class SupabaseNotificationRepository implements NotificationRepository {
 
 class SupabaseSocialRepository implements SocialRepository {
   @override
-  Future<void> setReaction(String postId, String? reaction) async {
+  Future<void> setReaction(String postId, String? reaction,
+      {int level = 1}) async {
     final me = _myId;
     if (me == null) return;
     if (reaction != null) {
-      await _sb.from('likes').upsert(
-        {'post_id': postId, 'user_id': me, 'reaction': reaction},
-        onConflict: 'post_id,user_id',
-      );
+      try {
+        await _sb.from('likes').upsert(
+          {
+            'post_id': postId,
+            'user_id': me,
+            'reaction': reaction,
+            'level': level.clamp(1, 3),
+          },
+          onConflict: 'post_id,user_id',
+        );
+      } catch (_) {
+        // عمود level غير موجود بعد (update17 لم يُنفَّذ): احفظ التفاعل بدونه.
+        await _sb.from('likes').upsert(
+          {'post_id': postId, 'user_id': me, 'reaction': reaction},
+          onConflict: 'post_id,user_id',
+        );
+      }
     } else {
       await _sb.from('likes').delete().eq('post_id', postId).eq('user_id', me);
     }
@@ -913,17 +928,32 @@ class SupabaseProfileRepository implements ProfileRepository {
 
   @override
   Future<List<PostLiker>> likers(String postId) async {
-    final rows = await _sb
-        .from('likes')
-        .select('created_at,reaction,user:profiles!user_id($_profileCols)')
-        .eq('post_id', postId)
-        .order('created_at', ascending: false)
-        .limit(200);
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await _sb
+          .from('likes')
+          .select(
+              'created_at,reaction,level,user:profiles!user_id($_profileCols)')
+          .eq('post_id', postId)
+          .order('created_at', ascending: false)
+          .limit(200);
+    } catch (_) {
+      // عمود level غير موجود بعد (update17 لم يُنفَّذ).
+      rows = await _sb
+          .from('likes')
+          .select('created_at,reaction,user:profiles!user_id($_profileCols)')
+          .eq('post_id', postId)
+          .order('created_at', ascending: false)
+          .limit(200);
+    }
     return [
       for (final r in rows)
         if (r['user'] != null)
-          PostLiker(_user(r['user'] as Map<String, dynamic>),
-              (r['reaction'] as String?) ?? 'heart'),
+          PostLiker(
+            _user(r['user'] as Map<String, dynamic>),
+            (r['reaction'] as String?) ?? 'heart',
+            level: _int(r['level'], 1).clamp(1, 3).toInt(),
+          ),
     ];
   }
 

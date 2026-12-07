@@ -9,6 +9,7 @@ class Post {
     this.likes = 0,
     this.comments = 0,
     this.myReaction,
+    this.myLevel = 1,
     this.reactions = const {},
     this.imageUrl,
     this.imageRatio = 'auto',
@@ -27,6 +28,9 @@ class Post {
   /// تفاعلي الحالي (heart | laugh | wow | sad | angry) أو null.
   final String? myReaction;
 
+  /// شدة تفاعلي: ١ بالكاد، ٢ قليلًا، ٣ بشدة.
+  final int myLevel;
+
   /// عدد كل تفاعل.
   final Map<String, int> reactions;
   final String? imageUrl;
@@ -43,6 +47,7 @@ class Post {
         likes: likes ?? this.likes,
         comments: comments ?? this.comments,
         myReaction: myReaction,
+        myLevel: myLevel,
         reactions: reactions,
         imageUrl: imageUrl,
         imageRatio: imageRatio,
@@ -50,8 +55,26 @@ class Post {
       );
 
   /// نسخة بعد أن أضع [r] (أو أزيل تفاعلي إن كان null).
-  Post withReaction(String? r) {
-    if (r == myReaction) return this;
+  Post withReaction(String? r, [int level = 1]) {
+    final lv = level.clamp(1, 3).toInt();
+    if (r == myReaction) {
+      if (r == null || lv == myLevel) return this;
+      // نفس التفاعل بشدة مختلفة: تتغير الشدة فقط والأعداد كما هي.
+      return Post(
+        id: id,
+        author: author,
+        text: text,
+        createdAt: createdAt,
+        likes: likes,
+        comments: comments,
+        myReaction: r,
+        myLevel: lv,
+        reactions: reactions,
+        imageUrl: imageUrl,
+        imageRatio: imageRatio,
+        visibility: visibility,
+      );
+    }
     final m = Map<String, int>.from(reactions);
     var total = likes;
     final old = myReaction;
@@ -76,6 +99,7 @@ class Post {
       likes: total < 0 ? 0 : total,
       comments: comments,
       myReaction: r,
+      myLevel: r == null ? 1 : lv,
       reactions: m,
       imageUrl: imageUrl,
       imageRatio: imageRatio,
@@ -108,7 +132,10 @@ class Post {
 
 /// شخص تفاعل مع منشور، مع نوع تفاعله.
 class PostLiker {
-  const PostLiker(this.user, this.reaction);
+  const PostLiker(this.user, this.reaction, {this.level = 1});
   final AppUser user;
   final String reaction;
+
+  /// شدة التفاعل: ١ بالكاد، ٢ قليلًا، ٣ بشدة.
+  final int level;
 }

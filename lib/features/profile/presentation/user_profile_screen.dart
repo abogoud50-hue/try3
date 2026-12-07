@@ -149,17 +149,17 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     }
   }
 
-  void _react(Post post, String? r) {
+  void _react(Post post, String? r, int level) {
     final list = _posts;
     if (list == null) return;
     setState(() {
       _posts = [
-        for (final p in list) if (p.id == post.id) p.withReaction(r) else p,
+        for (final p in list) if (p.id == post.id) p.withReaction(r, level) else p,
       ];
     });
     ref
         .read(socialRepositoryProvider)
-        .setReaction(post.id, r)
+        .setReaction(post.id, r, level: level)
         .catchError((_) {});
   }
 
@@ -462,7 +462,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     if (posts.isEmpty) return [const ProfileEmpty('لا توجد منشورات بعد')];
     return [
       for (final post in posts)
-        PostCard(key: ValueKey(post.id), post: post, onReact: (r) => _react(post, r)),
+        PostCard(key: ValueKey(post.id), post: post, onReact: (r, l) => _react(post, r, l)),
     ];
   }
 }

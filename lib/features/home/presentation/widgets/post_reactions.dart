@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -45,7 +46,7 @@ class ReactionArea extends StatefulWidget {
   });
 
   final Post post;
-  final ValueChanged<String?> onReact;
+  final void Function(String? reaction, int level) onReact;
   final Widget child;
 
   @override
@@ -128,18 +129,20 @@ class _ReactionAreaState extends State<ReactionArea> {
     if (mounted) setState(() => _lifted = false);
   }
 
-  void _select(int i) {
+  void _select(int i, int level) {
     final key = kReactions[i].key;
     _close();
     HapticFeedback.selectionClick();
-    widget.onReact(key == widget.post.myReaction ? null : key);
+    // نفس التفاعل بنفس الشدة يزيله، وبشدة مختلفة يغيّر الشدة فقط.
+    final same = key == widget.post.myReaction && level == widget.post.myLevel;
+    widget.onReact(same ? null : key, level);
     _pulse.value++;
   }
 
   void _double() {
     HapticFeedback.lightImpact();
     if (widget.post.myReaction != kQuickReaction) {
-      widget.onReact(kQuickReaction);
+      widget.onReact(kQuickReaction, kDefaultLevel);
     }
     _pulse.value++;
   }
@@ -159,7 +162,7 @@ class _ReactionAreaState extends State<ReactionArea> {
     c.dragging = false;
     final hot = c.hot.value;
     if (hot != null) {
-      _select(hot);
+      _select(hot, c.level.value);
     } else if ((d.globalPosition - c.start).distance > 45) {
       _close();
     }
@@ -220,7 +223,7 @@ class _MenuCtl {
   final Rect cardRect;
   final Rect barRect;
   final Offset start;
-  final void Function(int) onSelect;
+  final void Function(int index, int level) onSelect;
   final VoidCallback onClose;
   bool dragging;
   late OverlayEntry entry;
@@ -228,11 +231,44 @@ class _MenuCtl {
   final hot = ValueNotifier<int?>(null);
   final away = ValueNotifier<bool>(false);
 
+  /// تقدّم شريط الشدة (٠..١) والمستوى الحالي (١..٣) للتفاعل الذي تحته الإصبع.
+  final progress = ValueNotifier<double>(0);
+  final level = ValueNotifier<int>(1);
+  Timer? _timer;
+  DateTime _since = DateTime.now();
+
   void dispose() {
+    _timer?.cancel();
     image?.dispose();
     hot.dispose();
     away.dispose();
+    progress.dispose();
+    level.dispose();
     entry.dispose();
+  }
+
+  /// يحدّد التفاعل الذي تحته الإصبع ويبدأ ملء شريط الشدة من الصفر.
+  void setHot(int? n) {
+    if (n == hot.value) return;
+    hot.value = n;
+    _timer?.cancel();
+    _timer = null;
+    progress.value = 0;
+    level.value = 1;
+    if (n == null) return;
+    HapticFeedback.selectionClick();
+    _since = DateTime.now();
+    _timer = Timer.periodic(const Duration(milliseconds: 30), (_) {
+      final p = (DateTime.now().difference(_since).inMilliseconds / kLevelFullMs)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      final l = math.max(1, (p * 3).ceil());
+      if (l != level.value) {
+        level.value = l;
+        HapticFeedback.lightImpact();
+      }
+      progress.value = p;
+    });
   }
 
   void move(Offset p) {
@@ -252,10 +288,7 @@ class _MenuCtl {
         }
       }
     }
-    if (n != hot.value) {
-      hot.value = n;
-      if (n != null) HapticFeedback.selectionClick();
-    }
+    setHot(n);
     away.value = n == null && (p - start).distance > 45;
   }
 
@@ -288,6 +321,55 @@ class _MenuCtl {
               child: RawImage(image: image, fit: BoxFit.fill),
             ),
           ),
+        ValueListenableBuilder<int?>(
+          valueListenable: hot,
+          builder: (_, h, __) {
+            if (h == null) return const SizedBox.shrink();
+            final color = kReactions[h].color;
+            final cx = barRect.left + _kPadH + _kItem / 2 + h * (_kItem + _kGap);
+            return Positioned(
+              left: cx - 60,
+              width: 120,
+              top: math.max(8.0, barRect.top - 62),
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([level, progress]),
+                  builder: (_, __) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Material(
+                        color: theme.colorScheme.surface,
+                        elevation: 4,
+                        shadowColor: Colors.black45,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 3),
+                          child: Text(
+                            kLevelNames[level.value - 1],
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      LevelBar(
+                        fill: progress.value * 3,
+                        color: color,
+                        segWidth: 26,
+                        height: 5,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
         Positioned.fromRect(
           rect: barRect,
           child: TweenAnimationBuilder<double>(
@@ -323,7 +405,12 @@ class _MenuCtl {
                         for (var i = 0; i < kReactions.length; i++) ...[
                           if (i > 0) const SizedBox(width: _kGap),
                           _BarItem(
-                              index: i, hot: hot, onTap: () => onSelect(i)),
+                            index: i,
+                            hot: hot,
+                            onDown: () => setHot(i),
+                            onTap: () => onSelect(i, level.value),
+                            onHoldEnd: () => onSelect(i, level.value),
+                          ),
                         ],
                       ],
                     ),
@@ -339,11 +426,19 @@ class _MenuCtl {
 }
 
 class _BarItem extends StatelessWidget {
-  const _BarItem({required this.index, required this.hot, required this.onTap});
+  const _BarItem({
+    required this.index,
+    required this.hot,
+    required this.onDown,
+    required this.onTap,
+    required this.onHoldEnd,
+  });
 
   final int index;
   final ValueNotifier<int?> hot;
+  final VoidCallback onDown;
   final VoidCallback onTap;
+  final VoidCallback onHoldEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -359,7 +454,9 @@ class _BarItem extends StatelessWidget {
         }
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => onDown(),
           onTap: onTap,
+          onLongPressEnd: (_) => onHoldEnd(),
           child: AnimatedSlide(
             duration: const Duration(milliseconds: 160),
             curve: Curves.easeOutBack,
@@ -443,7 +540,8 @@ class _ReactButtonState extends State<ReactButton>
   Widget build(BuildContext context) {
     final mine = reactionOf(widget.post.myReaction);
     final color = mine?.color ?? context.muted;
-    final size = math.max(widget.iconSize * 1.6, 32.0);
+    // بحجم أبرز التفاعلات القديم (٢٦).
+    const size = 26.0;
 
     return AnimatedBuilder(
       animation: _c,
@@ -481,11 +579,11 @@ class _ReactButtonState extends State<ReactButton>
   }
 }
 
-/// أكثر ٣ تفاعلات استخداماً في المنشور، متراكبة جزئياً بلا خلفية، من الأكثر
-/// إلى الأقل. إن وُجد أكثر من ٣ أنواع يظهر «+عدد» عند طرف آخر إيموجي.
+/// عدد التفاعلات ثم أكثر ٣ تفاعلات استخداماً، متراكبة جزئياً بلا خلفية.
+/// العدد من جهة «تفاعل»، والأكثر استخداماً من جهة «تعليق»، والأقل بينهما.
 /// الضغط عليها يفتح قائمة المتفاعلين.
 class ReactionStack extends StatelessWidget {
-  const ReactionStack({super.key, required this.post, this.size = 26});
+  const ReactionStack({super.key, required this.post, this.size = 18});
 
   final Post post;
   final double size;
@@ -496,12 +594,8 @@ class ReactionStack extends StatelessWidget {
     if (ranked.isEmpty) return const SizedBox.shrink();
 
     final shown = ranked.take(3).toList();
-    var extra = 0;
-    for (final k in ranked.skip(3)) {
-      extra += post.reactions[k] ?? 0;
-    }
     final step = size * 0.62;
-    final width = size + (shown.length - 1) * step + (extra > 0 ? 14 : 0);
+    final width = size + (shown.length - 1) * step;
 
     return InkWell(
       borderRadius: BorderRadius.circular(20),
@@ -512,44 +606,38 @@ class ReactionStack extends StatelessWidget {
               showLikersSheet(context, post.id);
             },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        child: SizedBox(
-          width: width,
-          height: size,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // الأقل استخداماً يُرسم أولاً، فيعلوه الأكثر استخداماً.
-              for (var i = shown.length - 1; i >= 0; i--)
-                if (reactionOf(shown[i]) != null)
-                  PositionedDirectional(
-                    start: i * step,
-                    child: ReactionIcon(reactionOf(shown[i])!, size: size),
-                  ),
-              if (extra > 0)
-                PositionedDirectional(
-                  start: (shown.length - 1) * step + size - 8,
-                  bottom: -4,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: context.colors.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: context.hairline),
-                    ),
-                    child: Text(
-                      '+${compactCount(extra)}',
-                      style: context.textStyles.labelSmall?.copyWith(
-                        color: context.muted,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (post.likes > 0) ...[
+              Text(
+                compactCount(post.likes),
+                style: context.textStyles.labelMedium?.copyWith(
+                  color: context.muted,
+                  fontWeight: FontWeight.w700,
                 ),
+              ),
+              const SizedBox(width: 6),
             ],
-          ),
+            SizedBox(
+              width: width,
+              height: size,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // الأقل استخداماً يُرسم أولاً فيعلوه الأكثر استخداماً،
+                  // والأكثر استخداماً في الطرف الأقرب إلى «تعليق».
+                  for (var i = shown.length - 1; i >= 0; i--)
+                    if (reactionOf(shown[i]) != null)
+                      PositionedDirectional(
+                        start: (shown.length - 1 - i) * step,
+                        child: ReactionIcon(reactionOf(shown[i])!, size: size),
+                      ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

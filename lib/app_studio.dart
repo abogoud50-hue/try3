@@ -2062,9 +2062,9 @@ class _PostTab extends StatelessWidget {
           ),
           child: Column(
             children: [
-              IgnorePointer(child: PostCard(post: posts[0], onReact: (_) {})),
+              IgnorePointer(child: PostCard(post: posts[0], onReact: (_, __) {})),
               gap(),
-              IgnorePointer(child: PostCard(post: posts[1], onReact: (_) {})),
+              IgnorePointer(child: PostCard(post: posts[1], onReact: (_, __) {})),
             ],
           ),
         ),

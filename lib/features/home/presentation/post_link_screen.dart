@@ -51,11 +51,11 @@ class _PostLinkScreenState extends ConsumerState<PostLinkScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  void _react(String? r) {
+  void _react(String? r, int level) {
     final p = _post;
     if (p == null) return;
-    setState(() => _post = p.withReaction(r));
-    ref.read(socialRepositoryProvider).setReaction(p.id, r).catchError((_) {});
+    setState(() => _post = p.withReaction(r, level));
+    ref.read(socialRepositoryProvider).setReaction(p.id, r, level: level).catchError((_) {});
   }
 
   void _toAuth({required bool login}) {
@@ -106,7 +106,7 @@ class _PostLinkScreenState extends ConsumerState<PostLinkScreen> {
                         : GestureDetector(
                             onTap: () => setState(() => _showBanner = true),
                             child: AbsorbPointer(
-                              child: PostCard(post: p, onReact: (_) {}),
+                              child: PostCard(post: p, onReact: (_, __) {}),
                             ),
                           ),
                   ],

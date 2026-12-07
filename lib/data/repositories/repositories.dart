@@ -62,7 +62,8 @@ abstract class NotificationRepository {
 /// إعجاب / تعليق / رسائل / قراءة الإشعارات.
 abstract class SocialRepository {
   /// وضع تفاعلي على المنشور (heart | laugh | wow | sad | angry)، أو إزالته بـ null.
-  Future<void> setReaction(String postId, String? reaction);
+  /// [level]: شدة التفاعل ١ (بالكاد) ٢ (قليلًا) ٣ (بشدة).
+  Future<void> setReaction(String postId, String? reaction, {int level = 1});
   Future<List<PostComment>> comments(String postId);
   Future<void> addComment(String postId, String text, {String? parentId});
   Future<void> editComment(String commentId, String text);
@@ -112,7 +113,8 @@ abstract class SearchRepository {
 /// تنفيذ فارغ يُستخدم عند عدم ضبط Supabase.
 class NoopSocialRepository implements SocialRepository {
   @override
-  Future<void> setReaction(String postId, String? reaction) async {}
+  Future<void> setReaction(String postId, String? reaction,
+      {int level = 1}) async {}
   @override
   Future<List<PostComment>> comments(String postId) async => const [];
   @override

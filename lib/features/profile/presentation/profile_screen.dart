@@ -479,7 +479,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             PostCard(
               key: ValueKey(p.id),
               post: p,
-              onReact: (r) => ref.read(myPostsProvider.notifier).react(p.id, r),
+              onReact: (r, l) =>
+                  ref.read(myPostsProvider.notifier).react(p.id, r, l),
             ),
         ];
       },

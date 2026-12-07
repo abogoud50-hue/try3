@@ -104,6 +104,28 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
         ),
       ),
       title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          children: [
+            LevelBar(
+              fill: l.level.clamp(1, 3).toDouble(),
+              color: r.color,
+              segWidth: 22,
+              height: 4,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              kLevelNames[l.level.clamp(1, 3).toInt() - 1],
+              style: TextStyle(
+                color: r.color,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
       trailing: u.id == myId
           ? null
           : _following.contains(u.id)
