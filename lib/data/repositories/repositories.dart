@@ -66,6 +66,7 @@ abstract class SocialRepository {
   Future<void> setReaction(String postId, String? reaction, {int level = 1});
   Future<List<PostComment>> comments(String postId);
   Future<void> addComment(String postId, String text, {String? parentId});
+  Future<void> reportComment(String commentId, String reason);
   Future<void> editComment(String commentId, String text);
   Future<void> deleteComment(String commentId);
   Future<Post?> publicPost(String id);
@@ -124,6 +125,8 @@ class NoopSocialRepository implements SocialRepository {
   @override
   Future<void> reactToComment(String commentId, int value,
       {String reaction = 'heart'}) async {}
+  @override
+  Future<void> reportComment(String commentId, String reason) async {}
   @override
   Future<void> editComment(String commentId, String text) async {}
   @override

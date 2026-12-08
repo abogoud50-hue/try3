@@ -17,6 +17,7 @@ import '../../messages/presentation/chat_screen.dart';
 import 'edit_profile_screen.dart';
 import 'profile_widgets.dart';
 import '../../../core/icons/app_icons.dart';
+import '../../../core/widgets/drop.dart';
 
 /// ملف مستخدم (معاينة) يُفتح من أي اسم أو صورة أو ذكر أو إعجاب.
 class UserProfileScreen extends ConsumerStatefulWidget {
@@ -366,9 +367,13 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           flex: 2,
-                          child: ProfilePillButton(
-                            label: _following ? 'تتابعه' : 'متابعة',
-                            onTap: _toggleFollow,
+                          child: LayoutBuilder(
+                            builder: (_, box) => DropFollowButton(
+                              following: _following,
+                              onTap: _toggleFollow,
+                              width: box.maxWidth,
+                              height: 40,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),

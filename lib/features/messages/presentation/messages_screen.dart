@@ -12,6 +12,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/conversation.dart';
 import '../../../data/providers.dart';
 import '../../../core/icons/app_icons.dart';
+import '../../../core/widgets/motion.dart';
 
 class MessagesScreen extends ConsumerWidget {
   const MessagesScreen({super.key});
@@ -32,7 +33,7 @@ class MessagesScreen extends ConsumerWidget {
         ],
       ),
       body: conversations.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonList(),
         error: (e, _) => const Center(child: Text('تعذّر تحميل المحادثات')),
         data: (items) => ListView.separated(
           padding: const EdgeInsets.only(bottom: 24),

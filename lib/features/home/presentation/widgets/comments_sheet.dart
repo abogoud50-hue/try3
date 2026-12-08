@@ -19,6 +19,8 @@ import '../../application/feed_notifier.dart';
 import 'comment_heart.dart';
 import 'comment_options_menu.dart';
 import '../../../../core/icons/app_icons.dart';
+import 'post_options.dart';
+import '../../../../core/widgets/motion.dart';
 
 Future<void> showCommentsSheet(
   BuildContext context,
@@ -205,6 +207,20 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     }
   }
 
+  Future<void> _report(PostComment c) async {
+    final reason = await pickReportReason(context);
+    if (reason == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(socialRepositoryProvider).reportComment(c.id, reason);
+      messenger.showSnackBar(
+          const SnackBar(content: Text('تم إرسال البلاغ، شكراً لك')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('تعذّر إرسال البلاغ. تأكد من تشغيل update21.sql')));
+    }
+  }
+
   /// ضغطة سريعة على القلب: تتغيّر الواجهة فوراً، ويُرسَل الطلب بعد لحظة
   /// ليتمكّن الضغط المزدوج من إلغائها وفتح قائمة التفاعلات.
   void _quickTap(PostComment c, String? kind) {
@@ -330,32 +346,27 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       );
     }
 
-    final mine = c.author.id == ref.watch(currentUserProvider).id;
-
-    return GestureDetector(
+    return SwipeToReply(
+      key: ValueKey(c.id),
+      onReply: () => _startReply(c),
+      child: GestureDetector(
       behavior: HitTestBehavior.translucent,
       // الضغط على أي مكان من التعليق يفتح الرد
       onTap: () => _startReply(c),
-      onLongPressStart: mine
-          ? (d) {
-              _optDown = true;
-              _optPos = d.globalPosition;
-              _openOptions(c, isReply: isReply, start: d.globalPosition);
-            }
-          : null,
-      onLongPressMoveUpdate: mine
-          ? (d) {
-              _optPos = d.globalPosition;
-              _opt?.move(d.globalPosition);
-            }
-          : null,
-      onLongPressEnd: mine ? _optEnd : null,
-      onLongPressCancel: mine
-          ? () {
-              _optDown = false;
-              if (_opt?.dragging ?? false) _optClose();
-            }
-          : null,
+      onLongPressStart: (d) {
+        _optDown = true;
+        _optPos = d.globalPosition;
+        _openOptions(c, isReply: isReply, start: d.globalPosition);
+      },
+      onLongPressMoveUpdate: (d) {
+        _optPos = d.globalPosition;
+        _opt?.move(d.globalPosition);
+      },
+      onLongPressEnd: _optEnd,
+      onLongPressCancel: () {
+        _optDown = false;
+        if (_opt?.dragging ?? false) _optClose();
+      },
       child: RepaintBoundary(
         key: _tileKey(c.id),
         child: Container(
@@ -421,10 +432,11 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       ),
       ),
       ),
+    ),
     );
   }
 
-  /// خيارات تعليقي (تعديل/حذف): شرائح عائمة بنفس هوية قوائم التطبيق، تُفتح
+  /// خيارات التعليق (تعديل/حذف لتعليقي، إبلاغ لغيره): شرائح عائمة بنفس هوية قوائم التطبيق، تُفتح
   /// بالضغط المطوّل مع إمكانية السحب ثم الإفلات لاختيار خيار.
   Future<void> _openOptions(PostComment c,
       {required bool isReply, required Offset start}) async {
@@ -441,10 +453,14 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       img?.dispose();
       return;
     }
+    final mine = c.author.id == ref.read(currentUserProvider).id;
     final items = <OptionItem>[
-      OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(c)),
-      OptionItem(Icons.delete_outline_rounded, 'حذف', () => _delete(c),
-          danger: true),
+      if (mine) ...[
+        OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(c)),
+        OptionItem(Icons.delete_outline_rounded, 'حذف', () => _delete(c),
+            danger: true),
+      ] else
+        OptionItem(Icons.flag_outlined, 'إبلاغ', () => _report(c)),
     ];
     final w = optionChipWidth(context, items);
     final ctl = OptionsMenuCtl(
@@ -564,7 +580,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
             const SizedBox(height: 6),
             Expanded(
               child: items == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SkeletonList()
                   : items.isEmpty
                       ? Center(
                           child: Text('لا توجد تعليقات بعد',
@@ -644,10 +660,10 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                     ),
                   ),
                   // الإرسال خارج الحقل
-                  IconButton(
+                  FlyingSendButton(
+                    controller: _ctrl,
                     onPressed: _sending ? null : _send,
-                    icon: AppIcon(Icons.send_rounded,
-                        size: 22, color: context.colors.primary),
+                    color: context.colors.primary,
                   ),
                 ],
               ),

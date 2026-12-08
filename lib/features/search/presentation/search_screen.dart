@@ -18,6 +18,7 @@ import '../../../data/providers.dart';
 import '../../home/application/feed_notifier.dart';
 import '../../home/presentation/widgets/comments_sheet.dart';
 import '../../../core/icons/app_icons.dart';
+import '../../../core/widgets/drop.dart';
 
 /// نطاقات البحث. ظهور كل نطاق يتحكم به استوديو التخصيص
 /// (تبويب «الشريط العلوي»).
@@ -525,23 +526,10 @@ class _PersonTileState extends ConsumerState<_PersonTile> {
       title: Text.rich(_highlight(u.name, widget.query,
           const TextStyle(fontWeight: FontWeight.w800), context)),
       subtitle: !kShowHandle ? null : Text('@${u.handle}', textDirection: TextDirection.ltr),
-      trailing: followed
-          ? OutlinedButton(
-              style:
-                  OutlinedButton.styleFrom(minimumSize: const Size(92, 38)),
-              onPressed: _busy ? null : () => _toggle(false),
-              child: const Text('تتابعه'),
-            )
-          : FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(92, 38),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              onPressed: _busy ? null : () => _toggle(true),
-              child: const Text('تابِع'),
-            ),
+      trailing: DropFollowButton(
+          following: followed,
+          onTap: _busy ? null : () => _toggle(!followed),
+        ),
     );
   }
 }

@@ -364,6 +364,13 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
+  Future<void> reportComment(String commentId, String reason) async {
+    await _sb
+        .from('comment_reports')
+        .insert({'comment_id': commentId, 'reason': reason});
+  }
+
+  @override
   Future<void> editComment(String commentId, String text) async {
     await _sb.from('comments').update({'text': text}).eq('id', commentId);
   }

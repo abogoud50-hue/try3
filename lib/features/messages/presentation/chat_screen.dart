@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,6 +11,8 @@ import '../../../data/models/app_user.dart';
 import '../../../data/models/chat_message.dart';
 import '../../../data/providers.dart';
 import '../../../core/icons/app_icons.dart';
+import '../../../core/widgets/motion.dart';
+import '../../../core/widgets/drop.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.user});
@@ -26,6 +30,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _loading = true;
   bool _sending = false;
   RealtimeChannel? _channel;
+  RealtimeChannel? _typing;
+  Timer? _typingTimer;
+  bool _otherTyping = false;
+  DateTime _lastTypingSent = DateTime(0);
+
+  void _subscribeTyping(String me) {
+    final ids = [me, widget.user.id]..sort();
+    _typing = Supabase.instance.client
+        .channel('typing-${ids.join('-')}')
+        .onBroadcast(
+          event: 'typing',
+          callback: (p) {
+            if (!mounted || p['from'] != widget.user.id) return;
+            _typingTimer?.cancel();
+            _typingTimer = Timer(const Duration(seconds: 3), () {
+              if (mounted) setState(() => _otherTyping = false);
+            });
+            setState(() => _otherTyping = true);
+            _toBottom();
+          },
+        )
+        .subscribe();
+  }
+
+  void _notifyTyping(String text) {
+    final now = DateTime.now();
+    if (text.trim().isEmpty ||
+        now.difference(_lastTypingSent).inMilliseconds < 2000) {
+      return;
+    }
+    _lastTypingSent = now;
+    _typing?.sendBroadcastMessage(
+        event: 'typing',
+        payload: {'from': ref.read(currentUserProvider).id});
+  }
 
   @override
   void initState() {
@@ -38,6 +77,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void dispose() {
     final ch = _channel;
     if (ch != null) Supabase.instance.client.removeChannel(ch);
+    final typing = _typing;
+    if (typing != null) Supabase.instance.client.removeChannel(typing);
+    _typingTimer?.cancel();
     _ctrl.dispose();
     _scroll.dispose();
     super.dispose();
@@ -47,6 +89,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (!SupabaseConfig.isConfigured) return;
     final me = ref.read(currentUserProvider).id;
     if (me.isEmpty) return;
+    _subscribeTyping(me);
     _channel = Supabase.instance.client
         .channel('chat-$me-${widget.user.id}')
         .onPostgresChanges(
@@ -59,7 +102,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             value: me,
           ),
           callback: (p) {
-            if (p.newRecord['sender_id'] == widget.user.id) _load();
+            if (p.newRecord['sender_id'] == widget.user.id) {
+              _typingTimer?.cancel();
+              if (mounted) setState(() => _otherTyping = false);
+              _load();
+            }
           },
         )
         .subscribe();
@@ -129,7 +176,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         children: [
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const SkeletonList()
                 : _msgs.isEmpty
                     ? Center(
                         child: Text('ابدأ المحادثة',
@@ -173,6 +220,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         },
                       ),
           ),
+          if (_otherTyping)
+            const Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: TypingDrops(),
+              ),
+            ),
           SafeArea(
             top: false,
             child: Padding(
@@ -182,6 +237,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _ctrl,
+                      onChanged: _notifyTyping,
                       maxLength: 1000,
                       decoration: const InputDecoration(
                         hintText: 'اكتب رسالة...',
@@ -190,10 +246,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       onSubmitted: (_) => _send(),
                     ),
                   ),
-                  IconButton(
-                    onPressed: _sending ? null : _send,
-                    icon: const AppIcon(Icons.send_rounded),
-                  ),
+                  FlyingSendButton(controller: _ctrl, onPressed: _sending ? null : _send),
                 ],
               ),
             ),

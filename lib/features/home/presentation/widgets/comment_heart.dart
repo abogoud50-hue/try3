@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +6,7 @@ import '../../../../core/icons/app_icons.dart';
 import '../../../../core/reactions.dart';
 import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/arabic_numbers.dart';
+import '../../../../core/widgets/app_fog.dart';
 
 const double _kItem = 44;
 const double _kGap = 6;
@@ -285,14 +285,7 @@ class _CommentMenu {
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
               duration: const Duration(milliseconds: 180),
-              builder: (_, t, __) => BackdropFilter(
-                filter: ui.ImageFilter.blur(
-                    sigmaX: 0.01 + 2.2 * t, sigmaY: 0.01 + 2.2 * t),
-                child: ColoredBox(
-                  color: theme.scaffoldBackgroundColor
-                      .withAlpha((60 * t).round()),
-                ),
-              ),
+              builder: (_, t, __) => AppFog(t: t),
             ),
           ),
         ),

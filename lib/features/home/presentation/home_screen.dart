@@ -11,6 +11,7 @@ import 'widgets/composer_card.dart';
 import 'widgets/post_card.dart';
 import 'widgets/stories_row.dart';
 import 'widgets/top_bar_actions.dart';
+import '../../../core/widgets/motion.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -85,7 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               loading: () => const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 64),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: SizedBox(height: 420, child: SkeletonList()),
                 ),
               ),
               error: (e, _) => SliverToBoxAdapter(

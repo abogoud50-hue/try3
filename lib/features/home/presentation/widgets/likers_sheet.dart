@@ -11,6 +11,8 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/models/post.dart';
 import '../../../../data/providers.dart';
+import '../../../../core/widgets/loop_tabs.dart';
+import '../../../../core/widgets/drop.dart';
 
 Future<void> showLikersSheet(BuildContext context, String postId) {
   return showModalBottomSheet<void>(
@@ -80,34 +82,8 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
   }
 
   /// نفس شكل شريحة «معاينة قصتي» والخصوصية: حدّ وتدوير ٢٠ وحشو واسع.
-  /// غير متابَع: ممتلئة بلون التطبيق. متابَع: شفافة بحدّ ونص بلون التطبيق.
-  Widget _followChip(bool following, VoidCallback onTap) {
-    final c = context.colors.primary;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-          decoration: BoxDecoration(
-            color: following ? context.colors.surface : c,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: following ? c.withAlpha(150) : c),
-          ),
-          child: Text(
-            following ? 'أتابع' : 'متابعة',
-            style: TextStyle(
-              color: following ? c : context.colors.onPrimary,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _followChip(bool following, VoidCallback onTap) => DropFollowButton(
+      following: following, onTap: onTap, width: 64, height: 26);
 
   Widget _row(PostLiker l, String myId) {
     final u = l.user;
@@ -257,7 +233,7 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
           }),
           const SizedBox(height: 4),
           Expanded(
-            child: TabBarView(
+            child: LoopTabBarView(
               children: [
                 list(all),
                 for (final k in order)

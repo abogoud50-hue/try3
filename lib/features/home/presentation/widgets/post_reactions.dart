@@ -12,6 +12,7 @@ import '../../../../core/theme/theme_x.dart';
 import '../../../../core/utils/arabic_numbers.dart';
 import '../../../../data/models/post.dart';
 import 'likers_sheet.dart';
+import '../../../../core/widgets/app_fog.dart';
 
 const double _kItem = 44;
 const double _kGap = 6;
@@ -185,12 +186,7 @@ class _ReactionAreaState extends State<ReactionArea> {
         onTap: () => Navigator.pop(ctx),
         child: Stack(children: [
           Positioned.fill(
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-              child: ColoredBox(
-                  color:
-                      Theme.of(ctx).scaffoldBackgroundColor.withAlpha(140)),
-            ),
+            child: const AppFog(),
           ),
           Positioned.fromRect(
               rect: rect, child: RawImage(image: img, fit: BoxFit.fill)),
@@ -416,14 +412,7 @@ class _MenuCtl {
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
               duration: const Duration(milliseconds: 200),
-              builder: (_, t, __) => BackdropFilter(
-                filter: ui.ImageFilter.blur(
-                    sigmaX: 0.01 + 7 * t, sigmaY: 0.01 + 7 * t),
-                child: ColoredBox(
-                  color: theme.scaffoldBackgroundColor
-                      .withAlpha((140 * t).round()),
-                ),
-              ),
+              builder: (_, t, __) => AppFog(t: t),
             ),
           ),
         ),

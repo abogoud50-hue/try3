@@ -17,6 +17,8 @@ import '../../../../data/providers.dart';
 import 'story_composer_screen.dart';
 import 'story_privacy_sheet.dart';
 import 'story_style.dart';
+import 'comment_options_menu.dart';
+import '../../../../core/widgets/motion.dart';
 
 const _storySeconds = 6;
 
@@ -191,6 +193,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   int _i = 0;
   int _holds = 0;
   bool _optionsOpen = false;
+  OptionsMenuCtl? _menu;
   final _reply = TextEditingController();
   final _replyFocus = FocusNode();
   final Set<String> _marked = {};
@@ -240,6 +243,11 @@ class _GroupPageState extends ConsumerState<_GroupPage>
 
   @override
   void dispose() {
+    final m = _menu;
+    if (m != null) {
+      m.entry.remove();
+      m.dispose();
+    }
     _reply.dispose();
     _replyFocus.dispose();
     _ac.dispose();
@@ -534,60 +542,98 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     });
   }
 
-  /// خيارات القصة: شرائح جانب بعض تحت زر القائمة (بشكل شرائح قصتي).
-  Future<void> _showOptions() async {
+  /// خيارات القصة: ضغطة أو ضغطتان، أو ضغط مطوّل ثم سحب وإفلات.
+  void _showOptions({Offset? dragFrom}) {
+    if (_menu != null) return;
     final box = _menuKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
     final items = widget.isOwn
-        ? const [
+        ? [
             // الترتيب من جهة الزر: حذف ثم خصوصية ثم إضافة.
-            _OptItem('delete', Icons.delete_outline_rounded, 'حذف'),
-            _OptItem('privacy', Icons.lock_outline_rounded, 'الخصوصية'),
-            _OptItem('add', Icons.add_circle_outline_rounded, 'إضافة قصة'),
+            OptionItem(Icons.delete_outline_rounded, 'حذف', _delete,
+                danger: true),
+            OptionItem(Icons.lock_outline_rounded, 'الخصوصية', _privacy),
+            OptionItem(
+                Icons.add_circle_outline_rounded, 'إضافة قصة', _addStory),
           ]
         : [
-            _OptItem('hide', Icons.visibility_off_outlined,
-                'إخفاء قصص ${widget.group.user.firstName}'),
+            OptionItem(Icons.visibility_off_outlined,
+                'إخفاء قصص ${widget.group.user.firstName}', _hideUser),
           ];
-    final onLeft = rect.center.dx < MediaQuery.sizeOf(context).width / 2;
+    final screen = MediaQuery.sizeOf(context).width;
+    final onLeft = rect.center.dx < screen / 2;
+    final widths = [
+      for (final it in items) optionChipWidth(context, [it])
+    ];
+    final total =
+        widths.fold(0.0, (a, b) => a + b) + 6 * (widths.length - 1);
+    // جانب الزر إن اتّسع، وإلا تحته.
+    final beside = total <= (onLeft ? screen - rect.right : rect.left) - 8;
+    final top = beside ? rect.center.dy - 15 : rect.bottom + 4;
+    var x = onLeft
+        ? (beside ? rect.right : 8.0)
+        : (beside ? rect.left : screen - 8);
+    final rects = <Rect>[];
+    for (final w in widths) {
+      rects.add(Rect.fromLTWH(onLeft ? x : x - w, top, w, 30));
+      x += (onLeft ? 1 : -1) * (w + 6);
+    }
+    final openedAt = DateTime.now();
+    final color = Theme.of(context).colorScheme.onSurface;
+    final menu = OptionsMenuCtl(
+      tileRect: rect,
+      image: null,
+      focus: Center(child: AppIcon(Icons.more_vert_rounded, color: color)),
+      rects: rects,
+      items: items,
+      start: dragFrom ?? rect.center,
+      dragging: dragFrom != null,
+      onSelect: _selectOption,
+      onClose: () {
+        // اللمسة الثانية من الضغط المزدوج لا تغلق القائمة.
+        if (DateTime.now().difference(openedAt).inMilliseconds > 350) {
+          _closeOptions();
+        }
+      },
+    );
+    _menu = menu;
+    menu.entry = OverlayEntry(builder: menu.build);
+    Overlay.of(context, rootOverlay: true).insert(menu.entry);
+    HapticFeedback.mediumImpact();
     // يُخفى الاسم مؤقتاً كي لا تتراكب الشرائح فوقه.
     setState(() => _optionsOpen = true);
     _hold();
-    final v = await showGeneralDialog<String>(
-      context: context,
-      useRootNavigator: true,
-      barrierDismissible: true,
-      barrierLabel: 'إغلاق',
-      barrierColor: Colors.black.withAlpha(40),
-      transitionDuration: const Duration(milliseconds: 160),
-      pageBuilder: (ctx, _, __) =>
-          _StoryOptionsRow(button: rect, items: items),
-      transitionBuilder: (_, anim, __, child) {
-        final t = CurvedAnimation(parent: anim, curve: Curves.easeOut);
-        return FadeTransition(
-          opacity: t,
-          child: SlideTransition(
-            position: Tween(
-                    begin: Offset(onLeft ? -0.08 : 0.08, 0), end: Offset.zero)
-                .animate(t),
-            child: child,
-          ),
-        );
-      },
-    );
+  }
+
+  void _closeOptions() {
+    final m = _menu;
+    if (m == null) return;
+    _menu = null;
+    m.entry.remove();
+    WidgetsBinding.instance.addPostFrameCallback((_) => m.dispose());
     if (!mounted) return;
     setState(() => _optionsOpen = false);
     _release();
-    switch (v) {
-      case 'delete':
-        _delete();
-      case 'add':
-        _addStory();
-      case 'privacy':
-        _privacy();
-      case 'hide':
-        _hideUser();
+  }
+
+  void _selectOption(int i) {
+    final m = _menu;
+    if (m == null) return;
+    final item = m.items[i];
+    _closeOptions();
+    item.onTap();
+  }
+
+  void _optionsDragEnd(LongPressEndDetails d) {
+    final m = _menu;
+    if (m == null) return;
+    m.dragging = false;
+    final hot = m.hot.value;
+    if (hot != null) {
+      _selectOption(hot);
+    } else if ((d.globalPosition - m.start).distance > 45) {
+      _closeOptions();
     }
   }
 
@@ -709,7 +755,13 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     final theme = Theme.of(context);
     final fg = theme.colorScheme.onSurface;
 
-    return ColoredBox(
+    return PopScope(
+      canPop: !_optionsOpen,
+      // ignore: deprecated_member_use
+      onPopInvoked: (didPop) {
+        if (!didPop) _closeOptions();
+      },
+      child: ColoredBox(
       color: theme.scaffoldBackgroundColor,
       child: Stack(
         children: [
@@ -838,10 +890,21 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                             ),
                           ),
                         ),
-                        IconButton(
+                        GestureDetector(
                           key: _menuKey,
-                          icon: AppIcon(Icons.more_vert_rounded, color: fg),
-                          onPressed: _showOptions,
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _showOptions,
+                          onLongPressStart: (d) =>
+                              _showOptions(dragFrom: d.globalPosition),
+                          onLongPressMoveUpdate: (d) =>
+                              _menu?.move(d.globalPosition),
+                          onLongPressEnd: _optionsDragEnd,
+                          child: SizedBox.square(
+                            dimension: 48,
+                            child: Center(
+                                child: AppIcon(Icons.more_vert_rounded,
+                                    color: fg)),
+                          ),
                         ),
                         IconButton(
                           icon: AppIcon(Icons.close_rounded, color: fg),
@@ -884,44 +947,64 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                           ),
                         ),
                       )
-                    : Center(
-                        child: FractionallySizedBox(
-                          widthFactor: 0.7,
-                          child: TextField(
-                            controller: _reply,
-                            focusNode: _replyFocus,
-                            maxLength: 500,
-                            textAlign: TextAlign.center,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => _sendReply(),
-                            cursorColor: fg,
-                            style: TextStyle(color: fg, fontSize: 13),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              filled: false,
-                              counterText: '',
-                              hintText: 'اكتب رداً...',
-                              hintStyle: TextStyle(color: fg.withAlpha(150)),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 8),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(20),
-                                borderSide:
-                                    BorderSide(color: fg.withAlpha(70)),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(20),
-                                borderSide:
-                                    BorderSide(color: fg.withAlpha(150)),
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Row(
+                          // يبقى زر الإرسال أسفل الحقل حين يرتفع.
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _reply,
+                                focusNode: _replyFocus,
+                                maxLength: 500,
+                                minLines: 1,
+                                maxLines: 6,
+                                keyboardType: TextInputType.text,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => _sendReply(),
+                                cursorColor: fg,
+                                style: TextStyle(
+                                    color: fg,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  filled: false,
+                                  counterText: '',
+                                  hintText: 'اكتب رداً...',
+                                  hintStyle: TextStyle(
+                                      color: fg.withAlpha(170),
+                                      fontWeight: FontWeight.w700),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 11),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(22),
+                                    borderSide: BorderSide(
+                                        color: fg.withAlpha(110), width: 2),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(22),
+                                    borderSide: BorderSide(
+                                        color: fg.withAlpha(180), width: 2),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            const SizedBox(width: 4),
+                            FlyingSendButton(
+                              controller: _reply,
+                              onPressed: _sendReply,
+                              color: fg,
+                            ),
+                          ],
                         ),
                       ),
               ),
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1003,90 +1086,6 @@ class _ViewersSheetState extends ConsumerState<_ViewersSheet> {
           ),
         ],
       ),
-    );
-  }
-}
-
-
-class _OptItem {
-  const _OptItem(this.value, this.icon, this.label);
-
-  final String value;
-  final IconData icon;
-  final String label;
-}
-
-/// صف خيارات القصة: على مستوى زر القائمة وإلى جانبه، وأول خيار أقرب إليه.
-class _StoryOptionsRow extends StatelessWidget {
-  const _StoryOptionsRow({required this.button, required this.items});
-
-  final Rect button;
-  final List<_OptItem> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
-    final onLeft = button.center.dx < width / 2;
-    final side = onLeft ? Alignment.centerLeft : Alignment.centerRight;
-    return Stack(
-      children: [
-        Positioned(
-          top: button.center.dy - 15,
-          height: 30,
-          left: onLeft ? button.right : 8,
-          right: onLeft ? 8 : width - button.left,
-          child: Align(
-            alignment: side,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: side,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  textDirection:
-                      onLeft ? TextDirection.ltr : TextDirection.rtl,
-                  children: [
-                    for (var i = 0; i < items.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => Navigator.of(context).pop(items[i].value),
-                        child: Container(
-                          height: 30,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: cs.surface,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: cs.primary.withAlpha(150)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AppIcon(items[i].icon, size: 16, color: cs.primary),
-                              const SizedBox(width: 5),
-                              Text(
-                                items[i].label,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: cs.primary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +14,7 @@ import '../../../../data/providers.dart';
 import 'story_composer_screen.dart';
 import 'story_viewer.dart';
 import '../../../../core/icons/app_icons.dart';
+import '../../../../core/widgets/app_fog.dart';
 
 class StoriesRow extends ConsumerWidget {
   const StoriesRow({super.key});
@@ -162,7 +162,20 @@ class _StoryBubble extends StatefulWidget {
   State<_StoryBubble> createState() => _StoryBubbleState();
 }
 
-class _StoryBubbleState extends State<_StoryBubble> {
+class _StoryBubbleState extends State<_StoryBubble>
+    with SingleTickerProviderStateMixin {
+  late final _spin = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 650));
+
+  /// تدور الحلقة متقطّعة ثم تلتحم وتُفتح القصة.
+  Future<void> _tap() async {
+    if (_spin.isAnimating) return;
+    if (!widget.isOwn || widget.hasStory) {
+      await _spin.forward(from: 0).orCancel.catchError((_) {});
+    }
+    if (mounted) widget.onTap();
+  }
+
   final _circleKey = GlobalKey();
   bool _menuOpen = false;
   _MenuCtl? _ctl;
@@ -177,6 +190,7 @@ class _StoryBubbleState extends State<_StoryBubble> {
         hasStory: widget.hasStory,
         seen: widget.seen,
         showPlus: showPlus,
+        spin: _spin,
       );
 
   void _openMenu({bool drag = false}) {
@@ -210,7 +224,6 @@ class _StoryBubbleState extends State<_StoryBubble> {
           items: items,
           ctl: ctl,
           circle: circle,
-          blur: widget.isOwn ? 1.6 : 8,
           onClose: _close,
           onSelect: _select,
         ),
@@ -241,6 +254,7 @@ class _StoryBubbleState extends State<_StoryBubble> {
   @override
   void dispose() {
     _removeMenu();
+    _spin.dispose();
     super.dispose();
   }
 
@@ -290,8 +304,8 @@ class _StoryBubbleState extends State<_StoryBubble> {
       onLongPress: own ? null : _openMenu,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: widget.onTap,
-        onDoubleTap: own ? () => _openMenu() : widget.onTap,
+        onTap: _tap,
+        onDoubleTap: own ? () => _openMenu() : _tap,
         child: SizedBox(
           width: 68,
           child: Column(
@@ -322,7 +336,10 @@ class _StoryCircle extends StatelessWidget {
     required this.hasStory,
     required this.seen,
     required this.showPlus,
+    required this.spin,
   });
+
+  final Animation<double> spin;
 
   final AppUser user;
   final bool isOwn;
@@ -336,12 +353,20 @@ class _StoryCircle extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Container(
+        AnimatedBuilder(
+          animation: spin,
+          builder: (_, child) {
+            final moving = spin.value > 0 && spin.value < 1;
+            return CustomPaint(
+              painter: moving ? _RingPainter(spin.value) : null,
+              child: Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: ((!isOwn || hasStory) && !seen) ? AppColors.warm : null,
-            border: ((isOwn && !hasStory) || seen)
+            gradient: (!moving && (!isOwn || hasStory) && !seen)
+                ? AppColors.warm
+                : null,
+            border: (!moving && ((isOwn && !hasStory) || seen))
                 ? Border.all(
                     color: seen
                         ? Theme.of(context).colorScheme.onSurface.withAlpha(70)
@@ -349,6 +374,11 @@ class _StoryCircle extends StatelessWidget {
                     width: 2)
                 : null,
           ),
+                // عند الحركة يبقى الحجم ثابتاً رغم غياب الإطار.
+                child: child,
+              ),
+            );
+          },
           child: Container(
             padding: const EdgeInsets.all(3),
             decoration:
@@ -374,6 +404,32 @@ class _StoryCircle extends StatelessWidget {
       ],
     );
   }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.t);
+
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(1.5);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..shader = AppColors.warm.createShader(rect);
+    final turn = Curves.easeInOutCubic.transform(t) * 2 * math.pi;
+    const n = 10;
+    const step = 2 * math.pi / n;
+    final sweep = step * (0.25 + 0.75 * t * t);
+    for (var i = 0; i < n; i++) {
+      canvas.drawArc(rect, turn + i * step, sweep, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.t != t;
 }
 
 class _MenuItem {
@@ -475,12 +531,10 @@ class _OwnStoryMenu extends StatelessWidget {
     required this.items,
     required this.ctl,
     required this.circle,
-    required this.blur,
     required this.onClose,
     required this.onSelect,
   });
 
-  final double blur;
   final VoidCallback onClose;
   final void Function(int) onSelect;
   final Rect circleRect;
@@ -497,10 +551,7 @@ class _OwnStoryMenu extends StatelessWidget {
           child: Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) => onClose(),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: ColoredBox(color: Colors.black.withAlpha(18)),
-            ),
+            child: const AppFog(),
           ),
         ),
         // الدائرة نفسها ضمن التركيز (واضحة فوق الضباب)، بلا +

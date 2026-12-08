@@ -6,6 +6,7 @@ import '../../data/models/app_notification.dart';
 import '../../data/models/app_user.dart';
 import '../../data/providers.dart';
 import '../config/supabase_config.dart';
+import '../widgets/drop.dart';
 
 final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -22,6 +23,8 @@ class LiveNotifications extends ConsumerStatefulWidget {
 class _LiveNotificationsState extends ConsumerState<LiveNotifications> {
   RealtimeChannel? _channel;
   RealtimeChannel? _msgChannel;
+  String? _banner;
+  int _bannerId = 0;
 
   @override
   void initState() {
@@ -97,18 +100,11 @@ class _LiveNotificationsState extends ConsumerState<LiveNotifications> {
     } catch (_) {}
     if (!mounted) return;
 
-    rootMessengerKey.currentState
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 4),
-          content: Text(
-            notificationSentence(notificationTypeFrom(rec['type']), name,
-                female: female),
-          ),
-        ),
-      );
+    setState(() {
+      _bannerId++;
+      _banner = notificationSentence(notificationTypeFrom(rec['type']), name,
+          female: female);
+    });
   }
 
   @override
@@ -122,5 +118,16 @@ class _LiveNotificationsState extends ConsumerState<LiveNotifications> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (_banner != null)
+            DropBanner(
+              key: ValueKey(_bannerId),
+              text: _banner!,
+              onDone: () => setState(() => _banner = null),
+            ),
+        ],
+      );
 }

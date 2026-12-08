@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/icons/app_icons.dart';
 import '../../../../core/theme/theme_x.dart';
+import '../../../../core/widgets/app_fog.dart';
 
 const double _chipH = 30;
 const double _chipGap = 6;
@@ -72,7 +73,11 @@ class OptionsMenuCtl {
     required this.dragging,
     required this.onSelect,
     required this.onClose,
+    this.focus,
   });
+
+  /// عنصر يبقى واضحاً فوق الضباب بدل لقطة [image].
+  final Widget? focus;
 
   final Rect tileRect;
   final ui.Image? image;
@@ -106,7 +111,6 @@ class OptionsMenuCtl {
   }
 
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Stack(
       children: [
         // ضباب خفيف؛ لمسة خارج الشرائح تغلق القائمة
@@ -117,14 +121,7 @@ class OptionsMenuCtl {
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
               duration: const Duration(milliseconds: 180),
-              builder: (_, t, __) => BackdropFilter(
-                filter: ui.ImageFilter.blur(
-                    sigmaX: 0.01 + 3 * t, sigmaY: 0.01 + 3 * t),
-                child: ColoredBox(
-                  color: theme.scaffoldBackgroundColor
-                      .withAlpha((90 * t).round()),
-                ),
-              ),
+              builder: (_, t, __) => AppFog(t: t),
             ),
           ),
         ),
@@ -136,6 +133,9 @@ class OptionsMenuCtl {
               child: RawImage(image: image, fit: BoxFit.fill),
             ),
           ),
+        if (focus != null)
+          Positioned.fromRect(
+              rect: tileRect, child: IgnorePointer(child: focus)),
         for (var i = 0; i < items.length; i++)
           Positioned.fromRect(
             rect: rects[i],

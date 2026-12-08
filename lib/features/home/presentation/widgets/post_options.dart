@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +11,7 @@ import '../../../profile/application/my_posts_notifier.dart';
 import '../../application/feed_notifier.dart';
 import '../../../../core/theme/theme_x.dart';
 import 'post_actions.dart';
+import '../../../../core/widgets/app_fog.dart';
 
 /// معرّف المنشور المفتوحة خياراته: يُخفى اسمه ووقته كي لا يحدث تراكب.
 final _openPost = ValueNotifier<String?>(null);
@@ -115,13 +115,7 @@ class _PostMoreButtonState extends State<PostMoreButton> {
               builder: (_, hot, __) => Stack(children: [
                 // نفس ضبابية قائمة التفاعلات
                 Positioned.fill(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-                    child: ColoredBox(
-                        color: Theme.of(ctx)
-                            .scaffoldBackgroundColor
-                            .withAlpha(140)),
-                  ),
+                  child: const AppFog(),
                 ),
                 for (var i = 0; i < _items.length; i++)
                   Positioned.fromRect(
@@ -284,34 +278,7 @@ Future<void> _runPostAction(
       }
     case 'report':
       if (!context.mounted) return;
-      const reasons = [
-        'محتوى مسيء أو كراهية',
-        'تحرّش أو تنمّر',
-        'رسائل مزعجة أو إعلانات',
-        'معلومات مضلّلة',
-        'سبب آخر',
-      ];
-      final reason = await showModalBottomSheet<String>(
-        useRootNavigator: true,
-        context: context,
-        showDragHandle: true,
-        builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text('سبب الإبلاغ',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              ),
-              for (final r in reasons)
-                ListTile(title: Text(r), onTap: () => Navigator.pop(ctx, r)),
-            ],
-          ),
-        ),
-      );
+      final reason = await pickReportReason(context);
       if (reason == null) return;
       try {
         await container.read(postRepositoryProvider).reportPost(post.id, reason);
@@ -352,4 +319,36 @@ Future<void> _runPostAction(
         toast('تعذّر حذف المنشور');
       }
   }
+}
+
+/// ورقة اختيار سبب الإبلاغ (للمنشورات والتعليقات).
+Future<String?> pickReportReason(BuildContext context) async {
+      const reasons = [
+        'محتوى مسيء أو كراهية',
+        'تحرّش أو تنمّر',
+        'رسائل مزعجة أو إعلانات',
+        'معلومات مضلّلة',
+        'سبب آخر',
+      ];
+      return showModalBottomSheet<String>(
+        useRootNavigator: true,
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('سبب الإبلاغ',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              ),
+              for (final r in reasons)
+                ListTile(title: Text(r), onTap: () => Navigator.pop(ctx, r)),
+            ],
+          ),
+        ),
+      );
 }

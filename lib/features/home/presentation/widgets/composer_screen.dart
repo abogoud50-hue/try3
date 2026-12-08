@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +14,7 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/providers.dart';
 import '../../application/feed_notifier.dart';
+import '../../../../core/widgets/app_fog.dart';
 
 /// يفتح صفحة إنشاء المنشور بكامل الشاشة.
 Future<void> openComposer(BuildContext context) {
@@ -222,7 +222,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       context: context,
       barrierDismissible: true,
       barrierLabel: 'إغلاق',
-      barrierColor: Colors.black.withAlpha(40),
+      barrierColor: Colors.transparent,
       transitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (ctx, _, __) {
         final keys = [
@@ -235,13 +235,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => Navigator.of(ctx).pop(),
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                    sigmaX: AppStudio.config.value.dbl('privacyBlur'),
-                    sigmaY: AppStudio.config.value.dbl('privacyBlur'),
-                  ),
-                  child: const SizedBox.expand(),
-                ),
+                child: const AppFog(),
               ),
             ),
             Positioned(

@@ -11,6 +11,8 @@ import '../../../data/models/app_user.dart';
 import '../../../data/providers.dart';
 import '../../home/application/feed_notifier.dart';
 import '../../profile/presentation/friend_requests_screen.dart';
+import '../../../core/widgets/loop_tabs.dart';
+import '../../../core/widgets/drop.dart';
 
 /// شاشة الطلبات: قسم «المتابعات» (مع رد المتابعة) وقسم «طلبات الصداقة»
 /// (قبول / رفض). ظهور كل قسم يتحكم به استوديو التخصيص.
@@ -49,7 +51,7 @@ class RequestsScreen extends ConsumerWidget {
               title: const Text('الطلبات'),
               bottom: tabs.length > 1 ? TabBar(tabs: tabs) : null,
             ),
-            body: TabBarView(children: views),
+            body: LoopTabBarView(children: views),
           ),
         );
       },
@@ -132,23 +134,10 @@ class _FollowersListState extends ConsumerState<_FollowersList> {
                     subtitle: !kShowHandle ? null : Text('@${u.handle}',
                         textDirection: TextDirection.ltr,
                         textAlign: TextAlign.start),
-                    trailing: followed
-                        ? OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(92, 38)),
-                            onPressed: busy ? null : () => _toggle(u, false),
-                            child: const Text('تتابعه'),
-                          )
-                        : FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(92, 38),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: busy ? null : () => _toggle(u, true),
-                            child: const Text('رد المتابعة'),
-                          ),
+                    trailing: DropFollowButton(
+          following: followed,
+          onTap: busy ? null : () => _toggle(u, !followed),
+        ),
                   );
                 },
               ),

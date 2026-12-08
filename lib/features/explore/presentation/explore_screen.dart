@@ -12,6 +12,7 @@ import '../../../data/models/trending_topic.dart';
 import '../../../data/providers.dart';
 import '../../home/application/feed_notifier.dart';
 import '../../../core/icons/app_icons.dart';
+import '../../../core/widgets/drop.dart';
 
 const _categories = [
   'للجميع',
@@ -129,26 +130,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 ),
                 subtitle: !kShowHandle ? null : Text('@${user.handle}',
                     textDirection: TextDirection.ltr),
-                trailing: followed
-                    ? OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(92, 38),
-                        ),
-                        onPressed: () =>
-                            _toggle(user.id, false),
-                        child: const Text('تتابعه'),
-                      )
-                    : FilledButton(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(92, 38),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: () =>
-                            _toggle(user.id, true),
-                        child: const Text('تابِع'),
-                      ),
+                trailing: DropFollowButton(
+          following: followed,
+          onTap: () => _toggle(user.id, !followed),
+        ),
               );
             },
           ),

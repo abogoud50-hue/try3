@@ -9,6 +9,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/post_content.dart' show showImageViewer;
+import '../../../core/widgets/app_fog.dart';
 
 const kProfileMonths = [
   'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
@@ -146,10 +147,7 @@ class _CoverMenu extends StatelessWidget {
           child: Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) => Navigator.of(context).pop(),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 1.6, sigmaY: 1.6),
-              child: ColoredBox(color: Colors.black.withAlpha(18)),
-            ),
+            child: const AppFog(),
           ),
         ),
         for (var i = 0; i < items.length; i++)
@@ -500,6 +498,7 @@ class ProfileTabsBar extends StatelessWidget {
         builder: (context, pos, _) => SlidingPillBar(
           position: pos,
           onTap: onChanged,
+          pillWidth: 92,
           labels: [
             (_) => const Text('الكل'),
             (_) => const Text('الصور'),
@@ -516,8 +515,11 @@ class SlidingPillBar extends StatelessWidget {
     required this.position,
     required this.labels,
     required this.onTap,
+    this.pillWidth,
   });
 
+  /// عرض ثابت للحبّة: تلتصق الكلمات بطرفي الشريط.
+  final double? pillWidth;
   final double position;
   final List<WidgetBuilder> labels;
   final ValueChanged<int> onTap;
@@ -538,8 +540,10 @@ class SlidingPillBar extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional(
                 n < 2 ? 0 : -1 + 2 * position / (n - 1), 0),
-            child: FractionallySizedBox(
-              widthFactor: 1 / n,
+            child: _PillSlot(
+              width: pillWidth,
+              child: FractionallySizedBox(
+              widthFactor: pillWidth == null ? 1 / n : null,
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -547,12 +551,16 @@ class SlidingPillBar extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
               ),
+              ),
             ),
           ),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               for (var i = 0; i < n; i++)
-                Expanded(
+                _PillSlot(
+                  width: pillWidth,
+                  expand: true,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onTap(i),
@@ -581,7 +589,21 @@ class SlidingPillBar extends StatelessWidget {
   }
 }
 
-/// تبديل تبويبين بالتمرير الأفقي: المحتوى يتبع الإصبع ثم ينزلق التالي.
+class _PillSlot extends StatelessWidget {
+  const _PillSlot({required this.width, required this.child, this.expand = false});
+
+  final double? width;
+  final bool expand;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (width != null) return SizedBox(width: width, child: child);
+    return expand ? Expanded(child: child) : child;
+  }
+}
+
+/// تبديل تبويبين بالتمرير الأفقي: المحتوى ثابت في مكانه.
 class SwipeTabs extends StatefulWidget {
   const SwipeTabs({
     super.key,
@@ -600,53 +622,30 @@ class SwipeTabs extends StatefulWidget {
 
 class _SwipeTabsState extends State<SwipeTabs> {
   double _drag = 0;
-  double _from = 0; // جهة دخول المحتوى الجديد
-
-  /// +1 إن كان التبويب التالي يأتي بالسحب نحو اليمين (واجهة عربية).
-  double get _sign =>
-      Directionality.of(context) == TextDirection.rtl ? 1 : -1;
-
-  @override
-  void didUpdateWidget(SwipeTabs old) {
-    super.didUpdateWidget(old);
-    if (old.index != widget.index) {
-      _from = (widget.index > old.index ? -1 : 1) * _sign;
-      _drag = 0;
-    }
-  }
 
   void _end(DragEndDetails d) {
     final v = d.primaryVelocity ?? 0;
     final move = v.abs() > 300 ? v : (_drag.abs() > 70 ? _drag : 0.0);
-    final next = widget.index + (move * _sign > 0 ? 1 : -1);
-    if (move != 0 && next >= 0 && next <= 1) widget.onChanged(next);
-    setState(() => _drag = 0);
+    _drag = 0;
+    if (move == 0) return;
+    final sign = Directionality.of(context) == TextDirection.rtl ? 1 : -1;
+    // بعد آخر تبويب نعود إلى الأول.
+    widget.onChanged((widget.index + (move * sign > 0 ? 1 : -1)) % 2);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragUpdate: (d) => setState(() => _drag += d.delta.dx),
-      onHorizontalDragEnd: _end,
-      onHorizontalDragCancel: () => setState(() => _drag = 0),
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(widget.index),
-        tween: Tween(begin: _from, end: 0),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        builder: (_, t, child) => Transform.translate(
-          offset: Offset(t * width + _drag * 0.6, 0),
-          child: child,
-        ),
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) => _drag = 0,
+        onHorizontalDragUpdate: (d) => _drag += d.delta.dx,
+        onHorizontalDragEnd: _end,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 320),
+          // ارتفاع أدنى بحجم الشاشة كي لا يقفز التمرير عند التبديل.
+          constraints:
+              BoxConstraints(minHeight: MediaQuery.sizeOf(context).height),
           child: Column(children: widget.children),
         ),
-      ),
-    );
-  }
+      );
 }
 
 /// موزاييك الصور: كتل من ٣ صور (واحدة كبيرة + صغيرتان) يتبدّل جانبها.

@@ -29,6 +29,7 @@ import 'friend_requests_screen.dart';
 import 'privacy_screen.dart';
 import 'profile_widgets.dart';
 import '../../../core/icons/app_icons.dart';
+import '../../../core/widgets/motion.dart';
 
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -452,7 +453,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       loading: () => const [
         Padding(
           padding: EdgeInsets.all(40),
-          child: Center(child: CircularProgressIndicator()),
+          child: SizedBox(height: 330, child: SkeletonList(rows: 4)),
         ),
       ],
       error: (_, __) => [

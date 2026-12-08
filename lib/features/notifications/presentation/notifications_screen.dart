@@ -14,6 +14,7 @@ import '../../../data/providers.dart';
 import '../../home/presentation/widgets/comments_sheet.dart';
 import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../core/icons/app_icons.dart';
+import '../../../core/widgets/motion.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -47,7 +48,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       body: items.when(
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonList(),
         error: (e, _) => const Center(child: Text('تعذّر تحميل الإشعارات')),
         data: (list) => RefreshIndicator(
           onRefresh: () => ref.refresh(notificationsProvider.future),

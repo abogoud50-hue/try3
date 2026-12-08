@@ -9,6 +9,7 @@ import 'core/router/app_router.dart';
 import 'core/services/live_notifications.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/widgets/motion.dart';
 
 class SocialApp extends ConsumerWidget {
   const SocialApp({super.key});
@@ -33,6 +34,7 @@ class SocialApp extends ConsumerWidget {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: themeMode,
+        themeAnimationDuration: Duration.zero,
         // العربية + اتجاه RTL تلقائياً
         locale: const Locale('ar'),
         supportedLocales: const [Locale('ar')],
@@ -43,7 +45,9 @@ class SocialApp extends ConsumerWidget {
         ],
         scaffoldMessengerKey: rootMessengerKey,
         builder: (context, child) =>
-            LiveNotifications(child: child ?? const SizedBox.shrink()),
+            ThemeReveal(
+                child: LiveNotifications(
+                    child: child ?? const SizedBox.shrink())),
         routerConfig: router,
       ),
       ),

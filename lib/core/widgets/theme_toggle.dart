@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app_studio.dart';
 import '../theme/theme_controller.dart';
 import '../icons/app_icons.dart';
+import 'motion.dart';
 
 /// زر تبديل المظهر (فاتح ☀️ / داكن 🌙) بحركة سلسة.
 /// كل مظهره (النمط، الحجم، ألوان الشمس والقمر والخلفية) يأتي من
@@ -51,8 +52,9 @@ class _ThemeToggleState extends State<ThemeToggle>
 
   void _toggle() {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    _go(dark ? 0.0 : 1.0); // استجابة فورية دون انتظار انتقال الثيم
-    ThemeController.set(dark ? ThemeMode.light : ThemeMode.dark);
+    final box = context.findRenderObject()! as RenderBox;
+    ThemeReveal.run(box.localToGlobal(box.size.center(Offset.zero)),
+        () => ThemeController.set(dark ? ThemeMode.light : ThemeMode.dark));
   }
 
   @override
