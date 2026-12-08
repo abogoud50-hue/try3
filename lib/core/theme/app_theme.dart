@@ -80,7 +80,7 @@ class AppTheme {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(cfg.dbl('dsRadiusM')),
           borderSide: BorderSide.none,
         ),
       ),
@@ -88,7 +88,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, 52),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(cfg.dbl('dsRadiusM')),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w800,
@@ -100,7 +100,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 46),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(cfg.dbl('dsRadiusS')),
           ),
           side: BorderSide(color: scheme.onSurface.withAlpha(40)),
           textStyle: textTheme.labelLarge?.copyWith(
@@ -111,14 +111,15 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(cfg.dbl('dsRadiusS')),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+              top: Radius.circular(cfg.dbl('dsRadiusL'))),
         ),
       ),
       dividerTheme: DividerThemeData(

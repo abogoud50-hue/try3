@@ -467,7 +467,7 @@ class _LockedCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
       decoration: BoxDecoration(
         border: Border.all(color: context.hairline),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(dsL),
       ),
       child: Column(
         children: [

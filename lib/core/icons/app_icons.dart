@@ -8,6 +8,7 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
+import '../theme/theme_x.dart';
 
 import '../../app_studio.dart';
 
@@ -228,7 +229,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                       height: 52,
                       decoration: BoxDecoration(
                         color: scheme.primary.withAlpha(24),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(dsS),
                       ),
                       child: Icon(current, size: 28, color: scheme.primary),
                     ),
@@ -305,7 +306,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                           return Tooltip(
                             message: key,
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(dsS),
                               onTap: () {
                                 AppStudio.update((x) =>
                                     x.ui['ic_${widget.origKey}'] = key);
@@ -313,7 +314,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                               },
                               child: Container(
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(dsS),
                                   color: on
                                       ? scheme.primary.withAlpha(30)
                                       : null,
@@ -400,13 +401,13 @@ class IconsTab extends StatelessWidget {
             children: [
               for (final s in g.value)
                 InkWell(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(dsS),
                   onTap: () => showIconPicker(context, s.icon),
                   child: Container(
                     width: 84,
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(dsS),
                       color: AppIcons.isOverridden(c, s.icon)
                           ? scheme.primary.withAlpha(24)
                           : null,

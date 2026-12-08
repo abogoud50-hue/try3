@@ -1,5 +1,6 @@
 import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/elastic.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app_studio.dart';
@@ -49,7 +50,21 @@ class RequestsScreen extends ConsumerWidget {
           child: Scaffold(
             appBar: AppBar(
               title: const Text('الطلبات'),
-              bottom: tabs.length > 1 ? TabBar(tabs: tabs) : null,
+              bottom: tabs.length > 1
+                  ? PreferredSize(
+                      preferredSize: const Size.fromHeight(56),
+                      child: Builder(
+                        builder: (ctx) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: ElasticControllerTabs(
+                            controller: DefaultTabController.of(ctx),
+                            labels: [for (final t in tabs) Text(t.text ?? '')],
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
             ),
             body: LoopTabBarView(children: views),
           ),

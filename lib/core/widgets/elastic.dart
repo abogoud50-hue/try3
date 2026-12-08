@@ -198,14 +198,18 @@ class _ElasticPainter extends CustomPainter {
     final span = elasticSpan(a, b, from == to ? 1 : t, k);
     final baseH = size.height;
     final h = baseH * (1 - span.squash);
-    final rect = Rect.fromLTRB(
-      span.left - pillW / 2,
-      (baseH - h) / 2,
-      span.right + pillW / 2,
-      (baseH + h) / 2,
-    );
+    // الحبّة تصدم بحافة الحاوية ولا تخرج منها: نقصّ الامتداد عند الحافة
+    // وتزداد ضغطاً عموديّاً بمقدار ما اصطدمت.
+    var left = span.left - pillW / 2;
+    var right = span.right + pillW / 2;
+    final hit = math.max(0.0, -left) + math.max(0.0, right - size.width);
+    left = math.max(0.0, left);
+    right = math.min(size.width, right);
+    final hh = baseH * (1 - span.squash) * (1 - (hit / 60).clamp(0.0, 0.12));
+    final rect = Rect.fromLTRB(left, (baseH - hh) / 2, right, (baseH + hh) / 2);
+    final h2 = hh;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(h / 2)),
+      RRect.fromRectAndRadius(rect, Radius.circular(h2 / 2)),
       Paint()..color = color,
     );
   }
@@ -289,4 +293,65 @@ class _ElasticTabsBarState extends State<ElasticTabsBar>
           height: widget.height,
         ),
       );
+}
+
+/// تبويبات مطاطية يقودها TabController (تتبع السحب والضغط معاً).
+class ElasticControllerTabs extends StatelessWidget {
+  const ElasticControllerTabs({
+    super.key,
+    required this.controller,
+    required this.labels,
+    this.track = true,
+    this.height = 44,
+    this.maxPillWidth,
+    this.fontSize,
+    this.margin = const EdgeInsets.symmetric(horizontal: 16),
+  });
+
+  final TabController controller;
+  final List<Widget> labels;
+  final bool track;
+  final double height;
+  final double? maxPillWidth, fontSize;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = labels.length;
+    return AnimatedBuilder(
+      animation: controller.animation!,
+      builder: (context, _) {
+        final p = controller.animation!.value;
+        final int from, to;
+        if (controller.indexIsChanging) {
+          from = controller.previousIndex;
+          to = controller.index;
+        } else {
+          from = controller.index;
+          to = from + (p >= from ? 1 : -1);
+        }
+        final t =
+            from == to ? 0.0 : ((p - from) / (to - from)).clamp(0.0, 1.0);
+        return ElasticTabBar(
+          count: n,
+          from: from.clamp(0, n - 1).toInt(),
+          to: to.clamp(0, n - 1).toInt(),
+          t: t.toDouble(),
+          labels: labels,
+          track: track,
+          height: height,
+          maxPillWidth: maxPillWidth,
+          fontSize: fontSize,
+          margin: margin,
+          onTap: (i) => controller.animateTo(i,
+              duration: Duration(
+                  milliseconds: AppStudio.config.value
+                      .dbl('moTabMs')
+                      .round()
+                      .clamp(200, 1600)),
+              curve: Curves.linear),
+        );
+      },
+    );
+  }
 }

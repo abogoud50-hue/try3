@@ -118,7 +118,7 @@ class UserAvatar extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [base, Color.lerp(base, AppColors.rose, 0.45)!],
+          colors: [base, Color.lerp(base, Colors.black, 0.25)!],
         ),
       ),
       child: Text(

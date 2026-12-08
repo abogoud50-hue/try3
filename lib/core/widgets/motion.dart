@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../app_studio.dart';
 import '../icons/app_icons.dart';
+import 'elastic.dart';
 import '../theme/theme_x.dart';
 
 /// زر إرسال: السهم وحده يطير إلى الجانب ثم يعود من الجهة الأخرى.
@@ -39,6 +41,9 @@ class _FlyingSendButtonState extends State<FlyingSendButton>
 
   @override
   Widget build(BuildContext context) {
+    _c.duration = Duration(
+        milliseconds:
+            AppStudio.config.value.dbl('moTabMs').round().clamp(200, 1600));
     final dir = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
     return IconButton(
       onPressed: widget.onPressed == null
@@ -184,7 +189,7 @@ class _SwipeToReplyState extends State<SwipeToReply> {
           ),
           AnimatedContainer(
             duration: Duration(milliseconds: _dragging ? 0 : 380),
-            curve: Curves.easeOutBack,
+            curve: ElasticCurve(2.6 * elasticStrength()),
             transform: Matrix4.translationValues(_dx, 0, 0),
             child: widget.child,
           ),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../theme/theme_x.dart';
 import 'package:flutter/rendering.dart';
 
 import '../icons/app_icons.dart';
@@ -322,9 +323,9 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
   Widget _controls(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Color(0xFF1C1C1C),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(dsL)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

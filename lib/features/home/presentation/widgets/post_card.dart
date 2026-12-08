@@ -327,7 +327,7 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(dsL),
       onTap: onTap,
       onLongPress: onLongPress,
       child: Padding(

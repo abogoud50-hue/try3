@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app_studio.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/tab_refresh.dart';
 import '../../../core/widgets/elastic.dart';
@@ -87,11 +87,11 @@ class MainShell extends ConsumerWidget {
       floatingActionButton: index == 0 && AppStudio.config.value.flag('showFab')
           ? DecoratedBox(
               decoration: BoxDecoration(
-                gradient: AppColors.brand,
+                gradient: context.brand,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.violet.withAlpha(90),
+                    color: Theme.of(context).colorScheme.primary.withAlpha(90),
                     blurRadius: 18,
                     offset: const Offset(0, 8),
                   ),
@@ -105,7 +105,8 @@ class MainShell extends ConsumerWidget {
                 highlightElevation: 0,
                 shape: const CircleBorder(),
                 onPressed: () => openComposer(context),
-                child: const AppIcon(Icons.edit_rounded, color: Colors.white),
+                child: AppIcon(Icons.edit_rounded,
+                    color: Theme.of(context).colorScheme.onPrimary),
               ),
             )
           : null,
@@ -115,6 +116,9 @@ class MainShell extends ConsumerWidget {
         bar: NavigationBar(
         backgroundColor: Colors.transparent,
         indicatorColor: Colors.transparent,
+        // بلا أي حبّة لمس قديمة: الحبّة المطاطية هي الوحيدة.
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        indicatorShape: const RoundedRectangleBorder(),
         selectedIndex: selected,
         onDestinationSelected: (i) {
           final b = _kBranchIds.indexOf(secs[i].id);
@@ -260,11 +264,14 @@ class _ElasticNavState extends State<_ElasticNav>
               builder: (_, __) {
                 final span = elasticSpan(_from!.dx, _to!.dx, _c.value, k);
                 final h = ph * (1 - span.squash);
+                final barW = (_box.currentContext?.size?.width) ?? 1e9;
+                final l = (span.left - pw / 2).clamp(0.0, barW).toDouble();
+                final r = (span.right + pw / 2).clamp(0.0, barW).toDouble();
                 return Stack(children: [
                   Positioned(
-                    left: span.left - pw / 2,
+                    left: l,
                     top: _to!.dy - h / 2,
-                    width: span.right - span.left + pw,
+                    width: r - l,
                     height: h,
                     child: DecoratedBox(
                       decoration: BoxDecoration(

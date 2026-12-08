@@ -25,11 +25,11 @@ class ComposerCard extends ConsumerWidget {
         final bubble = Container(
           decoration: BoxDecoration(
             color: context.colors.surface,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(dsL),
             border: Border.all(color: context.hairline),
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(dsL),
             onTap: sepWrite ? null : () => openComposer(context),
             child: Padding(
               padding: const EdgeInsets.all(14),

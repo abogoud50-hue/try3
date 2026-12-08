@@ -544,7 +544,7 @@ class _MenuCtl {
                                 color: Theme.of(ctx).colorScheme.surface,
                                 elevation: 3,
                                 shadowColor: Colors.black38,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(dsS),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 10, vertical: 3),
@@ -725,7 +725,7 @@ class _ReactButtonState extends State<ReactButton>
       mainAxisSize: MainAxisSize.min,
       children: [
         InkWell(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(dsL),
           onTap: mine != null ? scope?.remove : scope?.open,
           child: Padding(
             padding: const EdgeInsetsDirectional.only(
@@ -756,7 +756,7 @@ class _ReactButtonState extends State<ReactButton>
           ),
         ),
         InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(dsL),
           onTap: showLikers,
           child: Padding(
             padding: const EdgeInsetsDirectional.only(

@@ -725,8 +725,14 @@ class _MotionTabState extends State<_MotionTab> {
         'filled': 'ممتلئ'
       }),
       _UiSlider(c, 'moFollowMs', 'مدة الحركة (ms)', 400, 1600, divisions: 24),
+      _h('الأشكال الموحّدة'),
+      _note('تتبعها الأزرار والحقول والإشعارات المنبثقة والأوراق السفلية في كل الشاشات.'),
+      _UiSlider(c, 'dsRadiusS', 'استدارة صغيرة', 4, 24, divisions: 20),
+      _UiSlider(c, 'dsRadiusM', 'استدارة متوسطة', 6, 32, divisions: 26),
+      _UiSlider(c, 'dsRadiusL', 'استدارة كبيرة (الأوراق السفلية)', 12, 44,
+          divisions: 32),
       const SizedBox(height: 12),
-      _resetBtn(const ['mo', 'follow'], 'إعادة ضبط الحركة'),
+      _resetBtn(const ['mo', 'follow', 'ds'], 'إعادة ضبط الحركة والأشكال'),
     ]);
   }
 }

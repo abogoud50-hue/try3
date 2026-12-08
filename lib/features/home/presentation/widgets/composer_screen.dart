@@ -190,7 +190,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
       decoration: BoxDecoration(
         color: context.colors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(dsL),
         border: Border.all(color: c.withAlpha(selected ? 220 : 120)),
       ),
       child: Row(
@@ -292,7 +292,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
         Stack(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(dsM),
               child: aspect == null
                   ? Image.memory(bytes,
                       width: double.infinity, height: 240, fit: BoxFit.contain)

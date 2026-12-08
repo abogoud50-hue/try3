@@ -172,7 +172,7 @@ class _CoverMenu extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
                     color: context.colors.surface,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(dsM),
                     border: Border.all(color: c.withAlpha(150)),
                   ),
                   child: Row(
@@ -338,7 +338,7 @@ class ProfileAvatar extends StatelessWidget {
         padding: EdgeInsets.all(ringed ? 3 : 0),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: ringed && !seen ? AppColors.warm : null,
+          gradient: ringed && !seen ? context.brand : null,
           border: ringed && seen
               ? Border.all(
                   color: context.colors.onSurface.withAlpha(70), width: 2.5)
@@ -419,7 +419,7 @@ class ProfileChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
             color: context.colors.onSurface.withAlpha(14),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(dsL),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

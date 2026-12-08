@@ -19,6 +19,7 @@ import '../../home/application/feed_notifier.dart';
 import '../../home/presentation/widgets/comments_sheet.dart';
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/drop.dart';
+import '../../../core/widgets/elastic.dart';
 
 /// نطاقات البحث. ظهور كل نطاق يتحكم به استوديو التخصيص
 /// (تبويب «الشريط العلوي»).
@@ -218,21 +219,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
               if (scopes.length > 1)
-                SizedBox(
-                  height: 56,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    itemCount: scopes.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (_, i) => ChoiceChip(
-                      label: Text(scopes[i].label),
-                      selected: scopes[i] == scope,
-                      showCheckmark: false,
-                      shape: const StadiumBorder(),
-                      onSelected: (_) => setState(() => _scope = scopes[i]),
-                    ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: ElasticTabsBar(
+                    index: scopes.indexOf(scope),
+                    height: 40,
+                    onChanged: (i) => setState(() => _scope = scopes[i]),
+                    labels: [for (final s in scopes) Text(s.label)],
                   ),
                 )
               else

@@ -303,7 +303,7 @@ class _StoryBubbleState extends State<_StoryBubble>
       onLongPressCancel: own ? _lpCancel : null,
       onLongPress: own ? null : _openMenu,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(dsM),
         onTap: _tap,
         onDoubleTap: own ? () => _openMenu() : _tap,
         child: SizedBox(
@@ -358,13 +358,13 @@ class _StoryCircle extends StatelessWidget {
           builder: (_, child) {
             final moving = spin.value > 0 && spin.value < 1;
             return CustomPaint(
-              painter: moving ? _RingPainter(spin.value) : null,
+              painter: moving ? _RingPainter(spin.value, context.brand) : null,
               child: Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: (!moving && (!isOwn || hasStory) && !seen)
-                ? AppColors.warm
+                ? context.brand
                 : null,
             border: (!moving && ((isOwn && !hasStory) || seen))
                 ? Border.all(
@@ -395,10 +395,11 @@ class _StoryCircle extends StatelessWidget {
               height: 22,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: AppColors.brand,
+                gradient: context.brand,
                 border: Border.all(color: background, width: 2),
               ),
-              child: const AppIcon(Icons.add, size: 14, color: Colors.white),
+              child: AppIcon(Icons.add,
+                  size: 14, color: Theme.of(context).colorScheme.onPrimary),
             ),
           ),
       ],
@@ -407,9 +408,10 @@ class _StoryCircle extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  _RingPainter(this.t);
+  _RingPainter(this.t, this.gradient);
 
   final double t;
+  final LinearGradient gradient;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -418,7 +420,7 @@ class _RingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
-      ..shader = AppColors.warm.createShader(rect);
+      ..shader = gradient.createShader(rect);
     final turn = Curves.easeInOutCubic.transform(t) * 2 * math.pi;
     const n = 10;
     const step = 2 * math.pi / n;

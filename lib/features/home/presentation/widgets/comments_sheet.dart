@@ -620,7 +620,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                       padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
                         color: context.colors.surface,
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(dsL),
                         border: Border.all(color: context.hairline),
                       ),
                       child: Row(

@@ -437,12 +437,12 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
   }
 
   Widget _privacyPill(Color fg) => InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(dsM),
         onTap: _busy ? null : () => showStoryPrivacySheet(context),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(dsM),
             border: Border.all(color: fg.withAlpha(90)),
           ),
           child: Row(
@@ -462,7 +462,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     Widget tool(IconData icon, String label, VoidCallback onTap) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(dsS),
             onTap: _busy ? null : onTap,
             child: SizedBox(
               width: _toolsW - 6,
@@ -558,7 +558,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
               bottom: 0,
               child: IgnorePointer(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(dsL),
                   child: Transform.translate(
                     offset: _imgOff,
                     child: Transform.scale(

@@ -378,6 +378,11 @@ const Map<String, dynamic> kUiDefaults = {
   'followText': 'متابعة',
   'followingText': 'أتابع',
   'followStyle': 'tonal', // tonal | outline | filled (حالة «أتابع»)
+
+  // ===================== الأشكال الموحّدة (تتبعها الأزرار والحقول والأوراق) =====================
+  'dsRadiusS': 14.0, // صغيرة: الإشعارات المنبثقة والأزرار المحدّدة
+  'dsRadiusM': 16.0, // متوسطة: الحقول والأزرار الممتلئة
+  'dsRadiusL': 28.0, // كبيرة: الأوراق السفلية
 };
 
 class AppCfg {

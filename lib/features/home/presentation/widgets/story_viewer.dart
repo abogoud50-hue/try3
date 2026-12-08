@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../../core/theme/theme_x.dart';
 import 'package:flutter/services.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -394,7 +395,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(dsL),
                   child: Image.network(
                     s.imageUrl!,
                     fit: BoxFit.contain,
@@ -791,7 +792,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                         if (s.hasImage)
                           Flexible(
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(dsL),
                               child: Image.network(
                                 s.imageUrl!,
                                 fit: BoxFit.contain,
@@ -979,12 +980,12 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                                   contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 16, vertical: 11),
                                   enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(22),
+                                    borderRadius: BorderRadius.circular(dsL),
                                     borderSide: BorderSide(
                                         color: fg.withAlpha(110), width: 2),
                                   ),
                                   focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(22),
+                                    borderRadius: BorderRadius.circular(dsL),
                                     borderSide: BorderSide(
                                         color: fg.withAlpha(180), width: 2),
                                   ),

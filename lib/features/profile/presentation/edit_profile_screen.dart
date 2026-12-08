@@ -342,8 +342,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Widget _coverPreview(ProfileData orig) {
-    const fallback = DecoratedBox(
-      decoration: BoxDecoration(gradient: AppColors.brand),
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(gradient: context.brand),
     );
     if (_cover != null) return Image.memory(_cover!, fit: BoxFit.cover);
     final url = orig.coverUrl;

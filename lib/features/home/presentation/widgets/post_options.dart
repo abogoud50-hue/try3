@@ -129,7 +129,7 @@ class _PostMoreButtonState extends State<PostMoreButton> {
                           padding: const EdgeInsets.symmetric(horizontal: 7),
                           decoration: BoxDecoration(
                             color: hot == i ? colors.primary : colors.surface,
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(dsL),
                             border: Border.all(
                                 color: colors.primary.withAlpha(150)),
                           ),

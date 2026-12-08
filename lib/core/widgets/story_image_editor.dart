@@ -561,12 +561,12 @@ class _StoryImageEditorScreenState extends State<StoryImageEditorScreen> {
   Widget _bottomBar(Color fg, bool ready) {
     Widget pill(String label, VoidCallback onTap, {bool active = false}) =>
         InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(dsL),
           onTap: ready ? onTap : null,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(dsL),
               color: active ? context.colors.primary.withAlpha(40) : null,
               border: Border.all(
                   color: active ? context.colors.primary : context.hairline,
