@@ -39,6 +39,17 @@ abstract class ProfileRepository {
   Future<String?> userIdByHandle(String handle);
   Future<List<Post>> postsOf(String userId);
   Future<String> friendRequest(String userId);
+
+  /// هل يتابعني هذا المستخدم؟ (الصداقة تشترط متابعة متبادلة).
+  Future<bool> followsMe(String userId);
+  Future<void> reportUser(String userId, String reason);
+  Future<void> blockUser(String userId);
+  Future<void> unblockUser(String userId);
+  Future<bool> isBlocked(String userId);
+
+  /// نشاطي المشترك مع المستخدم: mutual_friends, my_likes, their_likes,
+  /// my_comments, their_comments.
+  Future<Map<String, int>> sharedActivity(String userId);
   Future<String> friendRespond(String userId, bool accept);
   Future<String> friendRemove(String userId);
   Future<List<AppUser>> incomingRequests();

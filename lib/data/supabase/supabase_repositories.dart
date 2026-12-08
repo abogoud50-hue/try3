@@ -943,6 +943,56 @@ class SupabaseProfileRepository implements ProfileRepository {
   }
 
   @override
+  Future<bool> followsMe(String userId) async {
+    final me = _myId;
+    if (me == null) return false;
+    final r = await _sb
+        .from('follows')
+        .select('follower_id')
+        .eq('follower_id', userId)
+        .eq('following_id', me)
+        .maybeSingle();
+    return r != null;
+  }
+
+  @override
+  Future<void> reportUser(String userId, String reason) async {
+    await _sb
+        .from('user_reports')
+        .insert({'reported_id': userId, 'reason': reason});
+  }
+
+  @override
+  Future<void> blockUser(String userId) async {
+    await _sb.rpc('block_user', params: {'p_target': userId});
+  }
+
+  @override
+  Future<void> unblockUser(String userId) async {
+    await _sb.rpc('unblock_user', params: {'p_target': userId});
+  }
+
+  @override
+  Future<bool> isBlocked(String userId) async {
+    final me = _myId;
+    if (me == null) return false;
+    final r = await _sb
+        .from('blocks')
+        .select('blocked_id')
+        .eq('blocker_id', me)
+        .eq('blocked_id', userId)
+        .maybeSingle();
+    return r != null;
+  }
+
+  @override
+  Future<Map<String, int>> sharedActivity(String userId) async {
+    final r = await _sb.rpc('shared_activity', params: {'p_other': userId});
+    if (r is! Map) return const {};
+    return {for (final e in r.entries) '${e.key}': _int(e.value)};
+  }
+
+  @override
   Future<String> friendRequest(String userId) async =>
       (await _sb.rpc('friend_request', params: {'p_target': userId})) as String;
 

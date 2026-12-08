@@ -116,6 +116,24 @@ class MockProfileRepository implements ProfileRepository {
   @override
   Future<String> friendRequest(String userId) async => 'pending_out';
   @override
+  Future<bool> followsMe(String userId) async => true;
+  @override
+  Future<void> reportUser(String userId, String reason) async {}
+  @override
+  Future<void> blockUser(String userId) async {}
+  @override
+  Future<void> unblockUser(String userId) async {}
+  @override
+  Future<bool> isBlocked(String userId) async => false;
+  @override
+  Future<Map<String, int>> sharedActivity(String userId) async => const {
+        'mutual_friends': 3,
+        'my_likes': 5,
+        'their_likes': 2,
+        'my_comments': 1,
+        'their_comments': 4,
+      };
+  @override
   Future<String> friendRespond(String userId, bool accept) async =>
       accept ? 'friends' : 'none';
   @override

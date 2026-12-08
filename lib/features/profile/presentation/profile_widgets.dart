@@ -1,6 +1,8 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../../../app_studio.dart';
 import '../../../core/config/features.dart';
@@ -317,6 +319,11 @@ class ProfileAvatar extends StatefulWidget {
     this.hasStory = false,
     this.seen = false,
     this.onTap,
+    this.onTapRect,
+    this.onDoubleTap,
+    this.onMenuOpen,
+    this.onMenuMove,
+    this.onMenuEnd,
     this.radius = 44,
     this.ring = 4,
   });
@@ -325,6 +332,15 @@ class ProfileAvatar extends StatefulWidget {
   final bool hasStory;
   final bool seen;
   final VoidCallback? onTap;
+
+  /// ضغطة تُمرَّر معها حدود الصورة بإحداثيات الشاشة (لقائمة التركيز).
+  final void Function(Rect avatar)? onTapRect;
+  final VoidCallback? onDoubleTap;
+
+  /// ضغط مطوّل: يفتح قائمة التركيز، ويُمرَّر له حدود الصورة بإحداثيات الشاشة.
+  final void Function(Rect avatar)? onMenuOpen;
+  final void Function(Offset)? onMenuMove;
+  final VoidCallback? onMenuEnd;
   final double radius;
 
   /// سماكة الحلقة (لون الخلفية) حول الصورة.
@@ -348,8 +364,24 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     final ringed = w.hasStory;
     const dur = Duration(milliseconds: 420);
     return GestureDetector(
-      onTap: w.onTap,
-      onTapDown: (_) => _press(w.onTap != null),
+      onTap: w.onTapRect != null
+          ? () {
+              final box = context.findRenderObject() as RenderBox;
+              w.onTapRect!(box.localToGlobal(Offset.zero) & box.size);
+            }
+          : w.onTap,
+      onDoubleTap: w.onDoubleTap,
+      onLongPressStart: w.onMenuOpen == null
+          ? null
+          : (d) {
+              _press(false);
+              final box = context.findRenderObject() as RenderBox;
+              w.onMenuOpen!(box.localToGlobal(Offset.zero) & box.size);
+            },
+      onLongPressMoveUpdate:
+          w.onMenuMove == null ? null : (d) => w.onMenuMove!(d.globalPosition),
+      onLongPressEnd: w.onMenuEnd == null ? null : (_) => w.onMenuEnd!(),
+      onTapDown: (_) => _press(w.onTap != null || w.onTapRect != null),
       onTapUp: (_) => _press(false),
       onTapCancel: () => _press(false),
       child: AnimatedScale(
@@ -426,44 +458,73 @@ void showProfileInfoSheet(
   );
 }
 
-/// شريحة معلومة صغيرة. إن وُجد [detail] فالضغط عليها يفتح ورقة سفلية بالتفصيل.
+/// شريحة معلومة صغيرة. إن وُجد [detail] فالضغط عليها يمتدّ بالتفصيل داخل
+/// بطاقة التعريف (مع تركيز) أو يفتح ورقة سفلية خارجها.
 class ProfileChip extends StatelessWidget {
-  const ProfileChip(this.icon, this.text, {this.detail, this.sheetTitle = ''});
+  const ProfileChip(this.icon, this.text,
+      {this.detail,
+      this.sheetTitle = '',
+      this.onTap,
+      this.expanded = false});
 
   final IconData icon;
   final String text;
   final String? detail;
   final String sheetTitle;
+  final VoidCallback? onTap;
+
+  /// ممتدّة: تعرض التفصيل بدل النص المختصر.
+  final bool expanded;
+
+  ProfileChip _with({VoidCallback? onTap, bool? expanded}) => ProfileChip(
+        icon,
+        text,
+        detail: detail,
+        sheetTitle: sheetTitle,
+        onTap: onTap ?? this.onTap,
+        expanded: expanded ?? this.expanded,
+      );
 
   @override
   Widget build(BuildContext context) {
     final d = detail;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: d == null
-          ? null
-          : () => showProfileInfoSheet(
-                context,
-                icon: icon,
-                title: sheetTitle,
-                detail: d,
-              ),
+      onTap: onTap ??
+          (d == null
+              ? null
+              : () => showProfileInfoSheet(
+                    context,
+                    icon: icon,
+                    title: sheetTitle,
+                    detail: d,
+                  )),
       child: StudioBuilder(builder: (context, cfg) {
         final size = cfg.dbl('pfChipSize');
-        return Container(
+        final c = context.colors.primary;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: context.colors.onSurface.withAlpha(14),
+            color: expanded
+                ? Color.alphaBlend(c.withAlpha(30), context.colors.surface)
+                : context.colors.onSurface.withAlpha(14),
             borderRadius: BorderRadius.circular(dsL),
+            border: expanded ? Border.all(color: c.withAlpha(150)) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(icon, size: size + 2, color: context.muted),
+              AppIcon(icon, size: size + 2, color: expanded ? c : context.muted),
               const SizedBox(width: 5),
               Flexible(
-                child: Text(text,
-                    style: TextStyle(color: context.muted, fontSize: size)),
+                child: Text(expanded ? (d ?? text) : text,
+                    style: TextStyle(
+                        color: expanded ? c : context.muted,
+                        fontSize: size,
+                        fontWeight:
+                            expanded ? FontWeight.w700 : FontWeight.w400)),
               ),
             ],
           ),
@@ -512,17 +573,197 @@ List<ProfileChip> buildProfileChips({
   ];
 }
 
+/// مفاتيح كتلة «الغلاف + الاسم والأعداد» لتركيز شرائح المعلومات عليها.
+/// يضعها ملفي وملف الآخرين حول القائمة؛ بدونها تفتح الشريحة ورقة سفلية.
+class ProfileFocusScope extends StatefulWidget {
+  const ProfileFocusScope({super.key, required this.child});
+
+  final Widget child;
+
+  static ProfileFocusKeys? maybeOf(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<ProfileFocusKeys>();
+
+  @override
+  State<ProfileFocusScope> createState() => _ProfileFocusScopeState();
+}
+
+class _ProfileFocusScopeState extends State<ProfileFocusScope> {
+  final _header = GlobalKey();
+  final _identity = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) => ProfileFocusKeys(
+        headerKey: _header,
+        identityKey: _identity,
+        child: widget.child,
+      );
+}
+
+class ProfileFocusKeys extends InheritedWidget {
+  const ProfileFocusKeys({
+    super.key,
+    required this.headerKey,
+    required this.identityKey,
+    required super.child,
+  });
+
+  final GlobalKey headerKey, identityKey;
+
+  @override
+  bool updateShouldNotify(ProfileFocusKeys old) => false;
+}
+
+Rect? _globalRect(GlobalKey? k) {
+  final ro = k?.currentContext?.findRenderObject();
+  if (ro is! RenderBox || !ro.attached || !ro.hasSize) return null;
+  return ro.localToGlobal(Offset.zero) & ro.size;
+}
+
+/// ضباب فوق الشاشة كلها عدا: الغلاف والصورة والاسم والأعداد، وصف الشرائح
+/// (الشريحة الممتدّة). أي لمسة تغلقه. المناطق تُقرأ كل إطار فتتبع الحركة.
+class _ChipFocusOverlay extends StatefulWidget {
+  const _ChipFocusOverlay({
+    required this.headerKey,
+    required this.identityKey,
+    required this.rowKey,
+    required this.onClose,
+  });
+
+  final GlobalKey? headerKey, identityKey;
+  final GlobalKey rowKey;
+  final VoidCallback onClose;
+
+  @override
+  State<_ChipFocusOverlay> createState() => _ChipFocusOverlayState();
+}
+
+class _ChipFocusOverlayState extends State<_ChipFocusOverlay>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker((_) => setState(() {}))..start();
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final holes = <RRect>[];
+    final head = _globalRect(widget.headerKey);
+    final id = _globalRect(widget.identityKey);
+    if (head != null) {
+      // من أعلى الغلاف إلى أسفل الاسم والأعداد (كتلة واحدة متصلة).
+      final bottom = id?.bottom ?? head.bottom;
+      holes.add(RRect.fromLTRBR(
+          0, head.top, size.width, bottom + 4, const Radius.circular(0)));
+    }
+    final row = _globalRect(widget.rowKey);
+    if (row != null) {
+      holes.add(RRect.fromRectAndRadius(
+          row.inflate(6), Radius.circular(dsL + 6)));
+    }
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => widget.onClose(),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 180),
+        builder: (_, t, __) => AppFogHoles(holes: holes, t: t),
+      ),
+    );
+  }
+}
+
 /// بطاقة تعريف واحدة: النبذة + شرائح المعلومات (كلها في المنتصف).
-class ProfileInfoCard extends StatelessWidget {
-  const ProfileInfoCard({this.bio = '', this.chips = const []});
+/// الضغط على شريحة يخفي بقية الشرائح وتمتدّ هي بتفصيلها، ويصير ما حولها
+/// ضبابياً ويبقى التركيز عليها وعلى الغلاف والصورة والاسم والأعداد.
+class ProfileInfoCard extends StatefulWidget {
+  const ProfileInfoCard({super.key, this.bio = '', this.chips = const []});
 
   final String bio;
   final List<ProfileChip> chips;
 
   @override
+  State<ProfileInfoCard> createState() => _ProfileInfoCardState();
+}
+
+class _ProfileInfoCardState extends State<ProfileInfoCard> {
+  final _rowKey = GlobalKey();
+  int? _open;
+  OverlayEntry? _entry;
+
+  @override
+  void dispose() {
+    _entry?.remove();
+    _entry?.dispose();
+    super.dispose();
+  }
+
+  void _close() {
+    final e = _entry;
+    if (e == null) return;
+    _entry = null;
+    e.remove();
+    WidgetsBinding.instance.addPostFrameCallback((_) => e.dispose());
+    if (mounted) setState(() => _open = null);
+  }
+
+  void _openChip(int i) {
+    if (_entry != null) return;
+    final scope = ProfileFocusScope.maybeOf(context);
+    setState(() => _open = i);
+    _entry = OverlayEntry(
+      builder: (_) => _ChipFocusOverlay(
+        headerKey: scope?.headerKey,
+        identityKey: scope?.identityKey,
+        rowKey: _rowKey,
+        onClose: _close,
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(_entry!);
+    HapticFeedback.selectionClick();
+  }
+
+  @override
   Widget build(BuildContext context) => StudioBuilder(builder: _body);
 
+  Widget _chipRow() {
+    final chips = widget.chips;
+    final scoped = ProfileFocusScope.maybeOf(context) != null;
+    final o = _open;
+    return AnimatedSize(
+      key: _rowKey,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        child: KeyedSubtree(
+          key: ValueKey(o),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < chips.length; i++)
+                if (o == null || o == i)
+                  (scoped && chips[i].detail != null
+                          ? chips[i]._with(
+                              onTap: o == null ? () => _openChip(i) : _close,
+                              expanded: o == i)
+                          : chips[i]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _body(BuildContext context, AppCfg cfg) {
+    final bio = widget.bio;
+    final chips = widget.chips;
     final showBio = cfg.flag('pfShowBio') && bio.isNotEmpty;
     if (!showBio && chips.isEmpty) return const SizedBox.shrink();
     return Container(
@@ -538,13 +779,7 @@ class ProfileInfoCard extends StatelessWidget {
                 style: context.textStyles.bodyLarge
                     ?.copyWith(height: 1.55, fontSize: cfg.dbl('pfBioSize'))),
           if (showBio && chips.isNotEmpty) const SizedBox(height: 10),
-          if (chips.isNotEmpty)
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: chips,
-            ),
+          if (chips.isNotEmpty) _chipRow(),
         ],
       ),
     );
@@ -570,16 +805,23 @@ class ProfileTabsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
         if (profileTabCount() < 2) return const SizedBox.shrink();
-        return ElasticTabsBar(
-          index: index,
-          onChanged: onChanged,
-          pillWidth: cfg.dbl('pfTabsPillWidth'),
-          height: cfg.dbl('pfTabsHeight'),
-          track: cfg.flag('pfTabsTrack'),
-          labels: [
-            Text(cfg.str('pfTabAllLabel')),
-            Text(cfg.str('pfTabImagesLabel')),
-          ],
+        final pill = cfg.dbl('pfTabsPillWidth');
+        // عرض الشريط = الحبّتان + حشو الشريط (٦) + هامشاه (٣٢): لا يمتد للزوايا.
+        return Center(
+          child: SizedBox(
+            width: pill * 2 + (cfg.flag('pfTabsTrack') ? 38 : 0),
+            child: ElasticTabsBar(
+              index: index,
+              onChanged: onChanged,
+              pillWidth: pill,
+              height: cfg.dbl('pfTabsHeight'),
+              track: cfg.flag('pfTabsTrack'),
+              labels: [
+                Text(cfg.str('pfTabAllLabel')),
+                Text(cfg.str('pfTabImagesLabel')),
+              ],
+            ),
+          ),
         );
       });
 }
@@ -733,8 +975,15 @@ class ProfileHeaderStack extends StatelessWidget {
     this.hasStory = false,
     this.seen = false,
     this.onAvatarTap,
+    this.onAvatarRectTap,
+    this.onAvatarDoubleTap,
+    this.onAvatarMenuOpen,
+    this.onAvatarMenuMove,
+    this.onAvatarMenuEnd,
     this.onCoverTapUp,
     this.onCoverLongPress,
+    this.onCoverLongPressMove,
+    this.onCoverLongPressEnd,
     this.coverBusy = false,
     this.startButtons = const [],
     this.endButtons = const [],
@@ -748,9 +997,17 @@ class ProfileHeaderStack extends StatelessWidget {
   final AppUser user;
   final String? coverUrl;
   final bool hasStory, seen, coverBusy;
-  final VoidCallback? onAvatarTap;
-  final void Function(TapUpDetails)? onCoverTapUp;
-  final void Function(LongPressStartDetails)? onCoverLongPress;
+  final VoidCallback? onAvatarTap, onAvatarDoubleTap, onAvatarMenuEnd;
+  final void Function(Rect avatar)? onAvatarRectTap;
+  final void Function(Rect avatar)? onAvatarMenuOpen;
+  final void Function(Offset)? onAvatarMenuMove;
+
+  /// الغلاف: يُمرَّر حدوده بإحداثيات الشاشة ونصف قطر استدارته الحالي.
+  final void Function(TapUpDetails, Rect cover, double radius)? onCoverTapUp;
+  final void Function(LongPressStartDetails, Rect cover, double radius)?
+      onCoverLongPress;
+  final void Function(Offset)? onCoverLongPressMove;
+  final VoidCallback? onCoverLongPressEnd;
   final List<Widget> startButtons, endButtons;
   final double topPad;
 
@@ -762,7 +1019,12 @@ class ProfileHeaderStack extends StatelessWidget {
   static double gapBelow(AppCfg c) => overhang(c) + 8;
 
   @override
-  Widget build(BuildContext context) => StudioBuilder(builder: (context, c) {
+  Widget build(BuildContext context) => KeyedSubtree(
+        key: ProfileFocusScope.maybeOf(context)?.headerKey,
+        child: _build(context),
+      );
+
+  Widget _build(BuildContext context) => StudioBuilder(builder: (context, c) {
         final s = scroll;
         if (s == null) return _stack(context, c, 0);
         return AnimatedBuilder(
@@ -796,10 +1058,27 @@ class ProfileHeaderStack extends StatelessWidget {
                 height: curH,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(radius),
-                  child: GestureDetector(
+                  child: Builder(
+                    builder: (cctx) {
+                      Rect rectOf() {
+                        final b = cctx.findRenderObject() as RenderBox;
+                        return b.localToGlobal(Offset.zero) & b.size;
+                      }
+
+                      return GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTapUp: onCoverTapUp,
-                    onLongPressStart: onCoverLongPress,
+                    onTapUp: onCoverTapUp == null
+                        ? null
+                        : (d) => onCoverTapUp!(d, rectOf(), radius),
+                    onLongPressStart: onCoverLongPress == null
+                        ? null
+                        : (d) => onCoverLongPress!(d, rectOf(), radius),
+                    onLongPressMoveUpdate: onCoverLongPressMove == null
+                        ? null
+                        : (d) => onCoverLongPressMove!(d.globalPosition),
+                    onLongPressEnd: onCoverLongPressEnd == null
+                        ? null
+                        : (_) => onCoverLongPressEnd!(),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -818,6 +1097,8 @@ class ProfileHeaderStack extends StatelessWidget {
                           ),
                       ],
                     ),
+                  );
+                    },
                   ),
                 ),
               ),
@@ -847,6 +1128,11 @@ class ProfileHeaderStack extends StatelessWidget {
                       radius: c.dbl('pfAvatarRadius'),
                       ring: c.dbl('pfAvatarRing'),
                       onTap: onAvatarTap,
+                      onTapRect: onAvatarRectTap,
+                      onDoubleTap: onAvatarDoubleTap,
+                      onMenuOpen: onAvatarMenuOpen,
+                      onMenuMove: onAvatarMenuMove,
+                      onMenuEnd: onAvatarMenuEnd,
                     ),
                   ),
                 ),
@@ -883,7 +1169,12 @@ class ProfileIdentity extends StatelessWidget {
   final bool locked;
 
   @override
-  Widget build(BuildContext context) => StudioBuilder(builder: (context, c) {
+  Widget build(BuildContext context) => KeyedSubtree(
+        key: ProfileFocusScope.maybeOf(context)?.identityKey,
+        child: _build(context),
+      );
+
+  Widget _build(BuildContext context) => StudioBuilder(builder: (context, c) {
         final counts = <Widget>[
           if (c.flag('pfShowFollowing')) ProfileCount(following, 'متابَعة'),
           if (c.flag('pfShowFollowers')) ProfileCount(followers, 'متابع'),

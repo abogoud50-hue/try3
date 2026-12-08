@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app_studio.dart';
 import '../../../core/theme/theme_x.dart';
+import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/widgets/post_content.dart' show showImageViewer;
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
@@ -18,6 +19,7 @@ import '../../../data/models/story.dart';
 import '../../messages/presentation/chat_screen.dart';
 import 'edit_profile_screen.dart';
 import 'profile_widgets.dart';
+import '../../home/presentation/widgets/post_options.dart' show pickReportReason;
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/drop.dart';
 
@@ -50,6 +52,8 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
 
   String _friendState = 'none';
   bool _following = false;
+  bool _followsMe = false;
+  bool _blocked = false;
   int _followers = 0;
 
   @override
@@ -74,6 +78,16 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         _following = p.isFollowing;
         _followers = p.followers;
       });
+      if (widget.userId != ref.read(currentUserProvider).id) {
+        try {
+          final fm = await repo.followsMe(widget.userId);
+          final bl = await repo.isBlocked(widget.userId);
+          if (mounted) setState(() {
+            _followsMe = fm;
+            _blocked = bl;
+          });
+        } catch (_) {}
+      }
       if (!p.locked) {
         final posts = await repo.postsOf(widget.userId);
         if (mounted) setState(() => _posts = posts);
@@ -174,6 +188,152 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         .catchError((_) {});
   }
 
+  // ───── خيارات الملف (إبلاغ / حظر / النشاط المشترك) ─────
+
+  void _openOptions(AppUser user) {
+    final name = user.firstName.isEmpty ? user.name : user.firstName;
+    final danger = Theme.of(context).colorScheme.error;
+    showModalBottomSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const AppIcon(Icons.people_outline_rounded),
+              title: const Text('نشاطنا المشترك'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _showShared(name);
+              },
+            ),
+            ListTile(
+              leading: const AppIcon(Icons.flag_outlined),
+              title: Text('إبلاغ عن $name'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _report(name);
+              },
+            ),
+            ListTile(
+              leading: AppIcon(Icons.block_rounded, color: danger),
+              title: Text(_blocked ? 'إلغاء حظر $name' : 'حظر $name',
+                  style: TextStyle(color: danger)),
+              onTap: () {
+                Navigator.pop(sheet);
+                _blocked ? _unblock(name) : _block(name);
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showShared(String name) async {
+    Map<String, int>? data;
+    try {
+      data = await ref.read(profileRepositoryProvider).sharedActivity(widget.userId);
+    } catch (_) {}
+    if (!mounted) return;
+    if (data == null || data.isEmpty) {
+      _toast('تعذّر تحميل النشاط المشترك. تأكد من تشغيل update23.sql');
+      return;
+    }
+    final d = data;
+    String n(String k) => toArabicDigits(d[k] ?? 0);
+    final rows = <(IconData, String)>[
+      (Icons.swap_horiz_rounded,
+          _following && _followsMe ? 'متابعة متبادلة' : _following ? 'أنت تتابع $name' : _followsMe ? '$name يتابعك' : 'لا توجد متابعة'),
+      (Icons.group_outlined, 'أصدقاء مشتركون: ${n('mutual_friends')}'),
+      (Icons.favorite_border_rounded, 'إعجاباتك بمنشورات $name: ${n('my_likes')}'),
+      (Icons.favorite_rounded, 'إعجابات $name بمنشوراتك: ${n('their_likes')}'),
+      (Icons.mode_comment_outlined, 'تعليقاتك على منشورات $name: ${n('my_comments')}'),
+      (Icons.chat_bubble_outline_rounded, 'تعليقات $name على منشوراتك: ${n('their_comments')}'),
+    ];
+    await showModalBottomSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('نشاطنا المشترك',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            for (final r in rows)
+              ListTile(
+                dense: true,
+                leading: AppIcon(r.$1),
+                title: Text(r.$2),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _report(String name) async {
+    final reason = await pickReportReason(context);
+    if (reason == null) return;
+    try {
+      await ref.read(profileRepositoryProvider).reportUser(widget.userId, reason);
+      _toast('تم إرسال البلاغ، شكراً لك');
+    } catch (_) {
+      _toast('تعذّر إرسال البلاغ. تأكد من تشغيل update23.sql');
+    }
+  }
+
+  Future<void> _block(String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('حظر $name؟'),
+        content: Text(
+            'ستُلغى المتابعة والصداقة بينكما، ولن يظهر لك محتوى $name ولن يظهر لـ$name محتواك ولن تتراسلا.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حظر')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(profileRepositoryProvider).blockUser(widget.userId);
+      ref.invalidate(followingIdsProvider);
+      ref.invalidate(conversationsProvider);
+      if (!mounted) return;
+      _toast('تم حظر $name');
+      Navigator.pop(context);
+    } catch (_) {
+      _toast('تعذّر الحظر. تأكد من تشغيل update23.sql');
+    }
+  }
+
+  Future<void> _unblock(String name) async {
+    try {
+      await ref.read(profileRepositoryProvider).unblockUser(widget.userId);
+      if (!mounted) return;
+      setState(() => _blocked = false);
+      _toast('تم إلغاء حظر $name');
+      await _load();
+    } catch (_) {
+      _toast('تعذّر إلغاء الحظر');
+    }
+  }
+
   Future<void> _edit() async {
     await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(builder: (_) => const EditProfileScreen()),
@@ -186,7 +346,12 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   Widget build(BuildContext context) {
     final me = ref.watch(currentUserProvider);
     final p = _p;
-    final user = p?.user ?? widget.preview;
+    // معاينة ملفي من تعليق أو تفاعل أو غيره: نفس بياناتي في قسم «حسابي»
+    // (الصورة والغلاف)، لا نسخة قديمة محفوظة داخل التعليق أو الإشعار.
+    final selfId = widget.userId == me.id;
+    final mine = selfId ? ref.watch(myProfileProvider).valueOrNull : null;
+    final user = mine?.user ?? p?.user ?? (selfId ? me : widget.preview);
+    final coverUrl = mine?.coverUrl ?? p?.coverUrl;
     final topPad = MediaQuery.of(context).padding.top;
 
     if (user == null) {
@@ -227,7 +392,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     final birth = p?.birthDate;
 
     return Scaffold(
-      body: RefreshIndicator(
+      body: ProfileFocusScope(child: RefreshIndicator(
         onRefresh: _load,
         edgeOffset: topPad,
         child: ListView(
@@ -239,13 +404,16 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
               scroll: _scroll,
               user: user,
               topPad: topPad,
-              coverUrl: p?.coverUrl,
+              coverUrl: coverUrl,
               hasStory: hasStory,
               seen: seen,
-              onAvatarTap:
-                  hasStory ? () => openStories(context, ref, groups, gi) : null,
-              onCoverTapUp: (_) {
-                final c = p?.coverUrl;
+              onAvatarTap: hasStory
+                  ? () => openStories(context, ref, groups, gi)
+                  : (user.avatarUrl?.isNotEmpty ?? false)
+                      ? () => showImageViewer(context, user.avatarUrl!)
+                      : null,
+              onCoverTapUp: (_, __, ___) {
+                final c = coverUrl;
                 if (c != null && c.isNotEmpty) showImageViewer(context, c);
               },
               startButtons: [
@@ -253,6 +421,13 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                   icon: Icons.arrow_forward_rounded,
                   onTap: () => Navigator.pop(context),
                 ),
+              ],
+              endButtons: [
+                if (!isSelf)
+                  ProfileRoundButton(
+                    icon: Icons.more_horiz_rounded,
+                    onTap: () => _openOptions(user),
+                  ),
               ],
             ),
             StudioBuilder(
@@ -311,7 +486,10 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                     StudioBuilder(
                       builder: (context, cfg) => Row(
                         children: [
-                          if (cfg.flag('pfShowFriendBtn')) ...[
+                          // الصداقة تشترط متابعة متبادلة (أو علاقة قائمة: طلب/صداقة).
+                          if (cfg.flag('pfShowFriendBtn') &&
+                              (_friendState != 'none' ||
+                                  (_following && _followsMe))) ...[
                             Expanded(flex: 3, child: _friendActions()),
                             const SizedBox(width: 8),
                           ],
@@ -364,7 +542,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
             const SizedBox(height: 96),
           ],
         ),
-      ),
+      )),
     );
   }
 

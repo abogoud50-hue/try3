@@ -17,6 +17,7 @@ import '../../../core/utils/tab_refresh.dart';
 import '../../../core/utils/ui.dart';
 import '../../../core/widgets/post_content.dart' show showImageViewer;
 import '../../../core/widgets/user_avatar.dart';
+import '../../../data/models/app_user.dart';
 import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
 import '../../../data/supabase/auth_actions.dart';
@@ -28,6 +29,8 @@ import 'edit_profile_screen.dart';
 import 'friend_requests_screen.dart';
 import 'privacy_screen.dart';
 import 'profile_widgets.dart';
+import 'profile_focus_menu.dart';
+import '../../home/presentation/widgets/comment_options_menu.dart' show OptionItem;
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/motion.dart';
 
@@ -118,30 +121,168 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  void _onCoverTap(TapUpDetails d, String? url) {
+  FocusMenu? _menu;
+
+  @override
+  void deactivate() {
+    _menu?.close();
+    super.deactivate();
+  }
+
+  void _openMenu0(FocusMenu m) {
+    _menu?.close();
+    _menu = m;
+  }
+
+  // ───── الغلاف ─────
+
+  List<OptionItem> _coverItems(String? url) => [
+        if (url == null || url.isEmpty)
+          OptionItem(Icons.add_photo_alternate_outlined, 'إضافة غلاف',
+              _pickCover)
+        else ...[
+          OptionItem(Icons.visibility_outlined, 'معاينة',
+              () => showImageViewer(context, url)),
+          OptionItem(Icons.image_outlined, 'استبدال', _pickCover),
+          OptionItem(
+            Icons.delete_outline_rounded,
+            'حذف',
+            () => _saveCover(
+                const ProfileEdit(removeCover: true), 'تم حذف صورة الغلاف'),
+            danger: true,
+          ),
+        ],
+      ];
+
+  /// الغلاف ضمن التركيز، والشرائح أسفله بجانب الصورة الشخصية من جهة
+  /// «البداية» (مقابل أزرار خيارات الملف).
+  FocusMenu _coverMenu(Rect cover, double radius, String? url, bool story) {
+    final cfg = AppStudio.config.value;
+    final half = cfg.dbl('pfAvatarRadius') +
+        cfg.dbl('pfAvatarRing') +
+        (story ? 3 : 0);
+    final items = _coverItems(url);
+    return FocusMenu.open(
+      context,
+      focus: cover,
+      radius: radius,
+      items: items,
+      origin: (w, h) => Offset(
+          startSideLeft(context, cover.center.dx, half, w), cover.bottom + 6),
+    );
+  }
+
+  void _onCoverTap(TapUpDetails d, Rect cover, double radius, String? url,
+      bool story) {
     if (_coverBusy) return;
     if (url == null || url.isEmpty) {
-      // لا غلاف: الضغط على الكتابة أو الغلاف كله يفتح «تحميل صورة غلاف»
-      showCoverMenu(context, center: d.globalPosition, items: [
-        CoverMenuItem(
-            Icons.add_photo_alternate_outlined, 'تحميل صورة غلاف', _pickCover),
-      ]);
+      _openMenu0(_coverMenu(cover, radius, url, story));
     } else {
       showImageViewer(context, url);
     }
   }
 
-  void _onCoverLongPress(LongPressStartDetails d, String? url) {
-    if (_coverBusy || url == null || url.isEmpty) return;
-    showCoverMenu(context, center: d.globalPosition, items: [
-      CoverMenuItem(Icons.image_outlined, 'تغيير صورة الغلاف', _pickCover),
-      CoverMenuItem(
-        Icons.delete_outline_rounded,
-        'حذف صورة الغلاف',
-        () => _saveCover(
-            const ProfileEdit(removeCover: true), 'تم حذف صورة الغلاف'),
-      ),
-    ]);
+  void _onCoverLongPress(Rect cover, double radius, String? url, bool story) {
+    if (_coverBusy) return;
+    _openMenu0(_coverMenu(cover, radius, url, story));
+  }
+
+  // ───── الصورة الشخصية ─────
+
+  bool _avatarBusy = false;
+
+  Future<void> _saveAvatar(ProfileEdit edit, String okMsg) async {
+    setState(() => _avatarBusy = true);
+    try {
+      await ref.read(profileRepositoryProvider).update(edit);
+      ref.invalidate(userRepositoryProvider);
+      ref.invalidate(myProfileProvider);
+      await ref.read(myProfileProvider.future);
+      _toast(okMsg);
+    } catch (_) {
+      _toast('تعذّر تحديث الصورة');
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  Future<void> _pickAvatar() async {
+    try {
+      final x = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 900,
+        imageQuality: 85,
+      );
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.length > _maxCoverBytes) {
+        _toast('الصورة كبيرة (الحد الأقصى ٥ ميجا)');
+        return;
+      }
+      final mime = x.mimeType ??
+          (x.path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+      await _saveAvatar(ProfileEdit(avatarBytes: bytes, avatarMime: mime),
+          'تم تحديث الصورة');
+    } catch (_) {
+      _toast('تعذّر اختيار الصورة');
+    }
+  }
+
+  FocusMenu _avatarMenu(Rect avatar, List<OptionItem> items) {
+    return FocusMenu.open(
+      context,
+      focus: avatar,
+      radius: avatar.shortestSide / 2,
+      items: items,
+      origin: (w, h) => Offset(
+          startSideLeft(context, avatar.center.dx, avatar.width / 2, w),
+          avatar.center.dy - h / 2),
+    );
+  }
+
+  /// ضغطة: مع قصة ← «معاينة الصورة» و«معاينة القصة»؛ بلا قصة ← تفتح الصورة
+  /// (وإن لم توجد صورة فخيار الإضافة).
+  void _onAvatarTap(Rect avatar, AppUser user, List<StoryGroup> groups, int gi) {
+    if (_avatarBusy) return;
+    final photo = user.avatarUrl;
+    final has = photo != null && photo.isNotEmpty;
+    final story = gi >= 0;
+    if (!story && has) {
+      showImageViewer(context, photo);
+      return;
+    }
+    _openMenu0(_avatarMenu(avatar, [
+      if (has)
+        OptionItem(Icons.visibility_outlined, 'معاينة الصورة',
+            () => showImageViewer(context, photo)),
+      if (story)
+        OptionItem(Icons.play_circle_outline_rounded, 'معاينة القصة',
+            () => openStories(context, ref, groups, gi)),
+      if (!has)
+        OptionItem(Icons.add_a_photo_outlined, 'إضافة صورة', _pickAvatar),
+    ]));
+  }
+
+  /// ضغط مطوّل: معاينة واستبدال وحذف، أو «إضافة صورة» فقط إن لم توجد صورة.
+  void _onAvatarLongPress(Rect avatar, AppUser user) {
+    if (_avatarBusy) return;
+    final photo = user.avatarUrl;
+    final has = photo != null && photo.isNotEmpty;
+    _openMenu0(_avatarMenu(avatar, [
+      if (has) ...[
+        OptionItem(Icons.visibility_outlined, 'معاينة',
+            () => showImageViewer(context, photo)),
+        OptionItem(Icons.image_outlined, 'استبدال', _pickAvatar),
+        OptionItem(
+          Icons.delete_outline_rounded,
+          'حذف',
+          () => _saveAvatar(
+              const ProfileEdit(removeAvatar: true), 'تم حذف الصورة'),
+          danger: true,
+        ),
+      ] else
+        OptionItem(Icons.add_a_photo_outlined, 'إضافة صورة', _pickAvatar),
+    ]));
   }
 
   void _share(String handle) {
@@ -294,7 +435,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final seen = hasStory && groups[gi].allViewed;
 
     return Scaffold(
-      body: RefreshIndicator(
+      body: ProfileFocusScope(child: RefreshIndicator(
         key: _refreshKey,
         onRefresh: _refresh,
         edgeOffset: topPad,
@@ -315,11 +456,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   coverBusy: _coverBusy,
                   hasStory: hasStory,
                   seen: seen,
-                  onAvatarTap:
-                      hasStory ? () => openStories(context, ref, groups, gi) : null,
-                  onCoverTapUp: (d) => _onCoverTap(d, profile?.coverUrl),
-                  onCoverLongPress: (d) =>
-                      _onCoverLongPress(d, profile?.coverUrl),
+                  onAvatarDoubleTap: () {
+                    final u = user.avatarUrl;
+                    if (u != null && u.isNotEmpty && !_avatarBusy) {
+                      showImageViewer(context, u);
+                    }
+                  },
+                  onAvatarMenuOpen: (r) => _onAvatarLongPress(r, user),
+                  onAvatarMenuMove: (p) => _menu?.move(p),
+                  onAvatarMenuEnd: () => _menu?.release(),
+                  onAvatarRectTap: (r) => _onAvatarTap(r, user, groups, gi),
+                  onCoverTapUp: (d, r, rad) =>
+                      _onCoverTap(d, r, rad, profile?.coverUrl, hasStory),
+                  onCoverLongPress: (d, r, rad) =>
+                      _onCoverLongPress(r, rad, profile?.coverUrl, hasStory),
+                  onCoverLongPressMove: (p) => _menu?.move(p),
+                  onCoverLongPressEnd: () => _menu?.release(),
                   startButtons: [
                     if (kShowHandle && cfg.flag('pfBtnShare'))
                       ProfileRoundButton(
@@ -379,7 +531,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 96),
           ],
         ),
-      ),
+      )),
     );
   }
 
