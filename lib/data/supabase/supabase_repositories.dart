@@ -932,6 +932,29 @@ class SupabaseProfileRepository implements ProfileRepository {
   }
 
   @override
+  Future<List<Community>> communitiesOf(String userId) async {
+    try {
+      final rows = await _sb
+          .from('community_members')
+          .select('communities(id,name,description,community_members(count))')
+          .eq('user_id', userId);
+      return [
+        for (final r in rows)
+          if (r['communities'] case final Map c)
+            Community(
+              id: c['id'] as String,
+              name: (c['name'] as String?) ?? '',
+              description: (c['description'] as String?) ?? '',
+              members: SupabaseSearchRepository._countOf(c['community_members']),
+            ),
+      ];
+    } on PostgrestException {
+      // جدول المجتمعات غير منشأ بعد (نفّذ supabase/update8.sql)
+      return const [];
+    }
+  }
+
+  @override
   Future<List<Post>> postsOf(String userId) async {
     final rows = await _sb
         .from('posts_feed')

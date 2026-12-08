@@ -200,3 +200,20 @@ double startSideLeft(BuildContext context, double avatarCenterX,
       ? avatarCenterX + avatarHalf + 10
       : avatarCenterX - avatarHalf - 10 - chipW;
 }
+
+/// موضع خيارات الصورة الشخصية: بجانبها بمسافة مريحة، وإن لم يتسع الجانب
+/// (شاشة ضيقة أو نص طويل) تنزل تحتها بدل أن تغطيها.
+Offset avatarMenuOrigin(
+    BuildContext context, Rect avatar, double chipW, double totalH) {
+  const want = 24.0, least = 14.0;
+  final screen = MediaQuery.sizeOf(context).width;
+  final rtl = Directionality.of(context) == TextDirection.rtl;
+  final room =
+      (rtl ? screen - avatar.right : avatar.left) - chipW - 8;
+  if (room < least) {
+    return Offset(avatar.center.dx - chipW / 2, avatar.bottom + 16);
+  }
+  final gap = room < want ? room : want;
+  return Offset(rtl ? avatar.right + gap : avatar.left - gap - chipW,
+      avatar.center.dy - totalH / 2);
+}

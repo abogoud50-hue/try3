@@ -21,7 +21,6 @@ import '../../../data/models/app_user.dart';
 import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
 import '../../../data/supabase/auth_actions.dart';
-import '../../home/presentation/widgets/post_card.dart';
 import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../data/models/story.dart';
 import '../application/my_posts_notifier.dart';
@@ -29,10 +28,10 @@ import 'edit_profile_screen.dart';
 import 'friend_requests_screen.dart';
 import 'privacy_screen.dart';
 import 'profile_widgets.dart';
+import 'profile_tab_content.dart';
 import 'profile_focus_menu.dart';
 import '../../home/presentation/widgets/comment_options_menu.dart' show OptionItem;
 import '../../../core/icons/app_icons.dart';
-import '../../../core/widgets/motion.dart';
 
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -66,6 +65,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _refresh() async {
     ref.invalidate(myProfileProvider);
     ref.invalidate(myPostsProvider);
+    ref.invalidate(userCommunitiesProvider);
     try {
       await ref.read(myProfileProvider.future);
     } catch (_) {}
@@ -121,6 +121,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<bool> _confirmDelete(String title) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: const Text('هل أنت متأكد من الحذف؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: ctx.colors.error),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    return ok == true && mounted;
+  }
+
   FocusMenu? _menu;
 
   @override
@@ -147,8 +169,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           OptionItem(
             Icons.delete_outline_rounded,
             'حذف',
-            () => _saveCover(
-                const ProfileEdit(removeCover: true), 'تم حذف صورة الغلاف'),
+            () async {
+              if (!await _confirmDelete('حذف صورة الغلاف')) return;
+              await _saveCover(
+                  const ProfileEdit(removeCover: true), 'تم حذف صورة الغلاف');
+            },
             danger: true,
           ),
         ],
@@ -234,9 +259,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       focus: avatar,
       radius: avatar.shortestSide / 2,
       items: items,
-      origin: (w, h) => Offset(
-          startSideLeft(context, avatar.center.dx, avatar.width / 2, w),
-          avatar.center.dy - h / 2),
+      origin: (w, h) => avatarMenuOrigin(context, avatar, w, h),
     );
   }
 
@@ -276,8 +299,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         OptionItem(
           Icons.delete_outline_rounded,
           'حذف',
-          () => _saveAvatar(
-              const ProfileEdit(removeAvatar: true), 'تم حذف الصورة'),
+          () async {
+            if (!await _confirmDelete('حذف الصورة الشخصية')) return;
+            await _saveAvatar(
+                const ProfileEdit(removeAvatar: true), 'تم حذف الصورة');
+          },
           danger: true,
         ),
       ] else
@@ -526,7 +552,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             SwipeTabs(
               index: effectiveProfileTab(_tab),
               onChanged: (i) => setState(() => _tab = i),
-              children: _content(),
+              children: _content(user.id),
             ),
             const SizedBox(height: 96),
           ],
@@ -535,51 +561,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  List<Widget> _content() {
+  List<Widget> _content(String userId) {
+    final tab = profileTabs()[effectiveProfileTab(_tab)];
     final posts = ref.watch(myPostsProvider);
-    return posts.when(
-      loading: () => const [PostSkeletonList(count: 2)],
-      error: (_, __) => [
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            children: [
-              const Text('تعذّر تحميل المنشورات'),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => ref.invalidate(myPostsProvider),
-                child: const Text('إعادة المحاولة'),
-              ),
-            ],
-          ),
-        ),
-      ],
-      data: (list) {
-        if (effectiveProfileTab(_tab) == 1) {
-          final urls = [
-            for (final p in list)
-              if (p.imageUrl != null) p.imageUrl!
-          ];
-          if (urls.isEmpty) return [const ProfileEmpty('لا توجد صور بعد')];
-          return [ProfileImagesGrid(urls: urls)];
-        }
-        if (list.isEmpty) return [const ProfileEmpty('لم تنشر شيئاً بعد')];
-        return [
-          for (var i = 0; i < list.length; i++)
-            PostEntrance(
-              key: ValueKey(list[i].id),
-              id: list[i].id,
-              index: i,
-              child: PostCard(
-                post: list[i],
-                onReact: (r, l) => ref
-                    .read(myPostsProvider.notifier)
-                    .react(list[i].id, r, l),
-              ),
-            ),
-        ];
-      },
-    );
+    return [
+      ProfileTabContent(
+        tab: tab,
+        userId: userId,
+        posts: posts.valueOrNull,
+        postsFailed: posts.hasError,
+        onRetryPosts: () => ref.invalidate(myPostsProvider),
+        emptyPosts: 'لم تنشر شيئاً بعد',
+        onOpenTab: (t) =>
+            setState(() => _tab = profileTabs().indexOf(t)),
+        onReact: (p, r, l) =>
+            ref.read(myPostsProvider.notifier).react(p.id, r, l),
+      ),
+    ];
   }
 }
 

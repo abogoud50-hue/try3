@@ -786,16 +786,33 @@ class _ProfileInfoCardState extends State<ProfileInfoCard> {
   }
 }
 
-/// عدد تبويبات الملف الشخصي حسب الاستوديو (منشورات فقط، أو منشورات + صور).
-int profileTabCount() {
-  final c = AppStudio.config.value;
-  return c.flag('pfShowTabs') && c.flag('pfTabImages') ? 2 : 1;
+/// تبويبات الملف الشخصي بترتيب عرضها.
+enum ProfileTab {
+  all('كل'),
+  posts('منشورات'),
+  communities('مجتمعات'),
+  images('صور'),
+  hobbies('هوايات');
+
+  const ProfileTab(this.label);
+  final String label;
 }
 
-/// التبويب الفعلي: إن أُخفي تبويب الصور يعود الجميع إلى «الكل».
-int effectiveProfileTab(int tab) => profileTabCount() == 1 ? 0 : tab;
+/// التبويبات الظاهرة حسب الاستوديو.
+List<ProfileTab> profileTabs() {
+  final c = AppStudio.config.value;
+  if (!c.flag('pfShowTabs')) return const [ProfileTab.all];
+  return [
+    for (final t in ProfileTab.values)
+      if (t != ProfileTab.images || c.flag('pfTabImages')) t,
+  ];
+}
 
-/// تبويبان («الكل» و«الصور») على شكل الحبّة المطاطية.
+int profileTabCount() => profileTabs().length;
+
+int effectiveProfileTab(int tab) => tab < profileTabCount() ? tab : 0;
+
+/// شريط التبويبات على شكل الحبّة المطاطية، بعرض الشاشة.
 class ProfileTabsBar extends StatelessWidget {
   const ProfileTabsBar({required this.index, required this.onChanged});
 
@@ -804,29 +821,19 @@ class ProfileTabsBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
-        if (profileTabCount() < 2) return const SizedBox.shrink();
-        final pill = cfg.dbl('pfTabsPillWidth');
-        // عرض الشريط = الحبّتان + حشو الشريط (٦) + هامشاه (٣٢): لا يمتد للزوايا.
-        return Center(
-          child: SizedBox(
-            width: pill * 2 + (cfg.flag('pfTabsTrack') ? 38 : 0),
-            child: ElasticTabsBar(
-              index: index,
-              onChanged: onChanged,
-              pillWidth: pill,
-              height: cfg.dbl('pfTabsHeight'),
-              track: cfg.flag('pfTabsTrack'),
-              labels: [
-                Text(cfg.str('pfTabAllLabel')),
-                Text(cfg.str('pfTabImagesLabel')),
-              ],
-            ),
-          ),
+        final tabs = profileTabs();
+        if (tabs.length < 2) return const SizedBox.shrink();
+        return ElasticTabsBar(
+          index: index,
+          onChanged: onChanged,
+          height: cfg.dbl('pfTabsHeight'),
+          track: cfg.flag('pfTabsTrack'),
+          labels: [for (final t in tabs) Text(t.label)],
         );
       });
 }
 
-/// تبديل تبويبين بالتمرير الأفقي: المحتوى ثابت في مكانه.
+/// تبديل التبويبات بالتمرير الأفقي: المحتوى ثابت في مكانه.
 class SwipeTabs extends StatefulWidget {
   const SwipeTabs({
     super.key,
@@ -1016,7 +1023,7 @@ class ProfileHeaderStack extends StatelessWidget {
       (c.dbl('pfAvatarRadius') + c.dbl('pfAvatarRing')) * 2 * 0.54;
 
   /// الفراغ الواجب وضعه تحت هذه الكتلة.
-  static double gapBelow(AppCfg c) => overhang(c) + 8;
+  static double gapBelow(AppCfg c) => 8;
 
   @override
   Widget build(BuildContext context) => KeyedSubtree(
@@ -1047,7 +1054,8 @@ class ProfileHeaderStack extends StatelessWidget {
         final radius = c.dbl('pfCoverRadius') + 10 * t;
         return SizedBox(
           width: double.infinity,
-          height: topPad + 10 + coverH,
+          // يشمل الجزء البارز من الصورة: اللمس لا يصل لما يقع خارج حدود الأب.
+          height: topPad + 10 + coverH + overhang(c),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -1115,7 +1123,7 @@ class ProfileHeaderStack extends StatelessWidget {
                   child: Row(children: _spaced(endButtons)),
                 ),
               Positioned(
-                bottom: -overhang(c) + (coverH - curH),
+                bottom: coverH - curH,
                 left: 0,
                 right: 0,
                 child: Center(

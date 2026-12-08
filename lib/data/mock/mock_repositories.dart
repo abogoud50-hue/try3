@@ -114,6 +114,8 @@ class MockProfileRepository implements ProfileRepository {
   @override
   Future<List<Post>> postsOf(String userId) async => const [];
   @override
+  Future<List<Community>> communitiesOf(String userId) async => const [];
+  @override
   Future<String> friendRequest(String userId) async => 'pending_out';
   @override
   Future<bool> followsMe(String userId) async => true;

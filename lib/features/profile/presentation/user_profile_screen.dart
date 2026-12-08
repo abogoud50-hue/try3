@@ -1,5 +1,4 @@
 import '../../../core/config/features.dart';
-import '../../../core/widgets/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,12 +12,12 @@ import '../../../data/models/app_user.dart';
 import '../../../data/models/post.dart';
 import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
-import '../../home/presentation/widgets/post_card.dart';
 import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../data/models/story.dart';
 import '../../messages/presentation/chat_screen.dart';
 import 'edit_profile_screen.dart';
 import 'profile_widgets.dart';
+import 'profile_tab_content.dart';
 import '../../home/presentation/widgets/post_options.dart' show pickReportReason;
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/drop.dart';
@@ -63,6 +62,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   }
 
   Future<void> _load() async {
+    ref.invalidate(userCommunitiesProvider(widget.userId));
     try {
       final repo = ref.read(profileRepositoryProvider);
       final p = await repo.profileOf(widget.userId);
@@ -589,31 +589,17 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     }
   }
 
-  List<Widget> _content() {
-    final posts = _posts;
-    if (posts == null) {
-      return const [PostSkeletonList(count: 2)];
-    }
-    if (effectiveProfileTab(_tab) == 1) {
-      final urls = [
-        for (final x in posts)
-          if (x.imageUrl != null) x.imageUrl!
-      ];
-      if (urls.isEmpty) return [const ProfileEmpty('لا توجد صور بعد')];
-      return [ProfileImagesGrid(urls: urls)];
-    }
-    if (posts.isEmpty) return [const ProfileEmpty('لا توجد منشورات بعد')];
-    return [
-      for (var i = 0; i < posts.length; i++)
-        PostEntrance(
-          key: ValueKey(posts[i].id),
-          id: posts[i].id,
-          index: i,
-          child: PostCard(
-              post: posts[i], onReact: (r, l) => _react(posts[i], r, l)),
+  List<Widget> _content() => [
+        ProfileTabContent(
+          tab: profileTabs()[effectiveProfileTab(_tab)],
+          userId: widget.userId,
+          posts: _posts,
+          emptyPosts: 'لا توجد منشورات بعد',
+          onOpenTab: (t) =>
+              setState(() => _tab = profileTabs().indexOf(t)),
+          onReact: _react,
         ),
-    ];
-  }
+      ];
 }
 
 class _FilledPill extends StatelessWidget {

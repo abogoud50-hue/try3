@@ -38,6 +38,7 @@ abstract class ProfileRepository {
   Future<ProfileData?> profileOf(String userId);
   Future<String?> userIdByHandle(String handle);
   Future<List<Post>> postsOf(String userId);
+  Future<List<Community>> communitiesOf(String userId);
   Future<String> friendRequest(String userId);
 
   /// هل يتابعني هذا المستخدم؟ (الصداقة تشترط متابعة متبادلة).
