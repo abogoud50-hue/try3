@@ -39,14 +39,27 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/icons/app_icons.dart';
+import 'core/services/live_notifications.dart';
+import 'core/services/sound_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_fonts.dart';
+import 'core/theme/app_theme.dart';
+import 'core/theme/theme_x.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/widgets/app_logo.dart';
+import 'core/widgets/drop.dart';
+import 'core/widgets/elastic.dart';
 import 'core/widgets/theme_toggle.dart';
+import 'data/models/app_notification.dart';
 import 'data/models/app_user.dart';
+import 'data/models/conversation.dart';
 import 'data/models/post.dart';
 import 'features/home/presentation/widgets/post_card.dart';
+import 'features/messages/presentation/chat_widgets.dart';
+import 'features/profile/presentation/profile_widgets.dart';
+
+// تبويبات الاستوديو الجديدة (الإشعارات، الملف الشخصي، الرسائل، الحركة)
+part 'app_studio_extra.dart';
 
 /// المحرر يظهر أثناء التطوير (debug) فقط، ويختفي تلقائياً في نسخة
 /// الإنتاج (flutter build apk). لا حاجة لتغيير أي شيء يدوياً.
@@ -203,6 +216,168 @@ const Map<String, dynamic> kUiDefaults = {
   'searchTabCommunities': true,
   'searchTabPosts': true,
   'searchTabKeywords': true,
+
+  // ===================== الإشعارات (لافتة الإشعار + أصواتها) =====================
+  'nfEnabled': true, // إظهار لافتة الإشعار الحيّة
+  'nfSoundOn': true,
+  'nfSound': 'pop', // الصوت الافتراضي لكل الإشعارات
+  'nfVolume': 0.8,
+  'nfHaptic': true, // اهتزاز خفيف عند وصول إشعار
+  'nfSound_like': 'default', // default = الصوت الافتراضي | none | أي صوت
+  'nfSound_comment': 'default',
+  'nfSound_reply': 'default',
+  'nfSound_follow': 'default',
+  'nfSound_mention': 'default',
+  'nfSound_friendRequest': 'default',
+  'nfSound_friendAccept': 'default',
+  'nfSound_storyReaction': 'default',
+  'nfPosition': 'top', // top | center | bottom
+  'nfOffset': 0.0, // مسافة إضافية عن الحافة
+  'nfAnim': 'drop', // drop = قطرة | slide = انزلاق | fade = ظهور
+  'nfDuration': 4.0, // ثواني بقاء اللافتة
+  'nfColorMode': 'theme', // theme = لون الوضع | surface = لون السطح | custom
+  'nfBg': '', // فارغ = تلقائي حسب الوضع
+  'nfBgDark': '',
+  'nfText': '',
+  'nfTextDark': '',
+  'nfIconColor': '',
+  'nfIconColorDark': '',
+  'nfFont': '', // '' = نفس خط التطبيق
+  'nfTextSize': 14.0,
+  'nfBold': true,
+  'nfIconSize': 22.0,
+  'nfShowIcon': true,
+  'nfIconByType': true, // أيقونة بحسب نوع الإشعار بدل الجرس
+  'nfMinHeight': 48.0, // ارتفاع اللافتة
+  'nfMaxWidth': 420.0,
+  'nfRadius': 26.0,
+  'nfBorder': false,
+  'nfShadow': true,
+  'nfMaxLines': 2.0,
+  'nfTapDismiss': true,
+  // شاشة الإشعارات (القائمة)
+  'nlAvatarRadius': 24.0,
+  'nlBadgeSize': 12.0, // أيقونة نوع الإشعار فوق الصورة
+  'nlShowBadge': true,
+  'nlTitleSize': 14.0,
+  'nlSubSize': 13.0,
+  'nlShowPreview': true,
+  'nlShowTime': true,
+  'nlUnreadTint': 16.0, // شدّة تمييز غير المقروء (0 = بلا تمييز)
+  'nlRowPadV': 4.0,
+  'nlRowPadH': 20.0,
+  'nlDivider': false,
+
+  // ===================== الملف الشخصي (ملفي + ملف الآخرين) =====================
+  'pfCoverHeight': 130.0,
+  'pfCoverRadius': 22.0,
+  'pfCoverMarginH': 12.0,
+  'pfAvatarRadius': 44.0,
+  'pfAvatarRing': 4.0, // سماكة الحلقة حول الصورة
+  'pfNameSize': 24.0,
+  'pfShowHandle': true, // يعمل فقط حين تُفعَّل ميزة اليوزر في features.dart
+  'pfShowCounts': true,
+  'pfShowFollowing': true,
+  'pfShowFollowers': true,
+  'pfShowFriends': true,
+  'pfCountSize': 16.0,
+  'pfCountGap': 18.0,
+  'pfShowBio': true,
+  'pfBioSize': 16.0,
+  'pfShowChips': true,
+  'pfShowBirth': true,
+  'pfShowJoined': true,
+  'pfShowLocation': true,
+  'pfChipSize': 13.0,
+  'pfBtnShare': true,
+  'pfBtnEdit': true,
+  'pfBtnMore': true,
+  'pfBtnSize': 42.0,
+  'pfBtnIconSize': 22.0,
+  'pfBtnStyle': 'dark', // dark = شفاف داكن | theme = لون الوضع | light = فاتح
+  'pfShowTabs': true,
+  'pfTabImages': true, // تبويب «الصور»
+  'pfTabAllLabel': 'الكل',
+  'pfTabImagesLabel': 'الصور',
+  'pfTabsHeight': 44.0,
+  'pfTabsPillWidth': 92.0,
+  'pfTabsTrack': true, // خلفية الشريط خلف الحبّة
+  'pfGridGap': 6.0,
+  'pfGridRadius': 12.0,
+  'pfActionHeight': 44.0, // ارتفاع أزرار ملف الآخرين (إضافة صديق / متابعة)
+  'pfShowMsgBtn': true,
+  'pfShowFriendBtn': true,
+  'pfGapAfterHeader': 16.0,
+
+  // ===================== الرسائل: القائمة =====================
+  'msShowNewBtn': true,
+  'msNewIcon': 'edit', // edit | add | chat
+  'msAvatarRadius': 26.0,
+  'msNameSize': 16.0,
+  'msPreviewSize': 14.0,
+  'msTimeSize': 11.0,
+  'msShowPreview': true,
+  'msShowTime': true,
+  'msDivider': true,
+  'msRowPadV': 4.0,
+  'msRowPadH': 20.0,
+  'msUnreadBold': true,
+  'msUnreadTint': 0.0, // تمييز صف المحادثة غير المقروءة
+  'msBadgeColor': '', // فارغ = لون الوضع
+  'msBadgeColorDark': '',
+  'msBadgeSize': 11.0,
+  'msEmptyText': 'لا توجد محادثات بعد',
+  // ===================== الرسائل: المحادثة نفسها =====================
+  'chBubbleRadius': 18.0,
+  'chPadH': 14.0,
+  'chPadV': 10.0,
+  'chMaxWidth': 0.75, // نسبة من عرض الشاشة
+  'chTextSize': 15.0,
+  'chLineHeight': 1.4,
+  'chBubbleGap': 4.0,
+  'chListPad': 16.0,
+  'chMineBg': '', // فارغ = لون الوضع
+  'chMineBgDark': '',
+  'chMineText': '',
+  'chMineTextDark': '',
+  'chOtherBg': '',
+  'chOtherBgDark': '',
+  'chOtherText': '',
+  'chOtherTextDark': '',
+  'chBg': '', // خلفية المحادثة (فارغ = خلفية التطبيق)
+  'chBgDark': '',
+  'chShowTime': false, // الوقت تحت كل رسالة
+  'chTimeSize': 10.0,
+  'chShowAppBarAvatar': true,
+  'chAppBarAvatar': 16.0,
+  'chInputRadius': 16.0,
+  'chInputHint': 'اكتب رسالة...',
+  'chInputBg': '', // فارغ = تلقائي
+  'chInputBgDark': '',
+  'chSendIconSize': 22.0,
+  'chSendIconColor': '',
+  'chSendIconColorDark': '',
+  'chMaxLength': 1000.0,
+  'chShowTyping': true,
+  'chTypingColor': '',
+  'chTypingColorDark': '',
+  'chEmptyText': 'ابدأ المحادثة',
+  // أصوات الرسائل
+  'msgSoundOn': true,
+  'msgInSound': 'chime',
+  'msgSendSound': 'sent',
+  'msgVolume': 0.8,
+
+  // ===================== الحركة (المطاطية + المتابعة) =====================
+  'moElastic': 1.0, // قوة المطاطية للحبّات (التنقل / الملف / المتفاعلون)
+  'moNavMs': 620.0,
+  'moNavPillW': 64.0,
+  'moNavPillH': 32.0,
+  'moTabMs': 560.0,
+  'moFollowMs': 700.0,
+  'followText': 'متابعة',
+  'followingText': 'أتابع',
+  'followStyle': 'tonal', // tonal | outline | filled (حالة «أتابع»)
 };
 
 class AppCfg {
@@ -215,6 +390,23 @@ class AppCfg {
   }
 
   double dbl(String k) => ((ui[k] ?? kUiDefaults[k]) as num).toDouble();
+
+  /// لون مخصّص لوضع معيّن (المفتاح + Dark للداكن). الفارغ أو غير الصالح
+  /// يعني «تلقائي» فيُعاد [auto].
+  Color modeColor(String k, Brightness b, Color auto) {
+    final key = b == Brightness.dark ? '${k}Dark' : k;
+    final raw = '${ui[key] ?? kUiDefaults[key] ?? ''}'.replaceAll('#', '').trim();
+    if (raw.length != 6) return auto;
+    final v = int.tryParse(raw, radix: 16);
+    return v == null ? auto : Color(0xFF000000 | v);
+  }
+
+  /// هل المفتاح (لهذا الوضع) مخصّص يدوياً؟
+  bool hasModeColor(String k, bool dark) {
+    final key = dark ? '${k}Dark' : k;
+    final raw = '${ui[key] ?? kUiDefaults[key] ?? ''}'.replaceAll('#', '').trim();
+    return raw.length == 6 && int.tryParse(raw, radix: 16) != null;
+  }
 
   /// ترتيب أزرار الشريط العلوي (يُصلح القيم الناقصة أو غير المعروفة).
   List<String> get topBarOrder {
@@ -390,6 +582,21 @@ class AppCfg {
       ),
     );
   }
+}
+
+// ------------------------- أدوات مساعدة -------------------------
+
+/// يعيد بناء الواجهة كلما تغيّر التصميم في الاستوديو.
+class StudioBuilder extends StatelessWidget {
+  const StudioBuilder({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, AppCfg cfg) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
+        valueListenable: AppStudio.config,
+        builder: (ctx, c, _) => builder(ctx, c),
+      );
 }
 
 // ------------------------- الخدمة -------------------------
@@ -733,7 +940,7 @@ class StudioEditor extends StatelessWidget {
     return ValueListenableBuilder<AppCfg>(
       valueListenable: AppStudio.config,
       builder: (context, c, _) => DefaultTabController(
-        length: 10,
+        length: 14,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('استوديو التخصيص'),
@@ -785,6 +992,10 @@ class StudioEditor extends StatelessWidget {
                 Tab(text: 'الأقسام'),
                 Tab(text: 'الرئيسية'),
                 Tab(text: 'الواجهة'),
+                Tab(text: 'الإشعارات'),
+                Tab(text: 'الملف الشخصي'),
+                Tab(text: 'الرسائل'),
+                Tab(text: 'الحركة'),
               ]),
               Expanded(
                 child: TabBarView(children: [
@@ -798,6 +1009,10 @@ class StudioEditor extends StatelessWidget {
                   _SectionsTab(c),
                   _HomeTab(c),
                   _UiTab(c),
+                  _NotifTab(c),
+                  _ProfileSettingsTab(c),
+                  _MessagesTab(c),
+                  _MotionTab(c),
                 ]),
               ),
             ],

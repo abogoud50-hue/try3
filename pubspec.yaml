@@ -46,6 +46,7 @@ flutter:
     - assets/images/default_avatar.jpg
     - assets/fonts/OFL.txt
     - assets/reactions/
+    - assets/sounds/
 
   # IBM Plex Sans Arabic (SIL OFL 1.1) — مُضمَّن داخل التطبيق من assets/fonts/
   fonts:

@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
 
+import '../../../app_studio.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/theme_x.dart';
+import '../../../core/widgets/drop.dart' show notificationTypeIcon;
 import '../../../core/utils/time_ago.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_notification.dart';
@@ -59,10 +61,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     Center(child: Text('لا توجد إشعارات بعد')),
                   ],
                 )
-              : ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: list.length,
-                  itemBuilder: (context, i) => _NotificationTile(list[i]),
+              : StudioBuilder(
+                  builder: (context, cfg) => ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: list.length,
+                    separatorBuilder: (_, __) => cfg.flag('nlDivider')
+                        ? const Divider(indent: 20, endIndent: 20)
+                        : const SizedBox.shrink(),
+                    itemBuilder: (context, i) => _NotificationTile(list[i]),
+                  ),
                 ),
         ),
       ),
@@ -74,17 +81,6 @@ class _NotificationTile extends ConsumerWidget {
   const _NotificationTile(this.item);
 
   final AppNotification item;
-
-  IconData get _icon => switch (item.type) {
-        NotificationType.like => Icons.favorite_rounded,
-        NotificationType.comment => Icons.chat_bubble_outline_rounded,
-        NotificationType.reply => Icons.reply_rounded,
-        NotificationType.follow => Icons.person_add_alt_1_rounded,
-        NotificationType.mention => Icons.alternate_email_rounded,
-        NotificationType.friendRequest => Icons.group_add_rounded,
-        NotificationType.friendAccept => Icons.how_to_reg_rounded,
-        NotificationType.storyReaction => Icons.auto_stories_rounded,
-      };
 
   /// الجملة، والضغط على الاسم يفتح الملف الشخصي.
   TextSpan _title(BuildContext context) {
@@ -131,28 +127,41 @@ class _NotificationTile extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      StudioBuilder(builder: (context, cfg) => _tile(context, ref, cfg));
+
+  Widget _tile(BuildContext context, WidgetRef ref, AppCfg cfg) {
+    final badge = cfg.dbl('nlBadgeSize');
+    final tint = cfg.dbl('nlUnreadTint').round().clamp(0, 80);
     return Container(
-      color: item.isRead ? null : context.colors.primary.withAlpha(16),
+      color: item.isRead || tint == 0
+          ? null
+          : context.colors.primary.withAlpha(tint),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        contentPadding: EdgeInsets.symmetric(
+            horizontal: cfg.dbl('nlRowPadH'), vertical: cfg.dbl('nlRowPadV')),
         leading: Stack(
           clipBehavior: Clip.none,
           children: [
-            UserAvatar(user: item.user, radius: 24, openProfile: true),
-            PositionedDirectional(
-              bottom: -2,
-              end: -4,
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: context.colors.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: context.colors.surface, width: 2),
+            UserAvatar(
+                user: item.user,
+                radius: cfg.dbl('nlAvatarRadius'),
+                openProfile: true),
+            if (cfg.flag('nlShowBadge'))
+              PositionedDirectional(
+                bottom: -2,
+                end: -4,
+                child: Container(
+                  padding: EdgeInsets.all(badge / 3),
+                  decoration: BoxDecoration(
+                    color: context.colors.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: context.colors.surface, width: 2),
+                  ),
+                  child: AppIcon(notificationTypeIcon(item.type),
+                      size: badge, color: context.colors.onSurface),
                 ),
-                child: AppIcon(_icon, size: 12, color: context.colors.onSurface),
               ),
-            ),
           ],
         ),
         onTap: item.type == NotificationType.like && item.postId != null
@@ -183,14 +192,21 @@ class _NotificationTile extends ConsumerWidget {
                       }
                     : null,
         // Builder ليأخذ الاسم نمط عنوان العنصر.
-        title: Builder(builder: (c) => Text.rich(_title(c))),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (item.preview != null)
-              Text(item.preview!, maxLines: 2, overflow: TextOverflow.ellipsis),
-            Text(timeAgoAr(item.createdAt)),
-          ],
+        title: DefaultTextStyle.merge(
+          style: TextStyle(fontSize: cfg.dbl('nlTitleSize')),
+          child: Builder(builder: (c) => Text.rich(_title(c))),
+        ),
+        subtitle: DefaultTextStyle.merge(
+          style: TextStyle(fontSize: cfg.dbl('nlSubSize')),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (item.preview != null && cfg.flag('nlShowPreview'))
+                Text(item.preview!,
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (cfg.flag('nlShowTime')) Text(timeAgoAr(item.createdAt)),
+            ],
+          ),
         ),
       ),
     );

@@ -11,11 +11,16 @@ import '../theme/theme_x.dart';
 /// زر إرسال: السهم وحده يطير إلى الجانب ثم يعود من الجهة الأخرى.
 class FlyingSendButton extends StatefulWidget {
   const FlyingSendButton(
-      {super.key, required this.controller, required this.onPressed, this.color});
+      {super.key,
+      required this.controller,
+      required this.onPressed,
+      this.color,
+      this.size = 22});
 
   final TextEditingController controller;
   final VoidCallback? onPressed;
   final Color? color;
+  final double size;
 
   @override
   State<FlyingSendButton> createState() => _FlyingSendButtonState();
@@ -55,7 +60,7 @@ class _FlyingSendButtonState extends State<FlyingSendButton>
             child: Opacity(opacity: out ? 1 - t : t, child: child),
           );
         },
-        child: AppIcon(Icons.send_rounded, size: 22, color: widget.color),
+        child: AppIcon(Icons.send_rounded, size: widget.size, color: widget.color),
       ),
     );
   }

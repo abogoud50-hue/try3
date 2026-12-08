@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app_studio.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/widgets/post_content.dart' show showImageViewer;
 import '../../../core/widgets/user_avatar.dart';
@@ -225,100 +226,36 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            SizedBox(
-              width: double.infinity,
-              height: topPad + 10 + 130,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    top: topPad + 10,
-                    left: 12,
-                    right: 12,
-                    height: 130,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          final c = p?.coverUrl;
-                          if (c != null && c.isNotEmpty) {
-                            showImageViewer(context, c);
-                          }
-                        },
-                        child: ProfileCover(url: p?.coverUrl),
-                      ),
-                    ),
-                  ),
-                  PositionedDirectional(
-                    top: topPad + 20,
-                    start: 22,
-                    child: ProfileRoundButton(
-                      icon: Icons.arrow_forward_rounded,
-                      onTap: () => Navigator.pop(context),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -52,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: ProfileAvatar(
-                        user: user,
-                        hasStory: hasStory,
-                        seen: seen,
-                        radius: 44,
-                        onTap: hasStory
-                            ? () => openStories(context, ref, groups, gi)
-                            : null,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            ProfileHeaderStack(
+              user: user,
+              topPad: topPad,
+              coverUrl: p?.coverUrl,
+              hasStory: hasStory,
+              seen: seen,
+              onAvatarTap:
+                  hasStory ? () => openStories(context, ref, groups, gi) : null,
+              onCoverTapUp: (_) {
+                final c = p?.coverUrl;
+                if (c != null && c.isNotEmpty) showImageViewer(context, c);
+              },
+              startButtons: [
+                ProfileRoundButton(
+                  icon: Icons.arrow_forward_rounded,
+                  onTap: () => Navigator.pop(context),
+                ),
+              ],
             ),
-            const SizedBox(height: 60),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          user.name,
-                          textAlign: TextAlign.center,
-                          style: context.textStyles.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                      if (p?.isPrivate ?? false) ...[
-                        const SizedBox(width: 6),
-                        AppIcon(Icons.lock_rounded,
-                            size: 18, color: context.muted),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  if (kShowHandle) Text(
-                    '@${user.handle}',
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(color: context.muted, fontSize: 16),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ProfileCount(p?.following ?? 0, 'متابَعة'),
-                      const SizedBox(width: 18),
-                      ProfileCount(_followers, 'متابع'),
-                      const SizedBox(width: 18),
-                      ProfileCount(p?.friendsCount ?? 0, 'صديق'),
-                    ],
-                  ),
-                ],
-              ),
+            StudioBuilder(
+              builder: (_, cfg) =>
+                  SizedBox(height: ProfileHeaderStack.gapBelow(cfg)),
+            ),
+            ProfileIdentity(
+              name: user.name,
+              handle: user.handle,
+              following: p?.following ?? 0,
+              followers: _followers,
+              friends: p?.friendsCount ?? 0,
+              locked: p?.isPrivate ?? false,
             ),
             ProfileInfoCard(
               bio: bio,
@@ -361,44 +298,55 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                       ],
                     )
                   else
-                    Row(
-                      children: [
-                        Expanded(flex: 3, child: _friendActions()),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 2,
-                          child: LayoutBuilder(
-                            builder: (_, box) => DropFollowButton(
-                              following: _following,
-                              onTap: _toggleFollow,
-                              width: box.maxWidth,
-                              height: 40,
+                    StudioBuilder(
+                      builder: (context, cfg) => Row(
+                        children: [
+                          if (cfg.flag('pfShowFriendBtn')) ...[
+                            Expanded(flex: 3, child: _friendActions()),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            flex: 2,
+                            child: LayoutBuilder(
+                              builder: (_, box) => DropFollowButton(
+                                following: _following,
+                                onTap: _toggleFollow,
+                                width: box.maxWidth,
+                                height: cfg.dbl('pfActionHeight'),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.outlined(
-                          onPressed: () => Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute(
-                                builder: (_) => ChatScreen(user: user)),
-                          ),
-                          icon: const AppIcon(Icons.mail_outline_rounded),
-                        ),
-                      ],
+                          if (cfg.flag('pfShowMsgBtn')) ...[
+                            const SizedBox(width: 8),
+                            IconButton.outlined(
+                              onPressed: () =>
+                                  Navigator.of(context, rootNavigator: true)
+                                      .push(
+                                MaterialPageRoute(
+                                    builder: (_) => ChatScreen(user: user)),
+                              ),
+                              icon: const AppIcon(Icons.mail_outline_rounded),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            StudioBuilder(
+              builder: (_, cfg) =>
+                  SizedBox(height: cfg.dbl('pfGapAfterHeader')),
+            ),
             if (p != null && locked)
               _LockedCard(name: user.name, state: _friendState)
             else ...[
               ProfileTabsBar(
-                index: _tab,
+                index: effectiveProfileTab(_tab),
                 onChanged: (i) => setState(() => _tab = i),
               ),
               SwipeTabs(
-                index: _tab,
+                index: effectiveProfileTab(_tab),
                 onChanged: (i) => setState(() => _tab = i),
                 children: _content(),
               ),
@@ -463,7 +411,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         ),
       ];
     }
-    if (_tab == 1) {
+    if (effectiveProfileTab(_tab) == 1) {
       final urls = [
         for (final x in posts)
           if (x.imageUrl != null) x.imageUrl!
@@ -486,14 +434,17 @@ class _FilledPill extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-        onPressed: onTap,
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
-          shape: const StadiumBorder(),
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+  Widget build(BuildContext context) => StudioBuilder(
+        builder: (context, cfg) => FilledButton(
+          onPressed: onTap,
+          style: FilledButton.styleFrom(
+            minimumSize: Size.fromHeight(cfg.dbl('pfActionHeight')),
+            shape: const StadiumBorder(),
+            textStyle:
+                const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          child: Text(label),
         ),
-        child: Text(label),
       );
 }
 

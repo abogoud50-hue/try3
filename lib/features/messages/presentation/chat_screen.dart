@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../app_studio.dart';
 import '../../../core/config/supabase_config.dart';
-import '../../../core/theme/theme_x.dart';
+import '../../../core/services/sound_service.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/chat_message.dart';
@@ -13,6 +14,7 @@ import '../../../data/providers.dart';
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/drop.dart';
+import 'chat_widgets.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.user});
@@ -143,6 +145,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     setState(() => _sending = true);
     try {
       await ref.read(socialRepositoryProvider).sendMessage(widget.user.id, text);
+      final c = AppStudio.config.value;
+      if (c.flag('msgSoundOn')) {
+        AppSounds.play(c.str('msgSendSound'), volume: c.dbl('msgVolume'));
+      }
       _ctrl.clear();
       await _load();
       if (mounted) ref.invalidate(conversationsProvider);
@@ -158,14 +164,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
+  Widget build(BuildContext context) => StudioBuilder(builder: _page);
+
+  Widget _page(BuildContext context, AppCfg cfg) {
+    final b = Theme.of(context).brightness;
+    final pad = cfg.dbl('chListPad');
     return Scaffold(
+      backgroundColor: cfg.hasModeColor('chBg', b == Brightness.dark)
+          ? cfg.modeColor('chBg', b, Theme.of(context).scaffoldBackgroundColor)
+          : null,
       appBar: AppBar(
         title: Row(
           children: [
-            UserAvatar(user: widget.user, radius: 16, openProfile: true),
-            const SizedBox(width: 10),
+            if (cfg.flag('chShowAppBarAvatar')) ...[
+              UserAvatar(
+                  user: widget.user,
+                  radius: cfg.dbl('chAppBarAvatar'),
+                  openProfile: true),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: Text(widget.user.name, overflow: TextOverflow.ellipsis),
             ),
@@ -178,49 +195,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             child: _loading
                 ? const SkeletonList()
                 : _msgs.isEmpty
-                    ? Center(
-                        child: Text('ابدأ المحادثة',
-                            style: TextStyle(color: context.muted)),
-                      )
+                    ? chatHint(context, cfg.str('chEmptyText'))
                     : ListView.builder(
                         controller: _scroll,
-                        padding: const EdgeInsets.all(16),
+                        padding: EdgeInsets.all(pad),
                         itemCount: _msgs.length,
                         itemBuilder: (context, i) {
                           final m = _msgs[i];
-                          return Align(
-                            alignment: m.mine
-                                ? AlignmentDirectional.centerStart
-                                : AlignmentDirectional.centerEnd,
-                            child: Container(
-                              margin: const EdgeInsets.symmetric(vertical: 4),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
-                              constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.of(context).size.width * 0.75,
-                              ),
-                              decoration: BoxDecoration(
-                                color: m.mine
-                                    ? colors.primary
-                                    : colors.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              child: Text(
-                                m.text,
-                                style: TextStyle(
-                                  color: m.mine
-                                      ? colors.onPrimary
-                                      : colors.onSurface,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ),
-                          );
+                          return ChatBubble(
+                              mine: m.mine, text: m.text, time: m.createdAt);
                         },
                       ),
           ),
-          if (_otherTyping)
+          if (_otherTyping && cfg.flag('chShowTyping'))
             const Align(
               alignment: AlignmentDirectional.centerEnd,
               child: Padding(
@@ -230,25 +217,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _ctrl,
-                      onChanged: _notifyTyping,
-                      maxLength: 1000,
-                      decoration: const InputDecoration(
-                        hintText: 'اكتب رسالة...',
-                        counterText: '',
-                      ),
-                      onSubmitted: (_) => _send(),
-                    ),
-                  ),
-                  FlyingSendButton(controller: _ctrl, onPressed: _sending ? null : _send),
-                ],
-              ),
+            child: ChatInputBar(
+              controller: _ctrl,
+              onChanged: _notifyTyping,
+              onSend: _send,
+              sending: _sending,
             ),
           ),
         ],

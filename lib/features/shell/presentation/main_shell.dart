@@ -6,6 +6,7 @@ import '../../../app_studio.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/tab_refresh.dart';
+import '../../../core/widgets/elastic.dart';
 import '../../../data/providers.dart';
 import '../../home/presentation/widgets/composer_screen.dart';
 import '../../../core/icons/app_icons.dart';
@@ -159,6 +160,7 @@ class MainShell extends ConsumerWidget {
 }
 
 /// التنقل بين الأقسام الرئيسية بالسحب الأفقي، بشكل دائري.
+/// بلا حركة انزلاق للمحتوى: الحركة الوحيدة هي الحبّة المطاطية في الشريط السفلي.
 class _SwipeSections extends StatefulWidget {
   const _SwipeSections({required this.onSwipe, required this.child});
 
@@ -169,28 +171,16 @@ class _SwipeSections extends StatefulWidget {
   State<_SwipeSections> createState() => _SwipeSectionsState();
 }
 
-class _SwipeSectionsState extends State<_SwipeSections>
-    with SingleTickerProviderStateMixin {
-  late final _ac = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 220), value: 1);
+class _SwipeSectionsState extends State<_SwipeSections> {
   double _drag = 0;
-  double _from = 0;
-
-  @override
-  void dispose() {
-    _ac.dispose();
-    super.dispose();
-  }
 
   void _end(DragEndDetails d) {
     final v = d.primaryVelocity ?? 0;
     final move = v.abs() > 300 ? v : (_drag.abs() > 70 ? _drag : 0.0);
+    _drag = 0;
     if (move == 0) return;
     final sign = Directionality.of(context) == TextDirection.rtl ? 1 : -1;
-    final step = move * sign > 0 ? 1 : -1;
-    _from = -step * sign.toDouble();
-    widget.onSwipe(step);
-    _ac.forward(from: 0);
+    widget.onSwipe(move * sign > 0 ? 1 : -1);
   }
 
   @override
@@ -199,19 +189,12 @@ class _SwipeSectionsState extends State<_SwipeSections>
         onHorizontalDragStart: (_) => _drag = 0,
         onHorizontalDragUpdate: (d) => _drag += d.delta.dx,
         onHorizontalDragEnd: _end,
-        child: AnimatedBuilder(
-          animation: _ac,
-          builder: (context, child) => FractionalTranslation(
-            translation: Offset(
-                _from * (1 - Curves.easeOutCubic.transform(_ac.value)), 0),
-            child: child,
-          ),
-          child: widget.child,
-        ),
+        child: widget.child,
       );
 }
 
-/// حبّة تنقّل مطاطية: تتمدّد نحو القسم الجديد ثم تنكمش فوقه.
+/// حبّة تنقّل مطاطية: تتمدّد نحو القسم الجديد وتضيق وهي ممطوطة، ثم تتجاوز
+/// الهدف قليلاً وترتدّ فوقه. القوة والمدّة والحجم من الاستوديو ← «الحركة».
 class _ElasticNav extends StatefulWidget {
   const _ElasticNav(
       {required this.selected, required this.keys, required this.bar});
@@ -227,7 +210,7 @@ class _ElasticNav extends StatefulWidget {
 class _ElasticNavState extends State<_ElasticNav>
     with SingleTickerProviderStateMixin {
   late final _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 430), value: 1);
+      vsync: this, duration: const Duration(milliseconds: 620), value: 1);
   final _box = GlobalKey();
   Offset? _from;
   Offset? _to;
@@ -252,6 +235,9 @@ class _ElasticNavState extends State<_ElasticNav>
       _from = _to ?? p;
       _to = p;
     });
+    _c.duration = Duration(
+        milliseconds:
+            AppStudio.config.value.dbl('moNavMs').round().clamp(200, 2000));
     _c.forward(from: 0);
   }
 
@@ -259,6 +245,10 @@ class _ElasticNavState extends State<_ElasticNav>
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     final theme = Theme.of(context);
+    final cfg = AppStudio.config.value;
+    final pw = cfg.dbl('moNavPillW');
+    final ph = cfg.dbl('moNavPillH');
+    final k = elasticStrength();
     return Material(
       color: theme.navigationBarTheme.backgroundColor ??
           theme.colorScheme.surfaceContainer,
@@ -268,24 +258,19 @@ class _ElasticNavState extends State<_ElasticNav>
             child: AnimatedBuilder(
               animation: _c,
               builder: (_, __) {
-                final a = _from!, b = _to!;
-                // الطرف المتقدم يسبق، والمتأخر يلحق به.
-                final lead = Curves.easeOutCubic.transform(_c.value);
-                final tail = Curves.easeInCubic.transform(_c.value);
-                final x1 = a.dx + (b.dx - a.dx) * lead;
-                final x2 = a.dx + (b.dx - a.dx) * tail;
-                final left = (x1 < x2 ? x1 : x2) - 32;
+                final span = elasticSpan(_from!.dx, _to!.dx, _c.value, k);
+                final h = ph * (1 - span.squash);
                 return Stack(children: [
                   Positioned(
-                    left: left,
-                    top: b.dy - 16,
-                    width: (x1 - x2).abs() + 64,
-                    height: 32,
+                    left: span.left - pw / 2,
+                    top: _to!.dy - h / 2,
+                    width: span.right - span.left + pw,
+                    height: h,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: theme.navigationBarTheme.indicatorColor ??
                             theme.colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(h / 2),
                       ),
                     ),
                   ),

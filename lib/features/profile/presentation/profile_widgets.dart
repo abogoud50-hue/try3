@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../../app_studio.dart';
+import '../../../core/config/features.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
@@ -10,6 +12,7 @@ import '../../../data/models/app_user.dart';
 import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/post_content.dart' show showImageViewer;
 import '../../../core/widgets/app_fog.dart';
+import '../../../core/widgets/elastic.dart';
 
 const kProfileMonths = [
   'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
@@ -203,29 +206,41 @@ class ProfileRoundButton extends StatelessWidget {
   const ProfileRoundButton({
     required this.icon,
     required this.onTap,
-    this.size = 42,
+    this.size,
     this.iconSize,
   });
 
   final IconData icon;
   final VoidCallback onTap;
-  final double size;
+
+  /// null = الحجم من الاستوديو ← «الملف الشخصي».
+  final double? size;
   final double? iconSize;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.black.withOpacity(0.45),
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: AppIcon(icon, color: Colors.white, size: iconSize),
+  Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
+        final cs = context.colors;
+        final (bg, fg) = switch (cfg.str('pfBtnStyle')) {
+          'theme' => (cs.primary, cs.onPrimary),
+          'light' => (Colors.white.withOpacity(0.88), Colors.black87),
+          _ => (Colors.black.withOpacity(0.45), Colors.white),
+        };
+        final d = size ?? cfg.dbl('pfBtnSize');
+        return Material(
+          color: bg,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: d,
+              height: d,
+              child: AppIcon(icon,
+                  color: fg, size: iconSize ?? cfg.dbl('pfBtnIconSize')),
+            ),
           ),
-        ),
-      );
+        );
+      });
 }
 
 class ProfileInfo extends StatelessWidget {
@@ -255,17 +270,20 @@ class ProfileCount extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            toArabicDigits(value),
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-          ),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(color: context.muted, fontSize: 16)),
-        ],
-      );
+  Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
+        final size = cfg.dbl('pfCountSize');
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              toArabicDigits(value),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: size),
+            ),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(color: context.muted, fontSize: size)),
+          ],
+        );
+      });
 }
 
 class ProfilePillButton extends StatelessWidget {
@@ -275,16 +293,18 @@ class ProfilePillButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
-          shape: const StadiumBorder(),
-          foregroundColor: context.colors.onSurface,
-          side: BorderSide(color: context.hairline, width: 1.5),
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+  Widget build(BuildContext context) => StudioBuilder(
+        builder: (context, cfg) => OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            minimumSize: Size.fromHeight(cfg.dbl('pfActionHeight')),
+            shape: const StadiumBorder(),
+            foregroundColor: context.colors.onSurface,
+            side: BorderSide(color: context.hairline, width: 1.5),
+            textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          child: Text(label),
         ),
-        child: Text(label),
       );
 }
 
@@ -296,6 +316,7 @@ class ProfileAvatar extends StatelessWidget {
     this.seen = false,
     this.onTap,
     this.radius = 44,
+    this.ring = 4,
   });
 
   final AppUser user;
@@ -303,6 +324,9 @@ class ProfileAvatar extends StatelessWidget {
   final bool seen;
   final VoidCallback? onTap;
   final double radius;
+
+  /// سماكة الحلقة (لون الخلفية) حول الصورة.
+  final double ring;
 
   @override
   Widget build(BuildContext context) {
@@ -321,7 +345,7 @@ class ProfileAvatar extends StatelessWidget {
               : null,
         ),
         child: Container(
-          padding: const EdgeInsets.all(4),
+          padding: EdgeInsets.all(ring),
           decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
           child: UserAvatar(user: user, radius: radius),
         ),
@@ -389,24 +413,27 @@ class ProfileChip extends StatelessWidget {
                 title: sheetTitle,
                 detail: d,
               ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: context.colors.onSurface.withAlpha(14),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(icon, size: 15, color: context.muted),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(text,
-                  style: TextStyle(color: context.muted, fontSize: 13)),
-            ),
-          ],
-        ),
-      ),
+      child: StudioBuilder(builder: (context, cfg) {
+        final size = cfg.dbl('pfChipSize');
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: context.colors.onSurface.withAlpha(14),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(icon, size: size + 2, color: context.muted),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(text,
+                    style: TextStyle(color: context.muted, fontSize: size)),
+              ),
+            ],
+          ),
+        );
+      }),
     );
   }
 }
@@ -423,22 +450,24 @@ List<ProfileChip> buildProfileChips({
       '${kProfileMonths[d.month - 1]} ${toArabicDigits(d.year)}';
   final parts = location.split(RegExp(r'[،,]'));
   final city = parts.first.trim();
+  final cfg = AppStudio.config.value;
+  if (!cfg.flag('pfShowChips')) return const [];
   return [
-    if (birth != null)
+    if (birth != null && cfg.flag('pfShowBirth'))
       ProfileChip(
         Icons.cake_outlined,
         dm(birth),
         sheetTitle: 'تاريخ الميلاد',
         detail: 'مواليد سنة ${toArabicDigits(birth.year)}، شهر ${kProfileMonths[birth.month - 1]}',
       ),
-    if (joined != null)
+    if (joined != null && cfg.flag('pfShowJoined'))
       ProfileChip(
         Icons.calendar_month_outlined,
         dm(joined),
         sheetTitle: 'تاريخ الانضمام',
         detail: 'انضم في ${my(joined)}',
       ),
-    if (location.trim().isNotEmpty)
+    if (location.trim().isNotEmpty && cfg.flag('pfShowLocation'))
       ProfileChip(
         Icons.location_on_outlined,
         city,
@@ -456,8 +485,11 @@ class ProfileInfoCard extends StatelessWidget {
   final List<ProfileChip> chips;
 
   @override
-  Widget build(BuildContext context) {
-    if (bio.isEmpty && chips.isEmpty) return const SizedBox.shrink();
+  Widget build(BuildContext context) => StudioBuilder(builder: _body);
+
+  Widget _body(BuildContext context, AppCfg cfg) {
+    final showBio = cfg.flag('pfShowBio') && bio.isNotEmpty;
+    if (!showBio && chips.isEmpty) return const SizedBox.shrink();
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -465,11 +497,12 @@ class ProfileInfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (bio.isNotEmpty)
+          if (showBio)
             Text(bio,
                 textAlign: TextAlign.center,
-                style: context.textStyles.bodyLarge?.copyWith(height: 1.55)),
-          if (bio.isNotEmpty && chips.isNotEmpty) const SizedBox(height: 10),
+                style: context.textStyles.bodyLarge
+                    ?.copyWith(height: 1.55, fontSize: cfg.dbl('pfBioSize'))),
+          if (showBio && chips.isNotEmpty) const SizedBox(height: 10),
           if (chips.isNotEmpty)
             Wrap(
               alignment: WrapAlignment.center,
@@ -483,7 +516,16 @@ class ProfileInfoCard extends StatelessWidget {
   }
 }
 
-/// تبويبان («الكل» و«الصور») على شكل حبّة منزلقة.
+/// عدد تبويبات الملف الشخصي حسب الاستوديو (منشورات فقط، أو منشورات + صور).
+int profileTabCount() {
+  final c = AppStudio.config.value;
+  return c.flag('pfShowTabs') && c.flag('pfTabImages') ? 2 : 1;
+}
+
+/// التبويب الفعلي: إن أُخفي تبويب الصور يعود الجميع إلى «الكل».
+int effectiveProfileTab(int tab) => profileTabCount() == 1 ? 0 : tab;
+
+/// تبويبان («الكل» و«الصور») على شكل الحبّة المطاطية.
 class ProfileTabsBar extends StatelessWidget {
   const ProfileTabsBar({required this.index, required this.onChanged});
 
@@ -491,116 +533,20 @@ class ProfileTabsBar extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(end: index.toDouble()),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        builder: (context, pos, _) => SlidingPillBar(
-          position: pos,
-          onTap: onChanged,
-          pillWidth: 92,
+  Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
+        if (profileTabCount() < 2) return const SizedBox.shrink();
+        return ElasticTabsBar(
+          index: index,
+          onChanged: onChanged,
+          pillWidth: cfg.dbl('pfTabsPillWidth'),
+          height: cfg.dbl('pfTabsHeight'),
+          track: cfg.flag('pfTabsTrack'),
           labels: [
-            (_) => const Text('الكل'),
-            (_) => const Text('الصور'),
+            Text(cfg.str('pfTabAllLabel')),
+            Text(cfg.str('pfTabImagesLabel')),
           ],
-        ),
-      );
-}
-
-/// شريط حبّة منزلقة لأي عدد من التبويبات؛ [position] قد يكون كسرياً أثناء
-/// التمرير فتتحرك الحبّة مع الإصبع.
-class SlidingPillBar extends StatelessWidget {
-  const SlidingPillBar({
-    super.key,
-    required this.position,
-    required this.labels,
-    required this.onTap,
-    this.pillWidth,
-  });
-
-  /// عرض ثابت للحبّة: تلتصق الكلمات بطرفي الشريط.
-  final double? pillWidth;
-  final double position;
-  final List<WidgetBuilder> labels;
-  final ValueChanged<int> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final n = labels.length;
-    return Container(
-      height: 44,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: context.colors.onSurface.withAlpha(16),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Stack(
-        children: [
-          Align(
-            alignment: AlignmentDirectional(
-                n < 2 ? 0 : -1 + 2 * position / (n - 1), 0),
-            child: _PillSlot(
-              width: pillWidth,
-              child: FractionallySizedBox(
-              widthFactor: pillWidth == null ? 1 / n : null,
-              heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.colors.primary,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-              ),
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (var i = 0; i < n; i++)
-                _PillSlot(
-                  width: pillWidth,
-                  expand: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onTap(i),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: DefaultTextStyle.merge(
-                          style: TextStyle(
-                            fontSize: n > 2 ? 13 : 15,
-                            fontWeight: FontWeight.w800,
-                            color: position.round() == i
-                                ? context.colors.onPrimary
-                                : context.muted,
-                          ),
-                          child: Builder(builder: labels[i]),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PillSlot extends StatelessWidget {
-  const _PillSlot({required this.width, required this.child, this.expand = false});
-
-  final double? width;
-  final bool expand;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (width != null) return SizedBox(width: width, child: child);
-    return expand ? Expanded(child: child) : child;
-  }
+        );
+      });
 }
 
 /// تبديل تبويبين بالتمرير الأفقي: المحتوى ثابت في مكانه.
@@ -629,8 +575,10 @@ class _SwipeTabsState extends State<SwipeTabs> {
     _drag = 0;
     if (move == 0) return;
     final sign = Directionality.of(context) == TextDirection.rtl ? 1 : -1;
+    final n = profileTabCount();
+    if (n < 2) return;
     // بعد آخر تبويب نعود إلى الأول.
-    widget.onChanged((widget.index + (move * sign > 0 ? 1 : -1)) % 2);
+    widget.onChanged((widget.index + (move * sign > 0 ? 1 : -1)) % n);
   }
 
   @override
@@ -654,13 +602,12 @@ class ProfileImagesGrid extends StatelessWidget {
 
   final List<String> urls;
 
-  static const double _g = 6;
-
-  Widget _img(BuildContext context, String url, double w, double h) =>
+  Widget _img(BuildContext context, String url, double w, double h,
+          double radius) =>
       GestureDetector(
         onTap: () => showImageViewer(context, url),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(radius),
           child: SizedBox(
             width: w,
             height: h,
@@ -681,23 +628,27 @@ class ProfileImagesGrid extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StudioBuilder(builder: _body);
+
+  Widget _body(BuildContext context, AppCfg cfg) {
+    final gap = cfg.dbl('pfGridGap');
+    final r = cfg.dbl('pfGridRadius');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       child: LayoutBuilder(builder: (context, box) {
-        final u = (box.maxWidth - 2 * _g) / 3;
-        final big = 2 * u + _g;
+        final u = (box.maxWidth - 2 * gap) / 3;
+        final big = 2 * u + gap;
         final rows = <Widget>[];
         var i = 0;
         var block = 0;
         while (i < urls.length) {
           final left = urls.length - i;
           final take = left >= 3 ? 3 : left;
-          final bigImg = _img(context, urls[i], big, big);
+          final bigImg = _img(context, urls[i], big, big, r);
           final smalls = <Widget>[
             for (var k = 1; k < take; k++) ...[
-              if (k > 1) const SizedBox(height: _g),
-              _img(context, urls[i + k], u, u),
+              if (k > 1) SizedBox(height: gap),
+              _img(context, urls[i + k], u, u, r),
             ]
           ];
           final small = smalls.isEmpty
@@ -706,11 +657,11 @@ class ProfileImagesGrid extends StatelessWidget {
           final mirrored = block.isOdd;
           final children = <Widget>[
             if (!mirrored) bigImg else if (small != null) small,
-            if (small != null) const SizedBox(width: _g),
+            if (small != null) SizedBox(width: gap),
             if (!mirrored) ...[if (small != null) small] else bigImg,
           ];
           rows.add(Padding(
-            padding: const EdgeInsets.only(bottom: _g),
+            padding: EdgeInsets.only(bottom: gap),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: children),
           ));
           i += take;
@@ -736,3 +687,192 @@ class ProfileEmpty extends StatelessWidget {
       );
 }
 
+
+/// كتلة الغلاف + الأزرار + الصورة الدائرية. يستعملها ملفي وملف الآخرين
+/// ومعاينة الاستوديو بالكود نفسه، فتتطابق دائماً.
+class ProfileHeaderStack extends StatelessWidget {
+  const ProfileHeaderStack({
+    super.key,
+    required this.user,
+    this.coverUrl,
+    this.hasStory = false,
+    this.seen = false,
+    this.onAvatarTap,
+    this.onCoverTapUp,
+    this.onCoverLongPress,
+    this.coverBusy = false,
+    this.startButtons = const [],
+    this.endButtons = const [],
+    this.topPad = 0,
+  });
+
+  final AppUser user;
+  final String? coverUrl;
+  final bool hasStory, seen, coverBusy;
+  final VoidCallback? onAvatarTap;
+  final void Function(TapUpDetails)? onCoverTapUp;
+  final void Function(LongPressStartDetails)? onCoverLongPress;
+  final List<Widget> startButtons, endButtons;
+  final double topPad;
+
+  /// المسافة التي تدخلها الصورة تحت الغلاف، ليبدأ الاسم بعدها مباشرة.
+  static double overhang(AppCfg c) =>
+      (c.dbl('pfAvatarRadius') + c.dbl('pfAvatarRing')) * 2 * 0.54;
+
+  /// الفراغ الواجب وضعه تحت هذه الكتلة.
+  static double gapBelow(AppCfg c) => overhang(c) + 8;
+
+  @override
+  Widget build(BuildContext context) => StudioBuilder(builder: (context, c) {
+        final coverH = c.dbl('pfCoverHeight');
+        final margin = c.dbl('pfCoverMarginH');
+        return SizedBox(
+          width: double.infinity,
+          height: topPad + 10 + coverH,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                top: topPad + 10,
+                left: margin,
+                right: margin,
+                height: coverH,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(c.dbl('pfCoverRadius')),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: onCoverTapUp,
+                    onLongPressStart: onCoverLongPress,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ProfileCover(url: coverUrl),
+                        if (coverBusy)
+                          ColoredBox(
+                            color: Colors.black.withAlpha(90),
+                            child: const Center(
+                              child: SizedBox(
+                                width: 26,
+                                height: 26,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2.5, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (startButtons.isNotEmpty)
+                PositionedDirectional(
+                  top: topPad + 20,
+                  start: margin + 10,
+                  child: Row(children: _spaced(startButtons)),
+                ),
+              if (endButtons.isNotEmpty)
+                PositionedDirectional(
+                  top: topPad + 20,
+                  end: margin + 10,
+                  child: Row(children: _spaced(endButtons)),
+                ),
+              Positioned(
+                bottom: -overhang(c),
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: ProfileAvatar(
+                    user: user,
+                    hasStory: hasStory,
+                    seen: seen,
+                    radius: c.dbl('pfAvatarRadius'),
+                    ring: c.dbl('pfAvatarRing'),
+                    onTap: onAvatarTap,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      });
+
+  static List<Widget> _spaced(List<Widget> items) => [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          items[i],
+        ],
+      ];
+}
+
+/// الاسم + (اليوزر) + أعداد المتابَعين والمتابِعين والأصدقاء.
+class ProfileIdentity extends StatelessWidget {
+  const ProfileIdentity({
+    super.key,
+    required this.name,
+    required this.handle,
+    required this.following,
+    required this.followers,
+    required this.friends,
+    this.locked = false,
+  });
+
+  final String name, handle;
+  final int following, followers, friends;
+
+  /// حساب خاص: تظهر أيقونة القفل بجوار الاسم.
+  final bool locked;
+
+  @override
+  Widget build(BuildContext context) => StudioBuilder(builder: (context, c) {
+        final counts = <Widget>[
+          if (c.flag('pfShowFollowing')) ProfileCount(following, 'متابَعة'),
+          if (c.flag('pfShowFollowers')) ProfileCount(followers, 'متابع'),
+          if (c.flag('pfShowFriends')) ProfileCount(friends, 'صديق'),
+        ];
+        final gap = c.dbl('pfCountGap');
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      textAlign: TextAlign.center,
+                      style: context.textStyles.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          fontSize: c.dbl('pfNameSize')),
+                    ),
+                  ),
+                  if (locked) ...[
+                    const SizedBox(width: 6),
+                    AppIcon(Icons.lock_rounded, size: 18, color: context.muted),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 2),
+              if (kShowHandle && c.flag('pfShowHandle'))
+                Text(
+                  '@$handle',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(color: context.muted, fontSize: 16),
+                ),
+              if (c.flag('pfShowCounts') && counts.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < counts.length; i++) ...[
+                      if (i > 0) SizedBox(width: gap),
+                      counts[i],
+                    ],
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      });
+}

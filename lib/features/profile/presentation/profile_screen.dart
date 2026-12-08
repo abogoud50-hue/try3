@@ -280,10 +280,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final me = ref.watch(currentUserProvider);
     final profile = ref.watch(myProfileProvider).valueOrNull;
     final user = profile?.user ?? me;
-    final bg = Theme.of(context).scaffoldBackgroundColor;
     final topPad = MediaQuery.of(context).padding.top;
-    final muted = context.muted;
-
     final birth = profile?.birthDate;
     final joined = profile?.joinedAt;
     final location = profile?.location ?? '';
@@ -304,123 +301,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             // ── غلاف بطاقة عائمة + صورة دائرية في المنتصف ──
-            SizedBox(
-              width: double.infinity,
-              height: topPad + 10 + 130,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    top: topPad + 10,
-                    left: 12,
-                    right: 12,
-                    height: 130,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (d) => _onCoverTap(d, profile?.coverUrl),
-                        onLongPressStart: (d) =>
-                            _onCoverLongPress(d, profile?.coverUrl),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ProfileCover(url: profile?.coverUrl),
-                            if (_coverBusy)
-                              ColoredBox(
-                                color: Colors.black.withAlpha(90),
-                                child: const Center(
-                                  child: SizedBox(
-                                    width: 26,
-                                    height: 26,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2.5,
-                                        color: Colors.white),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+            StudioBuilder(
+              builder: (context, cfg) {
+                final bs = cfg.dbl('pfBtnSize');
+                return ProfileHeaderStack(
+                  user: user,
+                  topPad: topPad,
+                  coverUrl: profile?.coverUrl,
+                  coverBusy: _coverBusy,
+                  hasStory: hasStory,
+                  seen: seen,
+                  onAvatarTap:
+                      hasStory ? () => openStories(context, ref, groups, gi) : null,
+                  onCoverTapUp: (d) => _onCoverTap(d, profile?.coverUrl),
+                  onCoverLongPress: (d) =>
+                      _onCoverLongPress(d, profile?.coverUrl),
+                  startButtons: [
+                    if (kShowHandle && cfg.flag('pfBtnShare'))
+                      ProfileRoundButton(
+                        icon: Icons.share_outlined,
+                        size: bs * 0.72,
+                        iconSize: cfg.dbl('pfBtnIconSize') * 0.77,
+                        onTap: () => _share(user.handle),
                       ),
-                    ),
-                  ),
-                  if (kShowHandle)
-                  PositionedDirectional(
-                    top: topPad + 20,
-                    start: 22,
-                    child: ProfileRoundButton(
-                      icon: Icons.share_outlined,
-                      size: 30,
-                      iconSize: 17,
-                      onTap: () => _share(user.handle),
-                    ),
-                  ),
-                  PositionedDirectional(
-                    top: topPad + 20,
-                    end: 22,
-                    child: Row(
-                      children: [
-                        ProfileRoundButton(
-                          icon: Icons.edit_outlined,
-                          onTap: _edit,
-                        ),
-                        const SizedBox(width: 8),
-                        ProfileRoundButton(
-                          icon: Icons.more_horiz_rounded,
-                          onTap: _openMenu,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -52,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: ProfileAvatar(
-                        user: user,
-                        hasStory: hasStory,
-                        seen: seen,
-                        radius: 44,
-                        onTap: hasStory
-                            ? () => openStories(context, ref, groups, gi)
-                            : null,
+                  ],
+                  endButtons: [
+                    if (cfg.flag('pfBtnEdit'))
+                      ProfileRoundButton(
+                        icon: Icons.edit_outlined,
+                        onTap: _edit,
                       ),
+                    // زر «المزيد» يبقى ظاهراً دائماً: منه الإعدادات والاستوديو.
+                    ProfileRoundButton(
+                      icon: Icons.more_horiz_rounded,
+                      onTap: _openMenu,
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
-            const SizedBox(height: 60),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  Text(
-                    user.name,
-                    textAlign: TextAlign.center,
-                    style: context.textStyles.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 2),
-                  if (kShowHandle) Text(
-                    '@${user.handle}',
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(color: muted, fontSize: 16),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ProfileCount(profile?.following ?? 0, 'متابَعة'),
-                      const SizedBox(width: 18),
-                      ProfileCount(profile?.followers ?? 0, 'متابع'),
-                      const SizedBox(width: 18),
-                      ProfileCount(profile?.friendsCount ?? 0, 'صديق'),
-                    ],
-                  ),
-                ],
-              ),
+            StudioBuilder(
+              builder: (_, cfg) =>
+                  SizedBox(height: ProfileHeaderStack.gapBelow(cfg)),
+            ),
+            ProfileIdentity(
+              name: user.name,
+              handle: user.handle,
+              following: profile?.following ?? 0,
+              followers: profile?.followers ?? 0,
+              friends: profile?.friendsCount ?? 0,
             ),
             ProfileInfoCard(
               bio: user.bio,
@@ -430,13 +359,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 joined: joined,
               ),
             ),
-            const SizedBox(height: 16),
+            StudioBuilder(
+              builder: (_, cfg) =>
+                  SizedBox(height: cfg.dbl('pfGapAfterHeader')),
+            ),
             ProfileTabsBar(
-              index: _tab,
+              index: effectiveProfileTab(_tab),
               onChanged: (i) => setState(() => _tab = i),
             ),
             SwipeTabs(
-              index: _tab,
+              index: effectiveProfileTab(_tab),
               onChanged: (i) => setState(() => _tab = i),
               children: _content(),
             ),
@@ -472,7 +404,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       ],
       data: (list) {
-        if (_tab == 1) {
+        if (effectiveProfileTab(_tab) == 1) {
           final urls = [
             for (final p in list)
               if (p.imageUrl != null) p.imageUrl!
