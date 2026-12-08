@@ -88,7 +88,7 @@ class StoriesRow extends ConsumerWidget {
       ),
     );
 
-    // خط فاصل أسفل القصص بنفس خط الفصل بين المنشورات
+    // مسافة تفصل القصص عن المنشورات بلا خط
     final gap = AppStudio.config.value.dbl('postGap');
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -96,7 +96,7 @@ class StoriesRow extends ConsumerWidget {
         storiesList,
         Padding(
           padding: EdgeInsets.only(top: 4, bottom: gap / 2),
-          child: Divider(height: 1, thickness: 1, color: context.hairline),
+          child: const SizedBox(height: 1),
         ),
       ],
     );

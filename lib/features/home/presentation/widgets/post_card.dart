@@ -81,7 +81,7 @@ class PostCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Column(
+                      child: HideWhileOptions(postId: post.id, child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -119,7 +119,7 @@ class PostCard extends StatelessWidget {
                               ),
                             ),
                         ],
-                      ),
+                      )),
                     ),
                     if (cfg.flag('postMore'))
                       PostMoreButton(post: post, iconSize: iconSize),
@@ -205,7 +205,7 @@ class PostCard extends StatelessWidget {
                   const SizedBox(width: 12),
                 ],
                 Expanded(
-                  child: Column(
+                  child: HideWhileOptions(postId: post.id, child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -243,7 +243,7 @@ class PostCard extends StatelessWidget {
                           ),
                         ),
                     ],
-                  ),
+                  )),
                 ),
                 if (cfg.flag('postMore'))
                   PostMoreButton(post: post, iconSize: iconSize),

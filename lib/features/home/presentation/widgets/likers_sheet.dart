@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,7 +11,6 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/models/post.dart';
 import '../../../../data/providers.dart';
-import '../../../profile/presentation/profile_widgets.dart';
 
 Future<void> showLikersSheet(BuildContext context, String postId) {
   return showModalBottomSheet<void>(
@@ -218,7 +219,7 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
 
   Widget _tabLabel(Widget icon, int n) => Row(
         mainAxisSize: MainAxisSize.min,
-        children: [icon, const SizedBox(width: 4), Text(toArabicDigits(n))],
+        children: [icon, const SizedBox(width: 3), Text(toArabicDigits(n))],
       );
 
   Widget _body(List<PostLiker> all, String myId) {
@@ -244,18 +245,14 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
         children: [
           Builder(builder: (context) {
             final tabs = DefaultTabController.of(context);
-            return AnimatedBuilder(
-              animation: tabs.animation!,
-              builder: (_, __) => SlidingPillBar(
-                position: tabs.animation!.value,
-                onTap: tabs.animateTo,
-                labels: [
-                  (_) => Text('الكل ${toArabicDigits(all.length)}'),
-                  for (final k in order)
-                    (_) => _tabLabel(
-                        ReactionIcon(reactionOf(k)!, size: 16), counts[k]!),
-                ],
-              ),
+            return _GelTabs(
+              controller: tabs,
+              labels: [
+                Text('الكل ${toArabicDigits(all.length)}'),
+                for (final k in order)
+                  _tabLabel(
+                      ReactionIcon(reactionOf(k)!, size: 16), counts[k]!),
+              ],
             );
           }),
           const SizedBox(height: 4),
@@ -288,4 +285,160 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
               : _body(likers, me.id),
     );
   }
+}
+
+/// تبويبات بحبّة هلامية بلا حاوية: تمدّ طرفاً مدبّباً نحو الصنف الجديد وتبقي
+/// خيطاً خلفها حتى تستقر فوقه وتنسحب من السابق.
+class _GelTabs extends StatelessWidget {
+  const _GelTabs({required this.controller, required this.labels});
+
+  final TabController controller;
+  final List<Widget> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return SizedBox(
+      height: 40,
+      child: AnimatedBuilder(
+        animation: controller.animation!,
+        builder: (context, _) {
+          final p = controller.animation!.value;
+          // من أين وإلى أين: بالضغط (قد يقفز أصنافاً) أو بالتمرير (المجاور).
+          final int from, to;
+          if (controller.indexIsChanging) {
+            from = controller.previousIndex;
+            to = controller.index;
+          } else {
+            from = controller.index;
+            to = from + (p >= from ? 1 : -1);
+          }
+          final t =
+              from == to ? 0.0 : ((p - from) / (to - from)).clamp(0.0, 1.0);
+          return CustomPaint(
+            painter: _GelPainter(
+              from: from,
+              to: to,
+              t: t.toDouble(),
+              count: labels.length,
+              rtl: rtl,
+              color: context.colors.primary,
+            ),
+            child: Row(
+              children: [
+                for (var i = 0; i < labels.length; i++)
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => controller.animateTo(i,
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeInOut),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: DefaultTextStyle.merge(
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: p.round() == i
+                                  ? context.colors.onPrimary
+                                  : context.muted,
+                            ),
+                            child: labels[i],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _GelPainter extends CustomPainter {
+  _GelPainter({
+    required this.from,
+    required this.to,
+    required this.t,
+    required this.count,
+    required this.rtl,
+    required this.color,
+  });
+
+  final int from, to, count;
+  final double t;
+  final bool rtl;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final slot = size.width / count;
+    double x(int i) {
+      final c = (i + 0.5) * slot;
+      return rtl ? size.width - c : c;
+    }
+
+    final a = x(from);
+    final b = x(to.clamp(0, count - 1).toInt());
+    final cy = size.height / 2;
+    final stretch = math.sin(math.pi * t);
+    // الرأس يسبق والذيل يتأخر فيتكوّن الخيط بينهما.
+    final head = a + (b - a) * Curves.easeOutCubic.transform(t);
+    final tail = a + (b - a) * Curves.easeInCubic.transform(t);
+    final w = math.min(slot, 60.0);
+    const h = 30.0;
+    final paint = Paint()..color = color;
+
+    void blob(double cx, double k) {
+      if (k <= 0.02) return;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, cy), width: w * k, height: h * k),
+          Radius.circular(h * k / 2),
+        ),
+        paint,
+      );
+    }
+
+    // الحبّة تنسحب من السابق وتكبر فوق الجديد.
+    final headK = t == 0 ? 0.0 : 0.45 + 0.55 * t * t;
+    final tailK = t == 1 ? 0.0 : 1 - 0.7 * t;
+    blob(tail, tailK);
+    blob(head, headK);
+    if (stretch < 0.01) return;
+
+    final neck = h / 2 * (0.55 - 0.4 * stretch);
+    final mid = (head + tail) / 2;
+    final th = h / 2 * tailK * 0.9;
+    final hh = h / 2 * headK * 0.9;
+    canvas.drawPath(
+      Path()
+        ..moveTo(tail, cy - th)
+        ..quadraticBezierTo(mid, cy - neck * 0.3, head, cy - hh)
+        ..lineTo(head, cy + hh)
+        ..quadraticBezierTo(mid, cy + neck * 0.3, tail, cy + th)
+        ..close(),
+      paint,
+    );
+    // الطرف المدبّب في جهة الحركة.
+    final dir = (b - a).sign;
+    final base = head + dir * (w * headK / 2 - hh);
+    canvas.drawPath(
+      Path()
+        ..moveTo(base, cy - hh)
+        ..quadraticBezierTo(base + dir * hh, cy - hh * 0.6,
+            base + dir * (hh + 16 * stretch), cy)
+        ..quadraticBezierTo(base + dir * hh, cy + hh * 0.6, base, cy + hh)
+        ..close(),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GelPainter o) =>
+      o.t != t || o.from != from || o.to != to || o.color != color;
 }

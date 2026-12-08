@@ -186,8 +186,10 @@ class _ReactionAreaState extends State<ReactionArea> {
         child: Stack(children: [
           Positioned.fill(
             child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: ColoredBox(color: Colors.black.withAlpha(60)),
+              filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+              child: ColoredBox(
+                  color:
+                      Theme.of(ctx).scaffoldBackgroundColor.withAlpha(140)),
             ),
           ),
           Positioned.fromRect(
@@ -819,8 +821,7 @@ class PostFooter extends StatelessWidget {
     final scope = _Scope.maybeOf(context);
     return Row(
       children: [
-        Expanded(
-          child: GestureDetector(
+        GestureDetector(
             behavior: HitTestBehavior.opaque,
             // الضغط خارج الإيموجي: معاينة المتفاعلين. أما المزدوج والمطوّل
             // فتتولاهما منطقة المنشور كما كانا.
@@ -829,9 +830,10 @@ class PostFooter extends StatelessWidget {
                 : () => post.likes > 0
                     ? showLikersSheet(context, post.id)
                     : scope?.open(),
-            child: Align(
-                alignment: AlignmentDirectional.centerStart, child: react),
-          ),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: react,
+            ),
         ),
         Expanded(
           child: comment == null

@@ -542,7 +542,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
     final items = widget.isOwn
         ? const [
             // الترتيب من جهة الزر: حذف ثم خصوصية ثم إضافة.
-            _OptItem('delete', Icons.delete_outline_rounded, 'حذف القصة'),
+            _OptItem('delete', Icons.delete_outline_rounded, 'حذف'),
             _OptItem('privacy', Icons.lock_outline_rounded, 'الخصوصية'),
             _OptItem('add', Icons.add_circle_outline_rounded, 'إضافة قصة'),
           ]

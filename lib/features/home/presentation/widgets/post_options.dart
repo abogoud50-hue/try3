@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,25 @@ import '../../../profile/application/my_posts_notifier.dart';
 import '../../application/feed_notifier.dart';
 import '../../../../core/theme/theme_x.dart';
 import 'post_actions.dart';
+
+/// معرّف المنشور المفتوحة خياراته: يُخفى اسمه ووقته كي لا يحدث تراكب.
+final _openPost = ValueNotifier<String?>(null);
+
+class HideWhileOptions extends StatelessWidget {
+  const HideWhileOptions(
+      {super.key, required this.postId, required this.child});
+
+  final String postId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+        valueListenable: _openPost,
+        child: child,
+        builder: (_, id, child) =>
+            Opacity(opacity: id == postId ? 0 : 1, child: child),
+      );
+}
 
 /// زر الثلاث نقاط: ضغطة تفتح شريط الأيقونات، وضغط مطوّل ثم سحب وإفلات يختار.
 class PostMoreButton extends StatefulWidget {
@@ -49,13 +70,35 @@ class _PostMoreButtonState extends State<PostMoreButton> {
       ],
     ];
     // تبدأ من جهة زر الخيارات (مشاركة أولاً) وتمتد نحو وسط الشاشة.
-    final dir = at.dx < MediaQuery.of(context).size.width / 2 ? 1.0 : -1.0;
-    final first = box.size.width / 2 + 20;
-    _rects = [
-      for (var i = 0; i < _items.length; i++)
-        Rect.fromCircle(
-            center: at.translate(dir * (first + i * 40), 0), radius: 18),
+    final screen = MediaQuery.of(context).size.width;
+    final dir = at.dx < screen / 2 ? 1.0 : -1.0;
+    final scaler = MediaQuery.textScalerOf(context);
+    final widths = [
+      for (final it in _items)
+        (TextPainter(
+              text: TextSpan(
+                  text: it.$2,
+                  style: context.textStyles.labelLarge?.copyWith(
+                      fontSize: 12, fontWeight: FontWeight.w700)),
+              textDirection: TextDirection.rtl,
+              textScaler: scaler,
+            )..layout())
+                .width +
+            36,
     ];
+    var edge = box.size.width / 2 + 2;
+    final room = (dir > 0 ? screen - at.dx : at.dx) - edge - 8;
+    final total = widths.fold(0.0, (a, b) => a + b) + 4 * (widths.length - 1);
+    final k = total > room ? room / total : 1.0;
+    _rects = [];
+    for (final w in widths) {
+      _rects.add(Rect.fromCenter(
+          center: at.translate(dir * (edge + w * k / 2), 0),
+          width: w * k,
+          height: 24));
+      edge += (w + 4) * k;
+    }
+    _openPost.value = widget.post.id;
     _hot.value = null;
     HapticFeedback.selectionClick();
     // طبقة Overlay لا نافذة جديدة، كي لا تُلغى اللمسة أثناء السحب.
@@ -70,42 +113,48 @@ class _PostMoreButtonState extends State<PostMoreButton> {
             child: ValueListenableBuilder<int?>(
               valueListenable: _hot,
               builder: (_, hot, __) => Stack(children: [
+                // نفس ضبابية قائمة التفاعلات
+                Positioned.fill(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+                    child: ColoredBox(
+                        color: Theme.of(ctx)
+                            .scaffoldBackgroundColor
+                            .withAlpha(140)),
+                  ),
+                ),
                 for (var i = 0; i < _items.length; i++)
                   Positioned.fromRect(
                     rect: _rects[i],
                     child: AnimatedScale(
-                      scale: hot == i ? 1.25 : 1,
+                      scale: hot == i ? 1.15 : 1,
                       duration: const Duration(milliseconds: 120),
-                      child: Tooltip(
-                        message: _items[i].$2,
-                        child: Material(
-                          color: colors.surface,
-                          elevation: 3,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () => _select(i),
-                            child: AppIcon(_items[i].$3,
-                                size: 18,
-                                color: _items[i].$1 == 'delete'
-                                    ? Colors.redAccent
-                                    : colors.onSurface),
+                      child: GestureDetector(
+                        onTap: () => _select(i),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          decoration: BoxDecoration(
+                            color: hot == i ? colors.primary : colors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color: colors.primary.withAlpha(150)),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(children: [
+                              AppIcon(_items[i].$3,
+                                  size: 14, color: _tint(i, hot, colors)),
+                              const SizedBox(width: 4),
+                              Text(_items[i].$2,
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: _tint(i, hot, colors))),
+                            ]),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                if (hot != null)
-                  Positioned(
-                    left: _rects[hot].center.dx - 40,
-                    width: 80,
-                    top: _rects[hot].top - 22,
-                    child: Text(_items[hot].$2,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: colors.onSurface)),
                   ),
               ]),
             ),
@@ -121,9 +170,15 @@ class _PostMoreButtonState extends State<PostMoreButton> {
     final m = _menu;
     if (m == null) return;
     _menu = null;
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _openPost.value = null);
     m.remove();
     WidgetsBinding.instance.addPostFrameCallback((_) => m.dispose());
   }
+
+  Color _tint(int i, int? hot, ColorScheme c) => hot == i
+      ? c.onPrimary
+      : (_items[i].$1 == 'delete' ? Colors.redAccent : c.primary);
 
   void _select(int i) {
     final id = _items[i].$1;
@@ -132,7 +187,10 @@ class _PostMoreButtonState extends State<PostMoreButton> {
   }
 
   void _move(Offset p) {
-    final i = _rects.indexWhere((r) => r.inflate(2).contains(p));
+    final i = _rects.indexWhere((r) =>
+        p.dx >= r.left - 2 &&
+        p.dx <= r.right + 2 &&
+        (p.dy - r.center.dy).abs() <= 36);
     final n = i < 0 ? null : i;
     if (n != _hot.value) {
       _hot.value = n;
