@@ -79,6 +79,12 @@ class MockNotificationRepository implements NotificationRepository {
     await _latency();
     return MockData.notifications();
   }
+
+  @override
+  Future<void> deleteNotification(String id) async {}
+
+  @override
+  Future<void> clearNotifications() async {}
 }
 
 class MockProfileRepository implements ProfileRepository {

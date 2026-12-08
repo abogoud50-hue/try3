@@ -126,8 +126,10 @@ class PostCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                ExpandableMentionText(post.text,
-                    style: text.bodyLarge?.copyWith(height: 1.6)),
+                PostTextAnchor(
+                  child: ExpandableMentionText(post.text,
+                      style: text.bodyLarge?.copyWith(height: 1.6)),
+                ),
                 if (post.imageUrl != null)
                   PostImage(post.imageUrl!,
                       ratio: post.imageRatio,
@@ -256,8 +258,10 @@ class PostCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ExpandableMentionText(post.text,
-                    style: text.bodyLarge?.copyWith(height: 1.8)),
+                PostTextAnchor(
+                  child: ExpandableMentionText(post.text,
+                      style: text.bodyLarge?.copyWith(height: 1.8)),
+                ),
                 if (post.imageUrl != null)
                   PostImage(post.imageUrl!,
                       ratio: post.imageRatio,

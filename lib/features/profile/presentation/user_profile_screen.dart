@@ -1,4 +1,5 @@
 import '../../../core/config/features.dart';
+import '../../../core/widgets/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +40,13 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   bool _failed = false;
   bool _busy = false;
   int _tab = 0;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   String _friendState = 'none';
   bool _following = false;
@@ -223,10 +231,12 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         onRefresh: _load,
         edgeOffset: topPad,
         child: ListView(
+          controller: _scroll,
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             ProfileHeaderStack(
+              scroll: _scroll,
               user: user,
               topPad: topPad,
               coverUrl: p?.coverUrl,
@@ -404,12 +414,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   List<Widget> _content() {
     final posts = _posts;
     if (posts == null) {
-      return const [
-        Padding(
-          padding: EdgeInsets.all(40),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      ];
+      return const [PostSkeletonList(count: 2)];
     }
     if (effectiveProfileTab(_tab) == 1) {
       final urls = [
@@ -421,8 +426,14 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     }
     if (posts.isEmpty) return [const ProfileEmpty('لا توجد منشورات بعد')];
     return [
-      for (final post in posts)
-        PostCard(key: ValueKey(post.id), post: post, onReact: (r, l) => _react(post, r, l)),
+      for (var i = 0; i < posts.length; i++)
+        PostEntrance(
+          key: ValueKey(posts[i].id),
+          id: posts[i].id,
+          index: i,
+          child: PostCard(
+              post: posts[i], onReact: (r, l) => _react(posts[i], r, l)),
+        ),
     ];
   }
 }

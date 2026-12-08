@@ -13,6 +13,7 @@ import '../../../../core/theme/theme_x.dart';
 import '../../../../core/widgets/story_image_editor.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/providers.dart';
+import '../../../../core/widgets/story_ui.dart';
 import 'story_privacy_sheet.dart';
 import 'story_style.dart';
 
@@ -142,10 +143,8 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
   Future<Color?> _colorSheet(List<Color> colors, Color? current,
       {bool withAuto = false}) {
     _focus.unfocus();
-    return showModalBottomSheet<Color>(
+    return showStorySheet<Color>(
       context: context,
-      useRootNavigator: true,
-      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -388,13 +387,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 12),
             child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(72, 40),
-                backgroundColor: bannerFg,
-                foregroundColor: bannerBg,
-                disabledBackgroundColor: bannerFg.withAlpha(30),
-                disabledForegroundColor: bannerFg.withAlpha(90),
-              ),
+              style: storyFilledStyle(bg: bannerFg, fg: bannerBg),
               onPressed: _canPublish ? _publish : null,
               child: _busy
                   ? SizedBox(
@@ -462,7 +455,7 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     Widget tool(IconData icon, String label, VoidCallback onTap) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: InkWell(
-            borderRadius: BorderRadius.circular(dsS),
+            borderRadius: storyButtonRadius,
             onTap: _busy ? null : onTap,
             child: SizedBox(
               width: _toolsW - 6,

@@ -309,7 +309,9 @@ class ProfilePillButton extends StatelessWidget {
 }
 
 /// الصورة الشخصية الدائرية؛ تُحاط بحلقة القصة إن وُجدت قصة نشطة.
-class ProfileAvatar extends StatelessWidget {
+/// ظهور الحلقة وتحوّلها إلى «مشاهَدة» وتبديل الصورة كلها بحركة ناعمة،
+/// وعند اللمس تنكمش الصورة قليلاً.
+class ProfileAvatar extends StatefulWidget {
   const ProfileAvatar({
     required this.user,
     this.hasStory = false,
@@ -329,25 +331,58 @@ class ProfileAvatar extends StatelessWidget {
   final double ring;
 
   @override
+  State<ProfileAvatar> createState() => _ProfileAvatarState();
+}
+
+class _ProfileAvatarState extends State<ProfileAvatar> {
+  bool _down = false;
+
+  void _press(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
     final bg = Theme.of(context).scaffoldBackgroundColor;
-    final ringed = hasStory;
+    final ringed = w.hasStory;
+    const dur = Duration(milliseconds: 420);
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.all(ringed ? 3 : 0),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: ringed && !seen ? context.brand : null,
-          border: ringed && seen
-              ? Border.all(
-                  color: context.colors.onSurface.withAlpha(70), width: 2.5)
-              : null,
-        ),
-        child: Container(
-          padding: EdgeInsets.all(ring),
-          decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
-          child: UserAvatar(user: user, radius: radius),
+      onTap: w.onTap,
+      onTapDown: (_) => _press(w.onTap != null),
+      onTapUp: (_) => _press(false),
+      onTapCancel: () => _press(false),
+      child: AnimatedScale(
+        scale: _down ? 0.94 : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: dur,
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.all(ringed ? 3 : 0),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: ringed && !w.seen ? context.brand : null,
+            border: ringed && w.seen
+                ? Border.all(
+                    color: context.colors.onSurface.withAlpha(70), width: 2.5)
+                : null,
+          ),
+          child: AnimatedContainer(
+            duration: dur,
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.all(w.ring),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 320),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              child: KeyedSubtree(
+                key: ValueKey('${w.user.id}|${w.user.avatarUrl}'),
+                child: UserAvatar(user: w.user, radius: w.radius),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -704,7 +739,11 @@ class ProfileHeaderStack extends StatelessWidget {
     this.startButtons = const [],
     this.endButtons = const [],
     this.topPad = 0,
+    this.scroll,
   });
+
+  /// عند تمريره يتقلّص الغلاف ويصغر معه الأفاتار كلما نزلت الصفحة.
+  final ScrollController? scroll;
 
   final AppUser user;
   final String? coverUrl;
@@ -724,8 +763,26 @@ class ProfileHeaderStack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => StudioBuilder(builder: (context, c) {
+        final s = scroll;
+        if (s == null) return _stack(context, c, 0);
+        return AnimatedBuilder(
+          animation: s,
+          builder: (context, _) {
+            final off = s.hasClients ? s.position.pixels : 0.0;
+            final t = (off / (c.dbl('pfCoverHeight') * 0.9))
+                .clamp(0.0, 1.0)
+                .toDouble();
+            return _stack(context, c, t);
+          },
+        );
+      });
+
+  Widget _stack(BuildContext context, AppCfg c, double t) {
         final coverH = c.dbl('pfCoverHeight');
-        final margin = c.dbl('pfCoverMarginH');
+        // يتقلّص الغلاف بنسبة 38٪ ويضيق جانباه وتزداد استدارته مع التمرير.
+        final curH = coverH * (1 - 0.38 * t);
+        final margin = c.dbl('pfCoverMarginH') + 14 * t;
+        final radius = c.dbl('pfCoverRadius') + 10 * t;
         return SizedBox(
           width: double.infinity,
           height: topPad + 10 + coverH,
@@ -736,9 +793,9 @@ class ProfileHeaderStack extends StatelessWidget {
                 top: topPad + 10,
                 left: margin,
                 right: margin,
-                height: coverH,
+                height: curH,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(c.dbl('pfCoverRadius')),
+                  borderRadius: BorderRadius.circular(radius),
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: onCoverTapUp,
@@ -777,24 +834,27 @@ class ProfileHeaderStack extends StatelessWidget {
                   child: Row(children: _spaced(endButtons)),
                 ),
               Positioned(
-                bottom: -overhang(c),
+                bottom: -overhang(c) + (coverH - curH),
                 left: 0,
                 right: 0,
                 child: Center(
-                  child: ProfileAvatar(
-                    user: user,
-                    hasStory: hasStory,
-                    seen: seen,
-                    radius: c.dbl('pfAvatarRadius'),
-                    ring: c.dbl('pfAvatarRing'),
-                    onTap: onAvatarTap,
+                  child: Transform.scale(
+                    scale: 1 - 0.2 * t,
+                    child: ProfileAvatar(
+                      user: user,
+                      hasStory: hasStory,
+                      seen: seen,
+                      radius: c.dbl('pfAvatarRadius'),
+                      ring: c.dbl('pfAvatarRing'),
+                      onTap: onAvatarTap,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
         );
-      });
+  }
 
   static List<Widget> _spaced(List<Widget> items) => [
         for (var i = 0; i < items.length; i++) ...[

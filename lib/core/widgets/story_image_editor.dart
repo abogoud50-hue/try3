@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../icons/app_icons.dart';
 import '../theme/theme_x.dart';
+import 'story_ui.dart';
 
 /// محرر صورة القصة: قص يدوي بالمربع (سحب الزوايا والحواف والتحريك)،
 /// مع نسب ثابتة اختيارية، وتدوير وعكس. يتبع وضع التطبيق (فاتح/داكن).
@@ -465,13 +466,7 @@ class _StoryImageEditorScreenState extends State<StoryImageEditorScreen> {
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 12),
             child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(72, 40),
-                backgroundColor: fg,
-                foregroundColor: bg,
-                disabledBackgroundColor: fg.withAlpha(30),
-                disabledForegroundColor: fg.withAlpha(90),
-              ),
+              style: storyFilledStyle(bg: fg, fg: bg),
               onPressed: ready && !_saving ? _save : null,
               child: _saving
                   ? SizedBox(
@@ -561,12 +556,12 @@ class _StoryImageEditorScreenState extends State<StoryImageEditorScreen> {
   Widget _bottomBar(Color fg, bool ready) {
     Widget pill(String label, VoidCallback onTap, {bool active = false}) =>
         InkWell(
-          borderRadius: BorderRadius.circular(dsL),
+          borderRadius: storyButtonRadius,
           onTap: ready ? onTap : null,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(dsL),
+              borderRadius: storyButtonRadius,
               color: active ? context.colors.primary.withAlpha(40) : null,
               border: Border.all(
                   color: active ? context.colors.primary : context.hairline,

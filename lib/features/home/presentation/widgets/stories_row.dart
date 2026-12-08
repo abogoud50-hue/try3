@@ -15,6 +15,7 @@ import 'story_composer_screen.dart';
 import 'story_viewer.dart';
 import '../../../../core/icons/app_icons.dart';
 import '../../../../core/widgets/app_fog.dart';
+import '../../../../core/widgets/story_ui.dart';
 
 class StoriesRow extends ConsumerWidget {
   const StoriesRow({super.key});
@@ -613,7 +614,7 @@ class _OptionChip extends StatelessWidget {
               color: hot
                   ? Color.alphaBlend(c.withAlpha(36), surface)
                   : surface,
-              borderRadius: BorderRadius.circular(_chipH / 2),
+              borderRadius: storyButtonRadius,
               border: Border.all(color: c.withAlpha(hot ? 230 : 150)),
             ),
             child: Row(

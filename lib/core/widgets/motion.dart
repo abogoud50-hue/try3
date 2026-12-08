@@ -301,3 +301,194 @@ class _Hole extends CustomClipper<Path> {
   @override
   bool shouldReclip(_Hole old) => true;
 }
+
+/// دخول متدرّج خفيف للمنشور: يظهر بتلاشٍ وانزلاق بسيط، ويتأخّر كل منشور
+/// قليلاً عن سابقه (للأوائل فقط). يُشغَّل مرة واحدة لكل منشور في عمر التطبيق
+/// فلا يتكرر عند التمرير عائداً أو بعد التحديث، ويُلغى مع «تقليل الحركة».
+class PostEntrance extends StatefulWidget {
+  const PostEntrance({
+    super.key,
+    required this.id,
+    required this.index,
+    required this.child,
+  });
+
+  final String id;
+  final int index;
+  final Widget child;
+
+  static final Set<String> _seen = <String>{};
+
+  @override
+  State<PostEntrance> createState() => _PostEntranceState();
+}
+
+class _PostEntranceState extends State<PostEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 600));
+  Animation<double> _a = const AlwaysStoppedAnimation<double>(1);
+  bool _init = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_init) return;
+    _init = true;
+    final fresh = PostEntrance._seen.add(widget.id);
+    if (!fresh || MediaQuery.disableAnimationsOf(context)) {
+      _c.value = 1;
+      return;
+    }
+    final delay = widget.index.clamp(0, 5) * 70.0;
+    final total = delay + 420.0;
+    _c.duration = Duration(milliseconds: total.round());
+    _a = CurvedAnimation(
+      parent: _c,
+      curve: Interval(delay / total, 1, curve: Curves.easeOutCubic),
+    );
+    _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _a,
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, 0.05), end: Offset.zero)
+              .animate(_a),
+          child: widget.child,
+        ),
+      );
+}
+
+/// هيكل تحميل على شكل بطاقات منشورات (صورة واسم وأسطر وزرّا تفاعل)،
+/// بدل الدوّار. يأخذ استدارة البطاقة وهوامشها من الاستوديو فيطابق المنشور.
+class PostSkeletonList extends StatefulWidget {
+  const PostSkeletonList({super.key, this.count = 3});
+
+  final int count;
+
+  @override
+  State<PostSkeletonList> createState() => _PostSkeletonListState();
+}
+
+class _PostSkeletonListState extends State<PostSkeletonList>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1300));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Widget _bar(double? w, double h) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+            color: Colors.white, borderRadius: BorderRadius.circular(6)),
+      );
+
+  Widget _card(BuildContext context, int i, AppCfg cfg, Color base,
+      Color light) {
+    final radius = cfg.dbl('postRadius');
+    return Container(
+      margin: EdgeInsets.fromLTRB(
+          cfg.dbl('postMarginH'), 0, cfg.dbl('postMarginH'), cfg.dbl('postGap')),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: cfg.flag('postShadow')
+            ? [
+                BoxShadow(
+                  color: Colors.black.withAlpha(25),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
+      ),
+      child: ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (r) => LinearGradient(
+          colors: [base, light, base],
+          begin: Alignment(1 - 4 * _c.value, 0),
+          end: Alignment(3 - 4 * _c.value, 0),
+        ).createShader(r),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const CircleAvatar(radius: 20, backgroundColor: Colors.white),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _bar(110, 12),
+                  const SizedBox(height: 8),
+                  _bar(60, 10),
+                ],
+              ),
+            ]),
+            const SizedBox(height: 16),
+            _bar(double.infinity, 12),
+            const SizedBox(height: 9),
+            _bar(double.infinity, 12),
+            const SizedBox(height: 9),
+            _bar(i.isEven ? 190 : 140, 12),
+            if (i.isEven) ...[
+              const SizedBox(height: 14),
+              Container(
+                height: 150,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(cfg.dbl('postImageRadius')),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(children: [
+              _bar(72, 14),
+              const SizedBox(width: 18),
+              _bar(72, 14),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = AppStudio.config.value;
+    final base = context.colors.onSurface.withAlpha(22);
+    final light = context.colors.onSurface.withAlpha(55);
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => Column(
+        children: [
+          for (var i = 0; i < widget.count; i++)
+            _card(context, i, cfg, base, light),
+        ],
+      ),
+    );
+  }
+}

@@ -18,6 +18,7 @@ import '../../../../data/providers.dart';
 import '../../application/feed_notifier.dart';
 import 'comment_heart.dart';
 import 'comment_options_menu.dart';
+import '../../../../app_studio.dart';
 import '../../../../core/icons/app_icons.dart';
 import 'post_options.dart';
 import '../../../../core/widgets/motion.dart';
@@ -453,14 +454,23 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       img?.dispose();
       return;
     }
-    final mine = c.author.id == ref.read(currentUserProvider).id;
+    final meId = ref.read(currentUserProvider).id;
+    final mine = c.author.id == meId;
+    // صاحب المنشور يحذف تعليقات الآخرين على منشوره (ويبلّغ عنها أيضاً).
+    final ownerDelete = !mine &&
+        widget.post.author.id == meId &&
+        AppStudio.config.value.flag('cmOwnerDelete');
     final items = <OptionItem>[
       if (mine) ...[
         OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(c)),
         OptionItem(Icons.delete_outline_rounded, 'حذف', () => _delete(c),
             danger: true),
-      ] else
+      ] else ...[
+        if (ownerDelete)
+          OptionItem(Icons.delete_outline_rounded, 'حذف', () => _delete(c),
+              danger: true),
         OptionItem(Icons.flag_outlined, 'إبلاغ', () => _report(c)),
+      ],
     ];
     final w = optionChipWidth(context, items);
     final ctl = OptionsMenuCtl(

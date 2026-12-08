@@ -1,4 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import '../../../core/widgets/open_profile.dart';
 import '../../profile/presentation/friend_requests_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +17,7 @@ import '../../../core/utils/time_ago.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_notification.dart';
 import '../../../data/providers.dart';
+import '../../home/presentation/widgets/comment_options_menu.dart';
 import '../../home/presentation/widgets/comments_sheet.dart';
 import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../core/icons/app_icons.dart';
@@ -27,6 +32,61 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  /// إشعارات حُذفت للتوّ: تختفي فوراً قبل أن يرجع الخادم.
+  final _removed = <String>{};
+
+  void _toast(String m) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(m)));
+
+  Future<void> _delete(AppNotification n) async {
+    setState(() => _removed.add(n.id));
+    try {
+      await ref.read(notificationRepositoryProvider).deleteNotification(n.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _removed.remove(n.id));
+      _toast('تعذّر حذف الإشعار. تأكد من تشغيل update22.sql');
+    }
+  }
+
+  Future<void> _clearAll(List<AppNotification> list) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف كل الإشعارات؟'),
+        content: const Text('لا يمكن التراجع عن الحذف.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final ids = [for (final n in list) n.id];
+    setState(() => _removed.addAll(ids));
+    try {
+      await ref.read(notificationRepositoryProvider).clearNotifications();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _removed.removeAll(ids));
+      _toast('تعذّر حذف الإشعارات. تأكد من تشغيل update22.sql');
+    }
+  }
+
+  Future<void> _markAllRead() async {
+    try {
+      await ref.read(socialRepositoryProvider).markNotificationsRead();
+      ref.invalidate(notificationsProvider);
+    } catch (_) {
+      if (mounted) _toast('تعذّر التحديث');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -44,43 +104,179 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final items = ref.watch(notificationsProvider);
+    final shown = [
+      for (final n in items.valueOrNull ?? const <AppNotification>[])
+        if (!_removed.contains(n.id)) n
+    ];
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('الإشعارات')),
-      body: items.when(
-        skipLoadingOnReload: true,
-        skipLoadingOnRefresh: true,
-        loading: () => const SkeletonList(),
-        error: (e, _) => const Center(child: Text('تعذّر تحميل الإشعارات')),
-        data: (list) => RefreshIndicator(
-          onRefresh: () => ref.refresh(notificationsProvider.future),
-          child: list.isEmpty
-              ? ListView(
-                  children: const [
-                    SizedBox(height: 160),
-                    Center(child: Text('لا توجد إشعارات بعد')),
-                  ],
-                )
-              : StudioBuilder(
-                  builder: (context, cfg) => ListView.separated(
+    return StudioBuilder(
+      builder: (context, cfg) => Scaffold(
+        appBar: AppBar(
+          title: const Text('الإشعارات'),
+          // في الزاوية المقابلة لكلمة «الإشعارات».
+          actions: [
+            if (cfg.flag('nlMenuBtn') && shown.isNotEmpty)
+              PopupMenuButton<String>(
+                tooltip: 'خيارات',
+                icon: const AppIcon(Icons.more_vert_rounded),
+                onSelected: (v) =>
+                    v == 'clear' ? _clearAll(shown) : _markAllRead(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'read',
+                    child: Row(children: const [
+                      AppIcon(Icons.done_all_rounded, size: 20),
+                      SizedBox(width: 10),
+                      Text('تعليم الكل كمقروء'),
+                    ]),
+                  ),
+                  PopupMenuItem(
+                    value: 'clear',
+                    child: Row(children: [
+                      AppIcon(Icons.delete_outline_rounded,
+                          size: 20, color: context.colors.error),
+                      const SizedBox(width: 10),
+                      Text('حذف كل الإشعارات',
+                          style: TextStyle(color: context.colors.error)),
+                    ]),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        body: items.when(
+          skipLoadingOnReload: true,
+          skipLoadingOnRefresh: true,
+          loading: () => const SkeletonList(),
+          error: (e, _) => const Center(child: Text('تعذّر تحميل الإشعارات')),
+          data: (_) => RefreshIndicator(
+            onRefresh: () async {
+              _removed.clear();
+              await ref.refresh(notificationsProvider.future);
+            },
+            child: shown.isEmpty
+                ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: list.length,
+                    children: const [
+                      SizedBox(height: 160),
+                      Center(child: Text('لا توجد إشعارات بعد')),
+                    ],
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: shown.length,
                     separatorBuilder: (_, __) => cfg.flag('nlDivider')
                         ? const Divider(indent: 20, endIndent: 20)
                         : const SizedBox.shrink(),
-                    itemBuilder: (context, i) => _NotificationTile(list[i]),
+                    itemBuilder: (context, i) => _NotificationTile(
+                      key: ValueKey(shown[i].id),
+                      item: shown[i],
+                      onDelete: () => _delete(shown[i]),
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _NotificationTile extends ConsumerWidget {
-  const _NotificationTile(this.item);
+class _NotificationTile extends ConsumerStatefulWidget {
+  const _NotificationTile(
+      {super.key, required this.item, required this.onDelete});
 
   final AppNotification item;
+  final VoidCallback onDelete;
+
+  @override
+  ConsumerState<_NotificationTile> createState() => _NotificationTileState();
+}
+
+class _NotificationTileState extends ConsumerState<_NotificationTile> {
+  AppNotification get item => widget.item;
+
+  final _tileKey = GlobalKey();
+  OptionsMenuCtl? _opt;
+  bool _down = false;
+  Offset _pos = Offset.zero;
+
+  @override
+  void dispose() {
+    final c = _opt;
+    if (c != null) {
+      c.entry.remove();
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  /// ضغط مطوّل: شريحة «حذف» عائمة فوق ضباب، مع السحب ثم الإفلات للاختيار.
+  Future<void> _openOptions(Offset start) async {
+    if (_opt != null) return;
+    final ro = _tileKey.currentContext?.findRenderObject();
+    if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) return;
+    final rect = ro.localToGlobal(Offset.zero) & ro.size;
+    final ratio = MediaQuery.of(context).devicePixelRatio;
+    ui.Image? img;
+    try {
+      img = await ro.toImage(pixelRatio: ratio);
+    } catch (_) {}
+    if (!mounted || _opt != null) {
+      img?.dispose();
+      return;
+    }
+    final items = <OptionItem>[
+      OptionItem(Icons.delete_outline_rounded, 'حذف', widget.onDelete,
+          danger: true),
+    ];
+    final w = optionChipWidth(context, items);
+    final ctl = OptionsMenuCtl(
+      tileRect: rect,
+      image: img,
+      rects: optionRects(context, rect, items.length, w, 20),
+      items: items,
+      start: start,
+      dragging: _down,
+      onSelect: _select,
+      onClose: _closeOptions,
+    );
+    _opt = ctl;
+    ctl.entry = OverlayEntry(builder: ctl.build);
+    Overlay.of(context, rootOverlay: true).insert(ctl.entry);
+    HapticFeedback.mediumImpact();
+    if (_down) ctl.move(_pos);
+  }
+
+  void _closeOptions() {
+    final c = _opt;
+    if (c == null) return;
+    _opt = null;
+    c.entry.remove();
+    WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
+  }
+
+  void _select(int i) {
+    final c = _opt;
+    if (c == null) return;
+    final opt = c.items[i];
+    _closeOptions();
+    HapticFeedback.selectionClick();
+    opt.onTap();
+  }
+
+  void _optEnd(LongPressEndDetails d) {
+    _down = false;
+    final c = _opt;
+    if (c == null) return;
+    c.dragging = false;
+    final h = c.hot.value;
+    if (h != null) {
+      _select(h);
+    } else if ((d.globalPosition - c.start).distance > 45) {
+      _closeOptions();
+    }
+    // رُفع الإصبع دون تحريك: تبقى الشريحة ليُضغط عليها.
+  }
 
   /// الجملة، والضغط على الاسم يفتح الملف الشخصي.
   TextSpan _title(BuildContext context) {
@@ -127,8 +323,27 @@ class _NotificationTile extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      StudioBuilder(builder: (context, cfg) => _tile(context, ref, cfg));
+  Widget build(BuildContext context) =>
+      StudioBuilder(builder: (context, cfg) {
+        final tile = RepaintBoundary(
+            key: _tileKey, child: _tile(context, ref, cfg));
+        if (!cfg.flag('nlLongPressDelete')) return tile;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPressStart: (d) {
+            _down = true;
+            _pos = d.globalPosition;
+            _openOptions(d.globalPosition);
+          },
+          onLongPressMoveUpdate: (d) {
+            _pos = d.globalPosition;
+            _opt?.move(d.globalPosition);
+          },
+          onLongPressEnd: _optEnd,
+          onLongPressCancel: () => _down = false,
+          child: tile,
+        );
+      });
 
   Widget _tile(BuildContext context, WidgetRef ref, AppCfg cfg) {
     final badge = cfg.dbl('nlBadgeSize');

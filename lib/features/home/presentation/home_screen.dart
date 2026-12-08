@@ -84,10 +84,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SliverToBoxAdapter(child: StoriesRow()),
             feed.when(
               loading: () => const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 64),
-                  child: SizedBox(height: 420, child: SkeletonList()),
-                ),
+                child: PostSkeletonList(),
               ),
               error: (e, _) => SliverToBoxAdapter(
                 child: Padding(
@@ -118,11 +115,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     );
                   },
                 ),
-                itemBuilder: (context, i) => PostCard(
-                  post: posts[i],
-                  onReact: (r, l) => ref
-                      .read(feedProvider.notifier)
-                      .react(posts[i].id, r, l),
+                itemBuilder: (context, i) => PostEntrance(
+                  key: ValueKey(posts[i].id),
+                  id: posts[i].id,
+                  index: i,
+                  child: PostCard(
+                    post: posts[i],
+                    onReact: (r, l) => ref
+                        .read(feedProvider.notifier)
+                        .react(posts[i].id, r, l),
+                  ),
                 ),
               ),
             ),

@@ -68,6 +68,7 @@ class ReactionArea extends StatefulWidget {
 
 class _ReactionAreaState extends State<ReactionArea> {
   final _boundary = GlobalKey();
+  final _textKey = GlobalKey();
   final _pulse = ValueNotifier<int>(0);
   _MenuCtl? _ctl;
   bool _lifted = false;
@@ -682,8 +683,28 @@ class ReactButton extends StatefulWidget {
 class _ReactButtonState extends State<ReactButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 480));
+      vsync: this, duration: const Duration(milliseconds: 680));
   ValueNotifier<int>? _pulse;
+
+  /// نبضة واضحة: تنكمش قليلاً ثم تقفز ثم تستقر.
+  static final Animatable<double> _pop = TweenSequence<double>([
+    TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 0.78)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 14),
+    TweenSequenceItem(
+        tween: Tween(begin: 0.78, end: 1.42)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 34),
+    TweenSequenceItem(
+        tween: Tween(begin: 1.42, end: 0.94)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 28),
+    TweenSequenceItem(
+        tween: Tween(begin: 0.94, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 24),
+  ]);
 
   void _go() => _c.forward(from: 0);
 
@@ -730,26 +751,50 @@ class _ReactButtonState extends State<ReactButton>
           child: Padding(
             padding: const EdgeInsetsDirectional.only(
                 start: 12, end: 4, top: 6, bottom: 6),
-            child: AnimatedBuilder(
-              animation: _c,
-              builder: (_, child) => Transform.scale(
-                  scale: 1 + 0.2 * math.sin(math.pi * _c.value), child: child),
-              child: SizedBox(
-                width: 32,
-                height: 32,
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: AnimatedBuilder(
+                animation: _c,
+                builder: (_, child) => Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    // حلقة وشرارات تنتشر عند التفاعل.
+                    if (mine != null && _c.isAnimating)
+                      Positioned.fill(
+                        child: CustomPaint(
+                            painter: _BurstPainter(_c.value, mine.color)),
+                      ),
+                    Transform.scale(scale: _pop.evaluate(_c), child: child),
+                  ],
+                ),
                 child: Center(
-                  child: mine != null
-                      // لون خفيف خلف الإيموجي فقط.
-                      ? Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: mine.color.withAlpha(40),
-                          ),
-                          child: ReactionIcon(mine, size: 26),
-                        )
-                      : Icon(Icons.add_reaction_outlined,
-                          size: 24, color: muted),
+                  // تبديل ناعم بين أيقونة «أضف تفاعلاً» والإيموجي.
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    switchInCurve: Curves.easeOutBack,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (w, a) => FadeTransition(
+                      opacity: a,
+                      child: ScaleTransition(scale: a, child: w),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey(widget.post.myReaction ?? 'none'),
+                      child: mine != null
+                          // لون خفيف خلف الإيموجي فقط.
+                          ? Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: mine.color.withAlpha(40),
+                              ),
+                              child: ReactionIcon(mine, size: 26),
+                            )
+                          : Icon(Icons.add_reaction_outlined,
+                              size: 24, color: muted),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -853,5 +898,73 @@ class PostFooter extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// حلقة ممتدة وست شرارات صغيرة حول أيقونة التفاعل لحظة الضغط.
+class _BurstPainter extends CustomPainter {
+  _BurstPainter(this.t, this.color);
+
+  final double t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t <= 0 || t >= 1) return;
+    final c = size.center(Offset.zero);
+    final e = Curves.easeOutCubic.transform(t);
+    final alpha = (255 * (1 - t) * 0.85).round().clamp(0, 255).toInt();
+    canvas.drawCircle(
+      c,
+      10 + 18 * e,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3 * (1 - e) + 0.5
+        ..color = color.withAlpha(alpha),
+    );
+    final dot = Paint()..color = color.withAlpha(alpha);
+    for (var i = 0; i < 6; i++) {
+      final a = i * math.pi / 3 + math.pi / 6;
+      final d = 14 + 14 * e;
+      canvas.drawCircle(
+        c + Offset(math.cos(a) * d, math.sin(a) * d),
+        2.4 * (1 - e) + 0.3,
+        dot,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BurstPainter o) => o.t != t || o.color != color;
+}
+
+/// حدود المنشور المحيط بهذا السياق بإحداثيات الشاشة (لتركيز خيارات المنشور).
+Rect? enclosingPostRect(BuildContext context) {
+  final s = context.findAncestorStateOfType<_ReactionAreaState>();
+  return _rectOf(s?._boundary);
+}
+
+/// حدود نص المنشور (المغلّف بـ [PostTextAnchor]) بإحداثيات الشاشة.
+Rect? enclosingTextRect(BuildContext context) {
+  final s = context.findAncestorStateOfType<_ReactionAreaState>();
+  return _rectOf(s?._textKey);
+}
+
+Rect? _rectOf(GlobalKey? key) {
+  final ro = key?.currentContext?.findRenderObject();
+  if (ro is! RenderBox || !ro.attached || !ro.hasSize) return null;
+  return ro.localToGlobal(Offset.zero) & ro.size;
+}
+
+/// يغلّف نص المنشور ليُعرف موضعه عند التركيز على «نسخ».
+class PostTextAnchor extends StatelessWidget {
+  const PostTextAnchor({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.findAncestorStateOfType<_ReactionAreaState>();
+    return KeyedSubtree(key: s?._textKey, child: child);
   }
 }

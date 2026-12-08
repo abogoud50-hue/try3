@@ -57,6 +57,12 @@ abstract class ChatRepository {
 
 abstract class NotificationRepository {
   Future<List<AppNotification>> fetchNotifications();
+
+  /// حذف إشعار واحد من قائمتي.
+  Future<void> deleteNotification(String id);
+
+  /// حذف كل إشعاراتي.
+  Future<void> clearNotifications();
 }
 
 /// إعجاب / تعليق / رسائل / قراءة الإشعارات.

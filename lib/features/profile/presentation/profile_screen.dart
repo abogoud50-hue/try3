@@ -41,6 +41,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _refreshKey = GlobalKey<RefreshIndicatorState>();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -51,6 +52,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void dispose() {
     profileReselect.removeListener(_onReselect);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -297,6 +299,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         onRefresh: _refresh,
         edgeOffset: topPad,
         child: ListView(
+          controller: _scroll,
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
@@ -305,6 +308,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               builder: (context, cfg) {
                 final bs = cfg.dbl('pfBtnSize');
                 return ProfileHeaderStack(
+                  scroll: _scroll,
                   user: user,
                   topPad: topPad,
                   coverUrl: profile?.coverUrl,
@@ -382,12 +386,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   List<Widget> _content() {
     final posts = ref.watch(myPostsProvider);
     return posts.when(
-      loading: () => const [
-        Padding(
-          padding: EdgeInsets.all(40),
-          child: SizedBox(height: 330, child: SkeletonList(rows: 4)),
-        ),
-      ],
+      loading: () => const [PostSkeletonList(count: 2)],
       error: (_, __) => [
         Padding(
           padding: const EdgeInsets.all(32),
@@ -414,12 +413,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         }
         if (list.isEmpty) return [const ProfileEmpty('لم تنشر شيئاً بعد')];
         return [
-          for (final p in list)
-            PostCard(
-              key: ValueKey(p.id),
-              post: p,
-              onReact: (r, l) =>
-                  ref.read(myPostsProvider.notifier).react(p.id, r, l),
+          for (var i = 0; i < list.length; i++)
+            PostEntrance(
+              key: ValueKey(list[i].id),
+              id: list[i].id,
+              index: i,
+              child: PostCard(
+                post: list[i],
+                onReact: (r, l) => ref
+                    .read(myPostsProvider.notifier)
+                    .react(list[i].id, r, l),
+              ),
             ),
         ];
       },

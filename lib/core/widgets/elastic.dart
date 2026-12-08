@@ -236,6 +236,7 @@ class ElasticTabsBar extends StatefulWidget {
     this.pillWidth,
     this.track = true,
     this.height = 44,
+    this.fontSize,
   });
 
   final int index;
@@ -244,6 +245,7 @@ class ElasticTabsBar extends StatefulWidget {
   final double? pillWidth;
   final bool track;
   final double height;
+  final double? fontSize;
 
   @override
   State<ElasticTabsBar> createState() => _ElasticTabsBarState();
@@ -291,6 +293,7 @@ class _ElasticTabsBarState extends State<ElasticTabsBar>
           pillWidth: widget.pillWidth,
           track: widget.track,
           height: widget.height,
+          fontSize: widget.fontSize,
         ),
       );
 }

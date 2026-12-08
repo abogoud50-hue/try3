@@ -10,16 +10,15 @@ import '../../../../core/utils/arabic_numbers.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/models/story.dart';
+import '../../../../core/widgets/story_ui.dart';
 import '../../../../data/providers.dart';
 
 /// خصوصية القصص: عامة (متابعون/أصدقاء/مخصص) + مخصص + استثناءات + المخفية.
 Future<void> showStoryPrivacySheet(BuildContext context) {
-  return showModalBottomSheet<void>(
-      useRootNavigator: true,
+  return showStorySheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     builder: (_) => const _StoryPrivacySheet(),
   );
 }
@@ -222,12 +221,10 @@ Future<List<AppUser>?> showPeoplePicker(
   required String subtitle,
   required List<AppUser> initial,
 }) {
-  return showModalBottomSheet<List<AppUser>>(
-      useRootNavigator: true,
+  return showStorySheet<List<AppUser>>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     builder: (_) =>
         _PeoplePicker(title: title, subtitle: subtitle, initial: initial),
   );
@@ -338,7 +335,7 @@ class _PeoplePickerState extends ConsumerState<_PeoplePicker> {
                     ),
                   ),
                   FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: const Size(80, 42)),
+                    style: storyFilledStyle(minimumSize: const Size(80, 42)),
                     onPressed: () =>
                         Navigator.pop(context, _selected.values.toList()),
                     child: Text('تم (${toArabicDigits(_selected.length)})'),

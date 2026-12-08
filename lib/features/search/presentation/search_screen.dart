@@ -224,13 +224,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   child: ElasticTabsBar(
                     index: scopes.indexOf(scope),
                     height: 40,
+                    fontSize: 14,
                     onChanged: (i) => setState(() => _scope = scopes[i]),
                     labels: [for (final s in scopes) Text(s.label)],
                   ),
                 )
               else
                 const SizedBox(height: 8),
-              Expanded(child: _body(context, scope, scopes)),
+              Expanded(
+                // تبديل ناعم للنتائج مع حركة الحبّة المطاطية.
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 240),
+                  switchInCurve: Curves.easeOutCubic,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, if (current != null) current],
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(scope),
+                    child: _body(context, scope, scopes),
+                  ),
+                ),
+              ),
             ],
           ),
         );

@@ -386,8 +386,11 @@ class _NotifTabState extends State<_NotifTab> {
       _UiSlider(c, 'nlRowPadV', 'الحشو العمودي', 0, 16, divisions: 16),
       _UiSlider(c, 'nlRowPadH', 'الحشو الجانبي', 8, 32, divisions: 24),
       _Sw(c, 'nlDivider', 'خط فاصل بين الإشعارات'),
+      _Sw(c, 'nlLongPressDelete', 'حذف الإشعار بالضغط المطوّل'),
+      _Sw(c, 'nlMenuBtn', 'زر الخيارات أعلى الإشعارات'),
+      _Sw(c, 'cmOwnerDelete', 'صاحب المنشور يحذف تعليقات الآخرين'),
       const SizedBox(height: 12),
-      _resetBtn(const ['nf', 'nl'], 'إعادة ضبط الإشعارات'),
+      _resetBtn(const ['nf', 'nl', 'cm'], 'إعادة ضبط الإشعارات'),
     ]);
   }
 }

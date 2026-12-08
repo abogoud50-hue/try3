@@ -7,6 +7,7 @@ import '../theme/theme_x.dart';
 import 'package:flutter/rendering.dart';
 
 import '../icons/app_icons.dart';
+import 'story_ui.dart';
 
 /// محرر الصور المشترك (القصة + المنشور).
 /// - قص بإطار بنسبة قابلة للاختيار
@@ -277,11 +278,10 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 12),
             child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black87,
-                minimumSize: const Size(84, 40),
-              ),
+              style: storyFilledStyle(
+                  bg: Colors.white,
+                  fg: Colors.black87,
+                  minimumSize: const Size(84, 40)),
               onPressed: ready && !_saving ? _save : null,
               child: _saving
                   ? const SizedBox(
@@ -324,8 +324,8 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
-        color: Color(0xFF1C1C1C),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(dsL)),
+        color: const Color(0xFF1C1C1C),
+        borderRadius: storySheetRadius,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -443,7 +443,7 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
 
   Widget _tool(IconData icon, String label, VoidCallback onTap) =>
       TextButton.icon(
-        style: TextButton.styleFrom(foregroundColor: Colors.white),
+        style: storyToolStyle(),
         onPressed: onTap,
         icon: AppIcon(icon, color: Colors.white, size: 20),
         label: Text(label),

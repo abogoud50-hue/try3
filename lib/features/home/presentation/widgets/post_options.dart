@@ -11,6 +11,8 @@ import '../../../profile/application/my_posts_notifier.dart';
 import '../../application/feed_notifier.dart';
 import '../../../../core/theme/theme_x.dart';
 import 'post_actions.dart';
+import 'post_reactions.dart' show enclosingPostRect, enclosingTextRect;
+import '../../../../app_studio.dart';
 import '../../../../core/widgets/app_fog.dart';
 
 /// معرّف المنشور المفتوحة خياراته: يُخفى اسمه ووقته كي لا يحدث تراكب.
@@ -49,6 +51,80 @@ class _PostMoreButtonState extends State<PostMoreButton> {
   List<Rect> _rects = const [];
   List<(String, String, IconData)> _items = const [];
   OverlayEntry? _menu;
+
+  // مناطق التركيز (بإحداثيات الشاشة) تُحسب لحظة فتح القائمة.
+  Rect? _moreRect, _postRect, _textRect;
+
+  double get _postRadius {
+    final c = AppStudio.config.value;
+    return c.flag('postFlat') ? 0.0 : c.dbl('postRadius');
+  }
+
+  /// الضباب حسب الخيار الذي فوقه الإصبع:
+  /// - لا شيء: ضباب عام وزر الخيارات واضح.
+  /// - إخفاء: ضباب على المنشور وحده، وخارجه صافٍ.
+  /// - إبلاغ: التركيز على أيقونة الإبلاغ (+ زر الخيارات).
+  /// - نسخ: التركيز على النص (+ زر الخيارات).
+  /// - مشاركة وغيرها: التركيز على المنشور كاملاً (يشمل زر الخيارات).
+  List<Widget> _fog(int? hot) {
+    final act = hot == null ? null : _items[hot].$1;
+    final hide = act == 'hide';
+    final more = _moreRect;
+    final post = _postRect;
+    final text = _textRect;
+    RRect rr(Rect r, double radius) =>
+        RRect.fromRectAndRadius(r, Radius.circular(radius));
+
+    final holes = <RRect>[];
+    void addMore() {
+      if (more != null) holes.add(rr(more, more.shortestSide / 2));
+    }
+
+    if (act == 'report' && hot != null) {
+      final chip = _rects[hot].inflate(2);
+      holes.add(rr(chip, chip.height / 2));
+      addMore();
+    } else if (act == 'copy') {
+      if (text != null) holes.add(rr(text.inflate(4), 10));
+      addMore();
+    } else if (act == null) {
+      addMore();
+    } else if (!hide) {
+      if (post != null) {
+        holes.add(rr(post, _postRadius));
+        if (more != null && !post.overlaps(more)) addMore();
+      } else {
+        addMore();
+      }
+    }
+
+    const dur = Duration(milliseconds: 160);
+    return [
+      Positioned.fill(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: hide ? 0.0 : 1.0),
+          duration: dur,
+          builder: (_, t, __) => t < 0.02
+              ? const SizedBox.shrink()
+              : AppFogHoles(holes: holes, t: t),
+        ),
+      ),
+      if (post != null)
+        Positioned.fromRect(
+          rect: post,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: hide ? 1.0 : 0.0),
+            duration: dur,
+            builder: (_, t, __) => t < 0.02
+                ? const SizedBox.shrink()
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(_postRadius),
+                    child: AppFog(t: t),
+                  ),
+          ),
+        ),
+    ];
+  }
 
   void _open() {
     if (_menu != null) return;
@@ -98,33 +174,37 @@ class _PostMoreButtonState extends State<PostMoreButton> {
           height: 24));
       edge += (w + 4) * k;
     }
+    _moreRect = box.localToGlobal(Offset.zero) & box.size;
+    _postRect = enclosingPostRect(context);
+    _textRect = enclosingTextRect(context) ?? _postRect;
     _openPost.value = widget.post.id;
     _hot.value = null;
+    _ptr = null;
     HapticFeedback.selectionClick();
     // طبقة Overlay لا نافذة جديدة، كي لا تُلغى اللمسة أثناء السحب.
     final entry = OverlayEntry(
       builder: (ctx) {
         final colors = Theme.of(ctx).colorScheme;
-        return GestureDetector(
+        return Listener(
           behavior: HitTestBehavior.opaque,
-          onTap: _close,
+          onPointerDown: _onDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onUp,
+          onPointerCancel: _onCancel,
           child: Material(
             type: MaterialType.transparency,
             child: ValueListenableBuilder<int?>(
               valueListenable: _hot,
               builder: (_, hot, __) => Stack(children: [
-                // نفس ضبابية قائمة التفاعلات
-                Positioned.fill(
-                  child: const AppFog(),
-                ),
+                // نفس ضبابية قائمة التفاعلات، مع تركيز يتبع الخيار تحت الإصبع
+                ..._fog(hot),
                 for (var i = 0; i < _items.length; i++)
                   Positioned.fromRect(
                     rect: _rects[i],
                     child: AnimatedScale(
                       scale: hot == i ? 1.15 : 1,
                       duration: const Duration(milliseconds: 120),
-                      child: GestureDetector(
-                        onTap: () => _select(i),
+                      child: IgnorePointer(
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7),
                           decoration: BoxDecoration(
@@ -180,17 +260,61 @@ class _PostMoreButtonState extends State<PostMoreButton> {
     _runPostAction(context, widget.post, id);
   }
 
-  void _move(Offset p) {
-    final i = _rects.indexWhere((r) =>
-        p.dx >= r.left - 2 &&
-        p.dx <= r.right + 2 &&
-        (p.dy - r.center.dy).abs() <= 36);
-    final n = i < 0 ? null : i;
-    if (n != _hot.value) {
-      _hot.value = n;
-      if (n != null) HapticFeedback.selectionClick();
+  /// الخيار تحت الإصبع. بالسحب يُحسب بالموضع الأفقي فقط (يصح الإصبع فوق
+  /// الخيارات أو تحتها)، وبالنقر المجرّد يلزم أن يقع على الخيار نفسه.
+  int? _indexAt(Offset p, {required bool horizontalOnly}) {
+    final i = horizontalOnly
+        ? _rects.indexWhere((r) => p.dx >= r.left - 2 && p.dx <= r.right + 2)
+        : _rects.indexWhere((r) => r.inflate(6).contains(p));
+    return i < 0 ? null : i;
+  }
+
+  void _setHot(int? n) {
+    if (n == _hot.value) return;
+    _hot.value = n;
+    if (n != null) HapticFeedback.selectionClick();
+  }
+
+  // ضغط الإصبع من جديد والقائمة مفتوحة (بعد نقرة): لمس ثم تمرير يحدّد الخيار
+  // أفقياً، والإفلات يختاره، وإفلات بلا خيار (أو نقرة خارجه) يغلق القائمة.
+  int? _ptr;
+  Offset _downAt = Offset.zero;
+  bool _dragged = false;
+
+  void _onDown(PointerDownEvent e) {
+    if (_ptr != null) return;
+    _ptr = e.pointer;
+    _downAt = e.position;
+    _dragged = false;
+    _setHot(_indexAt(e.position, horizontalOnly: false));
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    if (e.pointer != _ptr) return;
+    if (!_dragged && (e.position - _downAt).distance > kTouchSlop) {
+      _dragged = true;
+    }
+    if (_dragged) _setHot(_indexAt(e.position, horizontalOnly: true));
+  }
+
+  void _onUp(PointerUpEvent e) {
+    if (e.pointer != _ptr) return;
+    _ptr = null;
+    final i = _hot.value;
+    if (i != null && _menu != null) {
+      _select(i);
+    } else {
+      _close();
     }
   }
+
+  void _onCancel(PointerCancelEvent e) {
+    if (e.pointer != _ptr) return;
+    _ptr = null;
+    _hot.value = null;
+  }
+
+  void _move(Offset p) => _setHot(_indexAt(p, horizontalOnly: true));
 
   @override
   void dispose() {

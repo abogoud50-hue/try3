@@ -20,6 +20,7 @@ import 'story_privacy_sheet.dart';
 import 'story_style.dart';
 import 'comment_options_menu.dart';
 import '../../../../core/widgets/motion.dart';
+import '../../../../core/widgets/story_ui.dart';
 
 const _storySeconds = 6;
 
@@ -466,12 +467,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) => _onMoreArea = true,
             child: TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: Colors.black38,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              ),
+              style: storyScrimStyle(),
               onPressed: onTap,
               child: Text(label,
                   style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -641,12 +637,10 @@ class _GroupPageState extends ConsumerState<_GroupPage>
   Future<void> _showViewers() async {
     _hold();
     final s = _story;
-    await showModalBottomSheet<void>(
-      useRootNavigator: true,
+    await showStorySheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
       builder: (_) => _ViewersSheet(storyId: s.id),
     );
     if (mounted) _release();
@@ -932,12 +926,9 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                     ? Align(
                         alignment: Alignment.center,
                         child: TextButton.icon(
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            backgroundColor: Colors.black38,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 10),
-                          ),
+                          style: storyScrimStyle(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 18, vertical: 10)),
                           onPressed: _showViewers,
                           icon: const AppIcon(Icons.visibility_outlined,
                               color: Colors.white),

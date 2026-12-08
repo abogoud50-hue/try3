@@ -213,6 +213,18 @@ class SupabaseChatRepository implements ChatRepository {
 
 class SupabaseNotificationRepository implements NotificationRepository {
   @override
+  Future<void> deleteNotification(String id) async {
+    await _sb.from('notifications').delete().eq('id', id);
+  }
+
+  @override
+  Future<void> clearNotifications() async {
+    final me = _myId;
+    if (me == null) return;
+    await _sb.from('notifications').delete().eq('user_id', me);
+  }
+
+  @override
   Future<List<AppNotification>> fetchNotifications() async {
     final rows = await _sb
         .from('notifications')

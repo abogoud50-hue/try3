@@ -267,6 +267,9 @@ const Map<String, dynamic> kUiDefaults = {
   'nlRowPadV': 4.0,
   'nlRowPadH': 20.0,
   'nlDivider': false,
+  'nlLongPressDelete': true, // ضغط مطوّل على إشعار ← حذفه
+  'nlMenuBtn': true, // زر الخيارات أعلى الشاشة (حذف الكل / تعليم كمقروء)
+  'cmOwnerDelete': true, // صاحب المنشور يحذف تعليقات الآخرين على منشوره
 
   // ===================== الملف الشخصي (ملفي + ملف الآخرين) =====================
   'pfCoverHeight': 130.0,
