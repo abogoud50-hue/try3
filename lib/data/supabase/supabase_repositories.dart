@@ -191,14 +191,21 @@ class SupabaseChatRepository implements ChatRepository {
   Future<List<Conversation>> fetchConversations() async {
     final me = _myId;
     if (me == null) return const [];
-    final rows = await _sb
+    // media_type يوجد بعد update31؛ إن لم يُنفَّذ نرجع للأعمدة الأساسية.
+    Future<List<dynamic>> load(String media) => _sb
         .from('messages')
-        .select('id,text,created_at,sender_id,receiver_id,read_at,'
+        .select('id,text,created_at,sender_id,receiver_id,read_at,$media'
             'sender:profiles!sender_id($_profileCols),'
             'receiver:profiles!receiver_id($_profileCols)')
         .or('sender_id.eq.$me,receiver_id.eq.$me')
         .order('created_at', ascending: false)
         .limit(300);
+    List<dynamic> rows;
+    try {
+      rows = await load('media_type,whisper,');
+    } catch (_) {
+      rows = await load('');
+    }
 
     final last = <String, Conversation>{};
     final unread = <String, int>{};
@@ -215,7 +222,11 @@ class SupabaseChatRepository implements ChatRepository {
         () => Conversation(
           id: other.id,
           user: other,
-          lastMessage: '${mine ? 'أنت: ' : ''}${r['text']}',
+          lastMessage: '${mine ? 'أنت: ' : ''}${r['whisper'] == true ? '🤫 رسالة همس' : switch (r['media_type']) {
+            'image' => '📷 صورة',
+            'audio' => '🎤 رسالة صوتية',
+            _ => r['text'],
+          }}',
           time: timeAgoAr(_time(r['created_at'])),
         ),
       );
@@ -461,6 +472,10 @@ class SupabaseSocialRepository implements SocialRepository {
         'and(sender_id.eq.$otherId,receiver_id.eq.$me)';
     // من الأحدث (update30 ثم update29) إلى الأساسي، إن لم تُنفَّذ ملفات SQL بعد.
     const cols = [
+      'id,text,created_at,sender_id,read_at,reply_to,edited_at,'
+          'media_url,media_type,media_secs,whisper,whisper_seen_at',
+      'id,text,created_at,sender_id,read_at,reply_to,edited_at,'
+          'media_url,media_type,media_secs',
       'id,text,created_at,sender_id,read_at,reply_to,edited_at',
       'id,text,created_at,sender_id,read_at,reply_to',
       'id,text,created_at,sender_id,read_at',
@@ -491,15 +506,100 @@ class SupabaseSocialRepository implements SocialRepository {
           readAt: r['read_at'] == null ? null : _time(r['read_at']),
           replyToId: r['reply_to'] as String?,
           editedAt: r['edited_at'] == null ? null : _time(r['edited_at']),
+          mediaUrl: r['media_url'] as String?,
+          mediaType: r['media_type'] as String?,
+          mediaSecs: r['media_secs'] as int?,
+          whisper: r['whisper'] == true,
+          whisperSeenAt:
+              r['whisper_seen_at'] == null ? null : _time(r['whisper_seen_at']),
         ),
     ];
   }
 
   @override
-  Future<void> sendMessage(String toId, String text, {String? replyTo}) async {
+  Future<void> sendMessage(String toId, String text,
+      {String? replyTo, bool whisper = false}) async {
     await _sb.from('messages').insert({
       'receiver_id': toId,
       'text': text,
+      if (replyTo != null) 'reply_to': replyTo,
+      if (whisper) 'whisper': true,
+    });
+  }
+
+  @override
+  Future<void> markWhisperSeen(String id) async {
+    await _sb.rpc('mark_whisper_seen', params: {'p_id': id});
+  }
+
+  @override
+  Future<Map<String, List<MessageReaction>>> messageReactions(
+      List<String> ids) async {
+    if (ids.isEmpty) return const {};
+    final rows = await _sb
+        .from('message_reactions')
+        .select('message_id,user_id,reaction')
+        .inFilter('message_id', ids);
+    final out = <String, List<MessageReaction>>{};
+    for (final r in rows) {
+      (out[r['message_id'] as String] ??= []).add(
+          MessageReaction(r['user_id'] as String, r['reaction'] as String));
+    }
+    return out;
+  }
+
+  @override
+  Future<void> reactToMessage(String id, String reaction) async {
+    await _sb.rpc('react_message', params: {'p_id': id, 'p_reaction': reaction});
+  }
+
+  @override
+  Future<String?> chatTheme(String otherId) async {
+    final me = _myId;
+    if (me == null) return null;
+    final ids = [me, otherId]..sort();
+    final row = await _sb
+        .from('chat_themes')
+        .select('theme')
+        .eq('user_a', ids[0])
+        .eq('user_b', ids[1])
+        .maybeSingle();
+    return row?['theme'] as String?;
+  }
+
+  @override
+  Future<void> setChatTheme(String otherId, String theme) async {
+    await _sb.rpc('set_chat_theme',
+        params: {'p_other': otherId, 'p_theme': theme});
+  }
+
+  @override
+  Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
+      {required String type, int? secs, String? replyTo}) async {
+    final me = _myId;
+    if (me == null) throw Exception('not signed in');
+    final ext = switch (mimeType) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      'image/gif' => 'gif',
+      'audio/mp4' || 'audio/m4a' || 'audio/x-m4a' => 'm4a',
+      'audio/aac' => 'aac',
+      'audio/ogg' => 'ogg',
+      'audio/webm' => 'webm',
+      'audio/wav' => 'wav',
+      'audio/mpeg' => 'mp3',
+      _ => type == 'audio' ? 'm4a' : 'jpg',
+    };
+    final path = '$me/${DateTime.now().microsecondsSinceEpoch}.$ext';
+    final bucket = _sb.storage.from('chat-media');
+    await bucket.uploadBinary(path, bytes,
+        fileOptions: FileOptions(contentType: mimeType));
+    await _sb.from('messages').insert({
+      'receiver_id': toId,
+      'text': '',
+      'media_url': bucket.getPublicUrl(path),
+      'media_type': type,
+      if (secs != null) 'media_secs': secs,
       if (replyTo != null) 'reply_to': replyTo,
     });
   }

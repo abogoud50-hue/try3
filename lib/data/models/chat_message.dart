@@ -7,6 +7,11 @@ class ChatMessage {
     this.readAt,
     this.replyToId,
     this.editedAt,
+    this.mediaUrl,
+    this.mediaType,
+    this.mediaSecs,
+    this.whisper = false,
+    this.whisperSeenAt,
   });
 
   final String id;
@@ -23,5 +28,41 @@ class ChatMessage {
   /// وقت آخر تعديل للرسالة، أو null إن لم تُعدَّل.
   final DateTime? editedAt;
 
+  /// مرفق الرسالة: رابط + نوعه ('image' أو 'audio') + مدة الصوت بالثواني.
+  final String? mediaUrl;
+  final String? mediaType;
+  final int? mediaSecs;
+
+  /// رسالة همس: مموّهة عند المستلم حتى يضغط مطوّلاً، ثم تختفي.
+  final bool whisper;
+  final DateTime? whisperSeenAt;
+
+  bool get whisperGone => whisper && whisperSeenAt != null;
+
+  /// نسخة بعد قراءة الهمس (تُمسح الكتابة محلياً مثل الخادم).
+  ChatMessage seen() => ChatMessage(
+        id: id,
+        mine: mine,
+        text: '*',
+        createdAt: createdAt,
+        readAt: readAt ?? DateTime.now(),
+        replyToId: replyToId,
+        editedAt: editedAt,
+        whisper: true,
+        whisperSeenAt: DateTime.now(),
+      );
+
+  bool get hasMedia => mediaUrl != null && mediaUrl!.isNotEmpty;
+  bool get isImage => hasMedia && mediaType == 'image';
+  bool get isAudio => hasMedia && mediaType == 'audio';
+
   bool get isRead => readAt != null;
+}
+
+/// تفاعل شخص على رسالة (heart / laugh / wow / sad / angry).
+class MessageReaction {
+  const MessageReaction(this.userId, this.reaction);
+
+  final String userId;
+  final String reaction;
 }

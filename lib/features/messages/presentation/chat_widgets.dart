@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'dart:ui' as ui;
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app_studio.dart';
@@ -139,6 +142,20 @@ class ChatBubble extends StatelessWidget {
     this.readState = ChatReadState.none,
     this.onReply,
     this.edited = false,
+    this.mediaUrl,
+    this.mediaType,
+    this.mediaSecs,
+    this.reactions = const [],
+    this.myReaction,
+    this.onDoubleTap,
+    this.onQuoteTap,
+    this.highlight = false,
+    this.whisper = false,
+    this.whisperGone = false,
+    this.whisperRevealed = false,
+    this.mineBgOverride,
+    this.otherBgOverride,
+    this.otherFgOverride,
     this.bubbleKey,
     this.onLongPressStart,
     this.onLongPressMoveUpdate,
@@ -153,7 +170,7 @@ class ChatBubble extends StatelessWidget {
   /// أقصى عرض بالبكسل؛ null = نسبة الاستوديو من عرض الشاشة.
   final double? maxWidth;
 
-  /// صورة الطرف الآخر بجانب الفقاعة (قطر 28).
+  /// صورة صاحب الرسالة بجانب الفقاعة (قطر 28): للطرفين.
   final Widget? avatar;
 
   /// يحجز مكان الصورة دون رسمها، ليبقى محاذاة الرسائل المتتالية واحدة.
@@ -165,6 +182,26 @@ class ChatBubble extends StatelessWidget {
 
   /// الرسالة عُدِّلت: تظهر كلمة «معدّلة» قبل الوقت.
   final bool edited;
+
+  /// مرفق: صورة ('image') أو رسالة صوتية ('audio').
+  final String? mediaUrl;
+  final String? mediaType;
+  final int? mediaSecs;
+
+  /// تفاعلات الرسالة (معرّفات heart/laugh/...) وتفاعلي أنا.
+  final List<String> reactions;
+  final String? myReaction;
+  final VoidCallback? onDoubleTap;
+
+  /// الضغط على الاقتباس يقفز للرسالة الأصلية؛ highlight يومض بها.
+  final VoidCallback? onQuoteTap;
+  final bool highlight;
+
+  /// رسالة همس: مموّهة عند المستلم حتى يضغط مطوّلاً، وتختفي بعد القراءة.
+  final bool whisper, whisperGone, whisperRevealed;
+
+  /// ألوان ثيم المحادثة (null = بحسب الاستوديو).
+  final Color? mineBgOverride, otherBgOverride, otherFgOverride;
 
   /// مفتاح RepaintBoundary حول الفقاعة (للقطة قائمة الضغط المطوّل).
   final GlobalKey? bubbleKey;
@@ -200,15 +237,23 @@ class ChatBubble extends StatelessWidget {
         final b = Theme.of(context).brightness;
         final dark = b == Brightness.dark;
 
-        final mineBg = cfg.modeColor('chMineBg', b, cs.primary);
-        final mineFg = cfg.modeColor('chMineText', b,
-            cfg.hasModeColor('chMineBg', dark) ? readableOn(mineBg) : cs.onPrimary);
-        final otherBg = cfg.modeColor('chOtherBg', b, cs.surfaceContainerHighest);
-        final otherFg = cfg.modeColor('chOtherText', b,
-            cfg.hasModeColor('chOtherBg', dark) ? readableOn(otherBg) : cs.onSurface);
+        final mineBg = mineBgOverride ?? cfg.modeColor('chMineBg', b, cs.primary);
+        final mineFg = mineBgOverride != null
+            ? readableOn(mineBg)
+            : cfg.modeColor('chMineText', b,
+                cfg.hasModeColor('chMineBg', dark)
+                    ? readableOn(mineBg)
+                    : cs.onPrimary);
+        final otherBg = otherBgOverride ??
+            cfg.modeColor('chOtherBg', b, cs.surfaceContainerHighest);
+        final otherFg = otherFgOverride ??
+            cfg.modeColor('chOtherText', b,
+                cfg.hasModeColor('chOtherBg', dark)
+                    ? readableOn(otherBg)
+                    : cs.onSurface);
         final bg = mine ? mineBg : otherBg;
         final fg = mine ? mineFg : otherFg;
-        final hasAvatarSlot = !mine && (avatar != null || reserveAvatar);
+        final hasAvatarSlot = avatar != null || reserveAvatar;
         final w = (maxWidth ??
                 MediaQuery.of(context).size.width * cfg.dbl('chMaxWidth')) -
             (hasAvatarSlot ? _avatarSlot : 0);
@@ -216,53 +261,102 @@ class ChatBubble extends StatelessWidget {
         final showMeta =
             showTime || edited || readState != ChatReadState.none;
 
+        // رموز تعبيرية فقط (حتى ٥): تُعرض كبيرة بلا فقاعة.
+        final bigEmoji = !whisper && quote == null && mediaUrl == null &&
+            _isEmojiOnly(text);
+        final bodyFg = bigEmoji ? cs.onSurface : fg;
+        final textStyle = TextStyle(
+          color: fg,
+          fontSize: bigEmoji ? 38 : cfg.dbl('chTextSize'),
+          height: cfg.dbl('chLineHeight'),
+        );
+        final metaStyle = TextStyle(
+            color: bodyFg.withAlpha(150), fontSize: cfg.dbl('chTimeSize'));
+
+        Widget metaRow() => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (edited) Text(showTime ? 'معدّلة · ' : 'معدّلة', style: metaStyle),
+                if (showTime) Text(_hm(time!), style: metaStyle),
+                if ((showTime || edited) && readState != ChatReadState.none)
+                  const SizedBox(width: 4),
+                _ticks(bigEmoji ? cs.surface : bg, bodyFg),
+              ],
+            );
+
+        // الوقت في آخر الرسالة: مساحة خفية بعرضه تُحجز بعد آخر كلمة،
+        // والوقت الظاهر يُرسم فوقها في الزاوية السفلية.
+        final InlineSpan trailing = showMeta
+            ? WidgetSpan(
+                alignment: PlaceholderAlignment.bottom,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 10),
+                  child: Opacity(opacity: 0, child: metaRow()),
+                ),
+              )
+            : const TextSpan();
+        Widget bodyText(String t, {TextStyle? style}) =>
+            Text.rich(TextSpan(text: t, style: style ?? textStyle, children: [trailing]));
+        final hasTextBody = whisperGone || whisper || text.isNotEmpty;
+
         Widget bubble = Container(
-          padding: EdgeInsets.symmetric(
-              horizontal: cfg.dbl('chPadH'), vertical: cfg.dbl('chPadV')),
+          padding: bigEmoji
+              ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2)
+              : EdgeInsets.symmetric(
+                  horizontal: cfg.dbl('chPadH'), vertical: cfg.dbl('chPadV')),
           constraints: BoxConstraints(maxWidth: w),
           decoration: BoxDecoration(
-            color: bg,
+            color: bigEmoji ? Colors.transparent : bg,
             borderRadius: BorderRadius.circular(cfg.dbl('chBubbleRadius')),
+            border: highlight
+                ? Border.all(color: bodyFg.withAlpha(190), width: 2)
+                : null,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Stack(
             children: [
-              if (quote != null) _QuoteBlock(quote: quote!, fg: fg),
-              Text(
-                text,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: cfg.dbl('chTextSize'),
-                  height: cfg.dbl('chLineHeight'),
-                ),
-              ),
-              if (showMeta) ...[
-                const SizedBox(height: 3),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (edited)
-                      Text(
-                        showTime ? 'معدّلة · ' : 'معدّلة',
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (quote != null)
+                    _QuoteBlock(quote: quote!, fg: fg, onTap: onQuoteTap),
+                  if (whisperGone)
+                    bodyText('اختفت الرسالة بعد قراءتها',
                         style: TextStyle(
-                            color: fg.withAlpha(150),
-                            fontSize: cfg.dbl('chTimeSize')),
-                      ),
-                    if (showTime)
-                      Text(
-                        _hm(time!),
-                        style: TextStyle(
-                            color: fg.withAlpha(150),
-                            fontSize: cfg.dbl('chTimeSize')),
-                      ),
-                    if ((showTime || edited) &&
-                        readState != ChatReadState.none)
-                      const SizedBox(width: 4),
-                    _ticks(bg, fg),
+                            color: fg.withAlpha(170),
+                            fontStyle: FontStyle.italic,
+                            fontSize: cfg.dbl('chTextSize') - 1))
+                  else if (whisper) ...[
+                    Text(
+                      mine
+                          ? 'رسالة همس'
+                          : (whisperRevealed
+                              ? 'رسالة همس · اترك ليختفي'
+                              : 'رسالة همس · اضغط مطوّلاً لقراءتها'),
+                      style: TextStyle(color: fg.withAlpha(170), fontSize: 11),
+                    ),
+                    const SizedBox(height: 2),
+                    if (!mine && !whisperRevealed)
+                      ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                        child: bodyText(text),
+                      )
+                    else
+                      bodyText(text),
                   ],
-                ),
-              ],
+                  if (!whisper && mediaUrl != null && mediaType == 'image')
+                    Padding(
+                      padding: EdgeInsets.only(bottom: text.isEmpty ? 0 : 6),
+                      child: ChatImage(url: mediaUrl!),
+                    ),
+                  if (!whisper && mediaUrl != null && mediaType == 'audio')
+                    VoiceBubble(url: mediaUrl!, secs: mediaSecs, fg: fg),
+                  if (!whisper && text.isNotEmpty) bodyText(text),
+                  if (!hasTextBody && showMeta) const SizedBox(height: 16),
+                ],
+              ),
+              if (showMeta)
+                PositionedDirectional(end: 0, bottom: 0, child: metaRow()),
             ],
           ),
         );
@@ -270,9 +364,10 @@ class ChatBubble extends StatelessWidget {
         if (bubbleKey != null) {
           bubble = RepaintBoundary(key: bubbleKey, child: bubble);
         }
-        if (onLongPressStart != null) {
+        if (onLongPressStart != null || onDoubleTap != null) {
           bubble = GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onDoubleTap: onDoubleTap,
             onLongPressStart: onLongPressStart,
             onLongPressMoveUpdate: onLongPressMoveUpdate,
             onLongPressEnd: onLongPressEnd,
@@ -282,7 +377,21 @@ class ChatBubble extends StatelessWidget {
         }
         bubble = Padding(
           padding: EdgeInsets.symmetric(vertical: cfg.dbl('chBubbleGap')),
-          child: bubble,
+          child: reactions.isEmpty
+              ? bubble
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment:
+                      mine ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+                  children: [
+                    bubble,
+                    Transform.translate(
+                      offset: const Offset(0, -6),
+                      child: _ReactionPill(
+                          reactions: reactions, mine: myReaction != null),
+                    ),
+                  ],
+                ),
         );
 
         final avatarSlot = SizedBox(
@@ -290,7 +399,10 @@ class ChatBubble extends StatelessWidget {
           child: avatar == null
               ? null
               : Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 6),
+                  // الصورة على الجهة الخارجية: فراغ بينها وبين الفقاعة.
+                  padding: mine
+                      ? const EdgeInsetsDirectional.only(end: 6)
+                      : const EdgeInsetsDirectional.only(start: 6),
                   child: avatar,
                 ),
         );
@@ -299,8 +411,9 @@ class ChatBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (mine && hasAvatarSlot) avatarSlot,
             bubble,
-            if (hasAvatarSlot) avatarSlot,
+            if (!mine && hasAvatarSlot) avatarSlot,
           ],
         );
 
@@ -322,14 +435,78 @@ class ChatBubble extends StatelessWidget {
       });
 }
 
+/// أيقونات التفاعلات تحت الفقاعة.
+class _ReactionPill extends StatelessWidget {
+  const _ReactionPill({required this.reactions, required this.mine});
+
+  final List<String> reactions;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.colors;
+    final kinds = <String>{...reactions}.take(3).toList();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+            color: mine ? cs.primary : cs.outlineVariant, width: mine ? 1.5 : 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final k in kinds)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 2),
+              child: Image.asset('assets/reactions/$k.png',
+                  width: 15, height: 15,
+                  errorBuilder: (_, __, ___) => const SizedBox(width: 15)),
+            ),
+          if (reactions.length > 1)
+            Text(toArabicDigits('${reactions.length}'),
+                style: TextStyle(fontSize: 11, color: cs.onSurface)),
+        ],
+      ),
+    );
+  }
+}
+
+/// هل النص رموز تعبيرية فقط (حتى ٥)؟ فتُعرض كبيرة.
+bool _isEmojiOnly(String t) {
+  final s = t.trim();
+  if (s.isEmpty) return false;
+  var n = 0;
+  for (final r in s.runes) {
+    if (r == 0x200D || r == 0xFE0F || r == 0x20E3 || r == 0x20) continue;
+    if (r >= 0x1F3FB && r <= 0x1F3FF) continue;
+    final e = (r >= 0x1F300 && r <= 0x1FAFF) ||
+        (r >= 0x1F000 && r <= 0x1F2FF) ||
+        (r >= 0x2600 && r <= 0x27BF) ||
+        (r >= 0x2B00 && r <= 0x2BFF) ||
+        r == 0x3030 || r == 0x303D;
+    if (!e) return false;
+    n++;
+  }
+  return n > 0 && n <= 5;
+}
+
 class _QuoteBlock extends StatelessWidget {
-  const _QuoteBlock({required this.quote, required this.fg});
+  const _QuoteBlock({required this.quote, required this.fg, this.onTap});
 
   final ChatQuote quote;
   final Color fg;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: _body(),
+      );
+
+  Widget _body() => Container(
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
         decoration: BoxDecoration(
@@ -534,6 +711,15 @@ class ChatInputBar extends StatelessWidget {
     this.sending = false,
     this.enabled = true,
     this.focusNode,
+    this.onPickImage,
+    this.onStartRecord,
+    this.recording = false,
+    this.recordSecs = 0,
+    this.onCancelRecord,
+    this.onSendRecord,
+    this.whisper = false,
+    this.onToggleWhisper,
+    this.accent,
   });
 
   final TextEditingController controller;
@@ -542,15 +728,88 @@ class ChatInputBar extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final bool sending, enabled;
 
+  /// إرسال صورة (null = الزر مخفي، كما في معاينة الاستوديو).
+  final VoidCallback? onPickImage;
+
+  /// بدء تسجيل صوتي (null = الزر مخفي).
+  final VoidCallback? onStartRecord;
+  final bool recording;
+  final int recordSecs;
+  final VoidCallback? onCancelRecord;
+  final VoidCallback? onSendRecord;
+
+  /// وضع الهمس (null = الزر مخفي) ولون الثيم.
+  final bool whisper;
+  final VoidCallback? onToggleWhisper;
+  final Color? accent;
+
+  static String _mmss(int s) {
+    final m = (s ~/ 60).toString().padLeft(2, '0');
+    final r = (s % 60).toString().padLeft(2, '0');
+    return toArabicDigits('$m:$r');
+  }
+
   @override
   Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
         final cs = context.colors;
         final b = Theme.of(context).brightness;
         final fill = cfg.modeColor('chInputBg', b, cs.onSurface.withAlpha(12));
+        final sendColor =
+            accent ?? cfg.modeColor('chSendIconColor', b, cs.primary);
+
+        if (recording) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'إلغاء التسجيل',
+                  onPressed: onCancelRecord,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  color: cs.error,
+                ),
+                Expanded(
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: fill,
+                      borderRadius:
+                          BorderRadius.circular(cfg.dbl('chInputRadius')),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.fiber_manual_record_rounded,
+                            size: 14, color: cs.error),
+                        const SizedBox(width: 8),
+                        Text('جارٍ التسجيل  ${_mmss(recordSecs)}'),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'إرسال',
+                  onPressed: onSendRecord,
+                  icon: Icon(Icons.send_rounded,
+                      size: cfg.dbl('chSendIconSize')),
+                  color: sendColor,
+                ),
+              ],
+            ),
+          );
+        }
+
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 8, 8),
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
           child: Row(
             children: [
+              if (onPickImage != null)
+                IconButton(
+                  tooltip: 'إرسال صورة',
+                  onPressed: sending || !enabled ? null : onPickImage,
+                  icon: const Icon(Icons.image_outlined),
+                  color: sendColor,
+                ),
               Expanded(
                 child: TextField(
                   controller: controller,
@@ -559,7 +818,7 @@ class ChatInputBar extends StatelessWidget {
                   enabled: enabled,
                   maxLength: cfg.dbl('chMaxLength').round(),
                   decoration: InputDecoration(
-                    hintText: cfg.str('chInputHint'),
+                    hintText: whisper ? 'اكتب رسالة همس' : cfg.str('chInputHint'),
                     counterText: '',
                     fillColor: fill,
                     border: OutlineInputBorder(
@@ -570,16 +829,226 @@ class ChatInputBar extends StatelessWidget {
                   onSubmitted: (_) => onSend(),
                 ),
               ),
+              if (onToggleWhisper != null)
+                IconButton(
+                  tooltip: whisper ? 'إلغاء وضع الهمس' : 'رسالة همس',
+                  onPressed: onToggleWhisper,
+                  icon: Icon(whisper
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_off_outlined),
+                  color: whisper ? sendColor : cs.onSurface.withAlpha(140),
+                  style: whisper
+                      ? IconButton.styleFrom(
+                          backgroundColor: sendColor.withAlpha(30))
+                      : null,
+                ),
+              if (onStartRecord != null)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: controller,
+                  builder: (_, v, __) => v.text.trim().isNotEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: 'تسجيل صوت',
+                          onPressed: sending || !enabled ? null : onStartRecord,
+                          icon: const Icon(Icons.mic_none_rounded),
+                          color: sendColor,
+                        ),
+                ),
               FlyingSendButton(
                 controller: controller,
                 onPressed: sending || !enabled ? null : onSend,
-                color: cfg.modeColor('chSendIconColor', b, cs.primary),
+                color: sendColor,
                 size: cfg.dbl('chSendIconSize'),
               ),
             ],
           ),
         );
       });
+}
+
+/// صورة داخل فقاعة؛ الضغط يفتحها بحجم كامل.
+class ChatImage extends StatelessWidget {
+  const ChatImage({super.key, required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: () => Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              backgroundColor: Colors.black,
+              appBar: AppBar(
+                backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+              ),
+              body: Center(
+                child: InteractiveViewer(child: Image.network(url)),
+              ),
+            ),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 230, maxHeight: 280),
+            child: Image.network(
+              url,
+              fit: BoxFit.cover,
+              loadingBuilder: (_, child, p) => p == null
+                  ? child
+                  : const SizedBox(
+                      width: 160,
+                      height: 160,
+                      child: Center(child: CircularProgressIndicator())),
+              errorBuilder: (_, __, ___) => const SizedBox(
+                  width: 160,
+                  height: 100,
+                  child: Center(child: Icon(Icons.broken_image_outlined))),
+            ),
+          ),
+        ),
+      );
+}
+
+/// مشغّل رسالة صوتية: تشغيل/إيقاف وشريط تقدّم ومدة.
+class VoiceBubble extends StatefulWidget {
+  const VoiceBubble({super.key, required this.url, this.secs, required this.fg});
+
+  final String url;
+  final int? secs;
+  final Color fg;
+
+  @override
+  State<VoiceBubble> createState() => _VoiceBubbleState();
+}
+
+class _VoiceBubbleState extends State<VoiceBubble> {
+  static const _bars = 20;
+  AudioPlayer? _p;
+  bool _playing = false;
+  Duration _pos = Duration.zero;
+  Duration? _dur;
+  double _rate = 1;
+
+  @override
+  void dispose() {
+    _p?.dispose();
+    super.dispose();
+  }
+
+  AudioPlayer _player() {
+    final p = AudioPlayer();
+    p.onPlayerStateChanged.listen((s) {
+      if (mounted) setState(() => _playing = s == PlayerState.playing);
+    });
+    p.onPositionChanged.listen((d) {
+      if (mounted) setState(() => _pos = d);
+    });
+    p.onDurationChanged.listen((d) {
+      if (mounted) setState(() => _dur = d);
+    });
+    p.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _pos = Duration.zero);
+    });
+    return p;
+  }
+
+  Future<void> _toggle() async {
+    try {
+      final p = _p ??= _player();
+      if (_playing) {
+        await p.pause();
+      } else if (_pos > Duration.zero) {
+        await p.resume();
+      } else {
+        await p.play(UrlSource(widget.url));
+        await p.setPlaybackRate(_rate);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _cycleRate() async {
+    final next = _rate == 1 ? 1.5 : (_rate == 1.5 ? 2.0 : 1.0);
+    setState(() => _rate = next);
+    try {
+      await _p?.setPlaybackRate(next);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = _dur?.inMilliseconds ??
+        ((widget.secs ?? 0) * 1000);
+    final progress =
+        total <= 0 ? 0.0 : (_pos.inMilliseconds / total).clamp(0.0, 1.0);
+    final shown = _playing || _pos > Duration.zero
+        ? _pos.inSeconds
+        : (widget.secs ?? _dur?.inSeconds ?? 0);
+    return SizedBox(
+      width: 232,
+      child: Row(
+        children: [
+          InkWell(
+            onTap: _toggle,
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle, color: widget.fg.withAlpha(40)),
+              child: Icon(
+                  _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  color: widget.fg),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SizedBox(
+              height: 26,
+              child: Row(
+                children: [
+                  for (var i = 0; i < _bars; i++)
+                    Expanded(
+                      child: Center(
+                        child: Container(
+                          height: 6.0 + ((widget.url.hashCode.abs() + i * 37) * (i + 3)) % 18,
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          decoration: BoxDecoration(
+                            color: widget.fg
+                                .withAlpha(i / _bars < progress ? 255 : 85),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(ChatInputBar._mmss(shown),
+              style: TextStyle(color: widget.fg.withAlpha(200), fontSize: 12)),
+          const SizedBox(width: 6),
+          InkWell(
+            onTap: _cycleRate,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: widget.fg.withAlpha(36),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                  toArabicDigits(
+                      _rate == 1 ? '1×' : (_rate == 1.5 ? '1.5×' : '2×')),
+                  style: TextStyle(color: widget.fg, fontSize: 11)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// أيقونة زر «محادثة جديدة» بحسب اختيار الاستوديو.

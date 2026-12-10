@@ -1,15 +1,22 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app_studio.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/services/sound_service.dart';
+import '../../../core/theme/theme_x.dart';
+import '../../../core/utils/arabic_numbers.dart';
+import '../../../core/widgets/open_profile.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/chat_message.dart';
@@ -18,6 +25,8 @@ import '../../../core/icons/app_icons.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/drop.dart';
 import '../../home/presentation/widgets/comment_options_menu.dart';
+import 'chat_archive.dart';
+import 'chat_theme.dart';
 import 'chat_widgets.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
@@ -49,6 +58,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Timer? _typingTimer;
   bool _otherTyping = false;
   DateTime _lastTypingSent = DateTime(0);
+
+  // التسجيل الصوتي
+  final AudioRecorder _rec = AudioRecorder();
+  bool _recording = false;
+  int _recSecs = 0;
+  Timer? _recTimer;
+
+  // الهمس والثيم المشترك
+  bool _whisper = false;
+  String? _revealed;
+  String _themeId = 'default';
+  RealtimeChannel? _themeCh;
+
+  // التفاعلات والقفز للاقتباس
+  Map<String, List<MessageReaction>> _reacts = const {};
+  RealtimeChannel? _reactCh;
+  String? _flash;
+  static const _reactionIds = ['heart', 'laugh', 'wow', 'sad', 'angry'];
 
   void _subscribeTyping(String me) {
     final ids = [me, widget.user.id]..sort();
@@ -86,6 +113,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.initState();
     _load();
     _subscribe();
+    _loadTheme();
   }
 
   @override
@@ -100,6 +128,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final typing = _typing;
     if (typing != null) Supabase.instance.client.removeChannel(typing);
     _typingTimer?.cancel();
+    _recTimer?.cancel();
+    final rc = _reactCh;
+    if (rc != null) Supabase.instance.client.removeChannel(rc);
+    final tc = _themeCh;
+    if (tc != null) Supabase.instance.client.removeChannel(tc);
+    _rec.dispose();
     _ctrl.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -161,6 +195,153 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         .subscribe();
   }
 
+  Future<void> _loadTheme() async {
+    try {
+      final t =
+          await ref.read(socialRepositoryProvider).chatTheme(widget.user.id);
+      if (mounted && t != null) setState(() => _themeId = t);
+    } catch (_) {}
+    if (!SupabaseConfig.isConfigured) return;
+    final me = ref.read(currentUserProvider).id;
+    if (me.isEmpty) return;
+    final ids = [me, widget.user.id]..sort();
+    _themeCh = Supabase.instance.client
+        .channel('theme-${ids.join('-')}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'chat_themes',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_a',
+            value: ids[0],
+          ),
+          callback: (p) {
+            final r = p.newRecord;
+            if (r['user_b'] == ids[1] && mounted) {
+              setState(() => _themeId = (r['theme'] as String?) ?? 'default');
+            }
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _loadReacts() async {
+    try {
+      final r = await ref
+          .read(socialRepositoryProvider)
+          .messageReactions([for (final m in _msgs) m.id]);
+      if (mounted) setState(() => _reacts = r);
+    } catch (_) {}
+    if (_reactCh == null && SupabaseConfig.isConfigured) {
+      _reactCh = Supabase.instance.client
+          .channel('react-${widget.user.id}')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'message_reactions',
+            callback: (_) => _loadReacts(),
+          )
+          .subscribe();
+    }
+  }
+
+  Future<void> _react(ChatMessage m, String reaction) async {
+    final me = ref.read(currentUserProvider).id;
+    final list = [...(_reacts[m.id] ?? const <MessageReaction>[])];
+    final mineIdx = list.indexWhere((r) => r.userId == me);
+    final same = mineIdx >= 0 && list[mineIdx].reaction == reaction;
+    if (mineIdx >= 0) list.removeAt(mineIdx);
+    if (!same) list.add(MessageReaction(me, reaction));
+    setState(() => _reacts = {..._reacts, m.id: list});
+    try {
+      await ref.read(socialRepositoryProvider).reactToMessage(m.id, reaction);
+    } catch (_) {
+      _toast('تعذّر التفاعل. تأكد من تشغيل update33.sql');
+      _loadReacts();
+    }
+  }
+
+  void _pickReaction(ChatMessage m) {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final id in _reactionIds)
+                InkResponse(
+                  radius: 30,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _react(m, id);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Image.asset('assets/reactions/$id.png',
+                        width: 38, height: 38),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _jumpTo(String? id) async {
+    final ctx = id == null ? null : _tileKeys[id]?.currentContext;
+    if (ctx == null) {
+      _toast('الرسالة الأصلية بعيدة أو محذوفة');
+      return;
+    }
+    await Scrollable.ensureVisible(ctx,
+        alignment: 0.35, duration: const Duration(milliseconds: 350));
+    if (!mounted) return;
+    setState(() => _flash = id);
+    Future.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted && _flash == id) setState(() => _flash = null);
+    });
+  }
+
+  static String _dayLabel(DateTime t) {
+    final now = DateTime.now();
+    final a = DateTime(t.year, t.month, t.day);
+    final b = DateTime(now.year, now.month, now.day);
+    final d = b.difference(a).inDays;
+    if (d == 0) return 'اليوم';
+    if (d == 1) return 'أمس';
+    return toArabicDigits('${t.day}/${t.month}/${t.year}');
+  }
+
+  Future<void> _pickTheme(ChatTheme t) async {
+    final old = _themeId;
+    setState(() => _themeId = t.id);
+    try {
+      await ref.read(socialRepositoryProvider).setChatTheme(widget.user.id, t.id);
+    } catch (_) {
+      if (mounted) setState(() => _themeId = old);
+      _toast('تعذّر تغيير الثيم. تأكد من تشغيل update32.sql');
+    }
+  }
+
+  /// رُفع الإصبع عن رسالة همس: تختفي هنا وعند الخادم.
+  Future<void> _endWhisper(ChatMessage m) async {
+    if (_revealed != m.id) return;
+    setState(() {
+      _revealed = null;
+      _msgs = [for (final x in _msgs) x.id == m.id ? x.seen() : x];
+    });
+    try {
+      await ref.read(socialRepositoryProvider).markWhisperSeen(m.id);
+      if (mounted) ref.invalidate(conversationsProvider);
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
     try {
       final social = ref.read(socialRepositoryProvider);
@@ -171,6 +352,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _loading = false;
       });
       _toBottom();
+      _loadReacts();
       await social.markThreadRead(widget.user.id);
       if (mounted) ref.invalidate(conversationsProvider);
     } catch (_) {
@@ -183,6 +365,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final list =
           await ref.read(socialRepositoryProvider).thread(widget.user.id);
       if (mounted) setState(() => _msgs = list);
+      _loadReacts();
     } catch (_) {}
   }
 
@@ -198,11 +381,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   String _nameOf(ChatMessage m) => m.mine ? 'أنت' : widget.user.name;
 
+  String _previewOf(ChatMessage m) => m.whisper
+      ? '🤫 رسالة همس'
+      : m.text.isNotEmpty
+      ? m.text
+      : (m.isImage ? '📷 صورة' : (m.isAudio ? '🎤 رسالة صوتية' : ''));
+
   ChatQuote? _quoteFor(ChatMessage m) {
     final id = m.replyToId;
     if (id == null) return null;
     for (final o in _msgs) {
-      if (o.id == id) return ChatQuote(name: _nameOf(o), text: o.text);
+      if (o.id == id) return ChatQuote(name: _nameOf(o), text: _previewOf(o));
     }
     return const ChatQuote(name: 'رسالة', text: 'رسالة غير متاحة');
   }
@@ -227,13 +416,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     try {
       await ref
           .read(socialRepositoryProvider)
-          .sendMessage(widget.user.id, text, replyTo: _replyTo?.id);
+          .sendMessage(widget.user.id, text,
+              replyTo: _replyTo?.id, whisper: _whisper);
       final c = AppStudio.config.value;
       if (c.flag('msgSoundOn')) {
         AppSounds.play(c.str('msgSendSound'), volume: c.dbl('msgVolume'));
       }
       _ctrl.clear();
-      if (mounted) setState(() => _replyTo = null);
+      if (mounted) {
+        setState(() {
+          _replyTo = null;
+          _whisper = false;
+        });
+      }
       await _load();
       if (mounted) ref.invalidate(conversationsProvider);
     } catch (_) {
@@ -244,6 +439,107 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _sendMedia(Uint8List bytes, String mime, String type,
+      {int? secs}) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      await ref.read(socialRepositoryProvider).sendMedia(
+          widget.user.id, bytes, mime,
+          type: type, secs: secs, replyTo: _replyTo?.id);
+      final c = AppStudio.config.value;
+      if (c.flag('msgSoundOn')) {
+        AppSounds.play(c.str('msgSendSound'), volume: c.dbl('msgVolume'));
+      }
+      if (mounted) setState(() => _replyTo = null);
+      await _load();
+      if (mounted) ref.invalidate(conversationsProvider);
+    } catch (_) {
+      _toast('تعذّر الإرسال. تأكد من تشغيل update31.sql');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final x = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.length > 8 * 1024 * 1024) {
+        _toast('الصورة كبيرة (الحد الأقصى ٨ ميجا)');
+        return;
+      }
+      final path = x.path.toLowerCase();
+      final mime = x.mimeType ??
+          (path.endsWith('.png')
+              ? 'image/png'
+              : path.endsWith('.webp')
+                  ? 'image/webp'
+                  : path.endsWith('.gif')
+                      ? 'image/gif'
+                      : 'image/jpeg');
+      await _sendMedia(bytes, mime, 'image');
+    } catch (_) {
+      _toast('تعذّر اختيار الصورة');
+    }
+  }
+
+  Future<void> _startRecord() async {
+    try {
+      if (!await _rec.hasPermission()) {
+        _toast('اسمح للتطبيق باستخدام الميكروفون من إعدادات الجهاز');
+        return;
+      }
+      var path = '';
+      if (!kIsWeb) {
+        final d = await getTemporaryDirectory();
+        path = '${d.path}/vm_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      }
+      await _rec.start(
+          RecordConfig(
+              encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc),
+          path: path);
+      if (!mounted) return;
+      setState(() {
+        _recording = true;
+        _recSecs = 0;
+      });
+      _recTimer?.cancel();
+      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() => _recSecs++);
+        if (_recSecs >= 300) _finishRecord(send: true); // أقصى مدة ٥ دقائق
+      });
+    } catch (_) {
+      _toast('تعذّر بدء التسجيل');
+    }
+  }
+
+  Future<void> _finishRecord({required bool send}) async {
+    if (!_recording) return;
+    _recTimer?.cancel();
+    final secs = _recSecs;
+    setState(() => _recording = false);
+    try {
+      if (!send) {
+        await _rec.cancel();
+        return;
+      }
+      final path = await _rec.stop();
+      if (path == null || secs < 1) return;
+      final bytes = await XFile(path).readAsBytes();
+      await _sendMedia(bytes, kIsWeb ? 'audio/webm' : 'audio/mp4', 'audio',
+          secs: secs);
+    } catch (_) {
+      _toast('تعذّر إرسال التسجيل');
     }
   }
 
@@ -393,17 +689,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       return;
     }
     final items = <OptionItem>[
-      OptionItem(Icons.copy_rounded, 'نسخ', () {
-        Clipboard.setData(ClipboardData(text: m.text));
-        _toast('تم نسخ الرسالة');
-      }),
+      if (m.text.isNotEmpty && !m.whisper)
+        OptionItem(Icons.copy_rounded, 'نسخ', () {
+          Clipboard.setData(ClipboardData(text: m.text));
+          _toast('تم نسخ الرسالة');
+        }),
+      if (!m.whisper)
+        OptionItem(Icons.add_reaction_outlined, 'تفاعل', () => _pickReaction(m)),
       if (m.mine) ...[
-        OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(m)),
-        OptionItem(Icons.refresh_rounded, 'إعادة إرسال', () => _resend(m)),
+        if (!m.hasMedia && !m.whisper) ...[
+          OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(m)),
+          OptionItem(Icons.refresh_rounded, 'إعادة إرسال', () => _resend(m)),
+        ],
         OptionItem(Icons.delete_outline_rounded, 'حذف', () => _delete(m),
             danger: true),
       ],
     ];
+    if (items.isEmpty) {
+      img?.dispose();
+      return;
+    }
     final w = optionChipWidth(context, items);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final ctl = OptionsMenuCtl(
@@ -454,17 +759,66 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // رُفع الإصبع دون تحريك: تبقى القائمة مفتوحة ليُضغط على خيار.
   }
 
+  Future<void> _onMenu(String v) async {
+    switch (v) {
+      case 'profile':
+        openUserProfile(context, widget.user);
+      case 'theme':
+        await showChatThemeSheet(context,
+            current: _themeId, onPick: _pickTheme);
+      case 'archive':
+        await ChatArchive.archive(widget.user.id);
+        if (!mounted) return;
+        ref.invalidate(conversationsProvider);
+        Navigator.of(context).pop();
+      case 'block':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('حظر ${widget.user.name}؟'),
+            content: const Text('لن يتمكن من مراسلتك، ويمكنك إلغاء الحظر لاحقًا.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('إلغاء')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('حظر')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        try {
+          await ref.read(profileRepositoryProvider).blockUser(widget.user.id);
+          if (!mounted) return;
+          ref.invalidate(conversationsProvider);
+          Navigator.of(context).pop();
+        } catch (_) {
+          _toast('تعذّر الحظر');
+        }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => StudioBuilder(builder: _page);
 
   Widget _page(BuildContext context, AppCfg cfg) {
     final b = Theme.of(context).brightness;
     final pad = cfg.dbl('chListPad');
+    final me = ref.watch(currentUserProvider);
+    final th = ChatTheme.byId(_themeId);
+    final dark = b == Brightness.dark;
     return Scaffold(
-      backgroundColor: cfg.hasModeColor('chBg', b == Brightness.dark)
-          ? cfg.modeColor('chBg', b, Theme.of(context).scaffoldBackgroundColor)
-          : null,
+      backgroundColor: !th.isDefault
+          ? th.bg(dark)
+          : (cfg.hasModeColor('chBg', dark)
+              ? cfg.modeColor(
+                  'chBg', b, Theme.of(context).scaffoldBackgroundColor)
+              : null),
       appBar: AppBar(
+        // الصورة والاسم يلتصقان بالسهم؛ الإعدادات والاتصال في الزاوية الأخرى.
+        centerTitle: false,
+        titleSpacing: 0,
         title: Row(
           children: [
             if (cfg.flag('chShowAppBarAvatar')) ...[
@@ -475,10 +829,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               const SizedBox(width: 10),
             ],
             Expanded(
-              child: Text(widget.user.name, overflow: TextOverflow.ellipsis),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => openUserProfile(context, widget.user),
+                child: Text(widget.user.name, overflow: TextOverflow.ellipsis),
+              ),
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'اتصال صوتي',
+            icon: const Icon(Icons.call_outlined),
+            onPressed: () => _toast('الاتصال الصوتي: قريباً في المرحلة القادمة'),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'إعدادات المحادثة',
+            icon: const Icon(Icons.more_vert_rounded),
+            onSelected: _onMenu,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'profile', child: Text('عرض الملف الشخصي')),
+              PopupMenuItem(value: 'theme', child: Text('ثيم المحادثة')),
+              PopupMenuItem(value: 'archive', child: Text('أرشفة المحادثة')),
+              PopupMenuItem(value: 'block', child: Text('حظر')),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -493,10 +869,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         itemCount: _msgs.length,
                         itemBuilder: (context, i) {
                           final m = _msgs[i];
-                          // صورة الطرف الآخر تظهر عند آخر رسالة في مجموعته.
-                          final lastOfGroup = i == _msgs.length - 1 ||
-                              _msgs[i + 1].mine != m.mine;
-                          return ChatBubble(
+                          final myId = ref.read(currentUserProvider).id;
+                          final rs = _reacts[m.id] ?? const <MessageReaction>[];
+                          final newDay = i == 0 ||
+                              _dayLabel(_msgs[i - 1].createdAt) !=
+                                  _dayLabel(m.createdAt);
+                          // الصورة تظهر مع كل رسالة، لي وللطرف الآخر.
+                          final bubble = ChatBubble(
                             mine: m.mine,
                             text: m.text,
                             time: m.createdAt,
@@ -506,17 +885,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 : (m.isRead
                                     ? ChatReadState.read
                                     : ChatReadState.sent),
-                            reserveAvatar: !m.mine,
-                            avatar: !m.mine && lastOfGroup
-                                ? UserAvatar(
-                                    user: widget.user,
-                                    radius: 14,
-                                    openProfile: true)
-                                : null,
-                            onReply: () => _startReply(m),
+                            avatar: UserAvatar(
+                                user: m.mine ? me : widget.user,
+                                radius: 14,
+                                openProfile: true),
+                            onReply: m.whisper ? null : () => _startReply(m),
                             edited: m.editedAt != null,
+                            mediaUrl: m.mediaUrl,
+                            mediaType: m.mediaType,
+                            mediaSecs: m.mediaSecs,
+                            reactions: [for (final r in rs) r.reaction],
+                            myReaction: rs
+                                .where((r) => r.userId == myId)
+                                .map((r) => r.reaction)
+                                .firstOrNull,
+                            onDoubleTap: m.whisper ? null : () => _react(m, 'heart'),
+                            onQuoteTap: m.replyToId == null
+                                ? null
+                                : () => _jumpTo(m.replyToId),
+                            highlight: _flash == m.id,
+                            whisper: m.whisper,
+                            whisperGone: m.whisperGone,
+                            whisperRevealed: _revealed == m.id,
+                            mineBgOverride: th.isDefault ? null : th.accent,
+                            otherBgOverride:
+                                th.isDefault ? null : th.otherBg(dark),
+                            otherFgOverride:
+                                th.isDefault ? null : th.otherFg(dark),
                             bubbleKey: _tileKey(m.id),
                             onLongPressStart: (d) {
+                              if (m.whisper && !m.mine && !m.whisperGone) {
+                                HapticFeedback.selectionClick();
+                                setState(() => _revealed = m.id);
+                                return;
+                              }
                               _optDown = true;
                               _optPos = d.globalPosition;
                               _openOptions(m, start: d.globalPosition);
@@ -525,11 +927,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               _optPos = d.globalPosition;
                               _opt?.move(d.globalPosition);
                             },
-                            onLongPressEnd: _optEnd,
+                            onLongPressEnd: (d) {
+                              if (_revealed == m.id) {
+                                _endWhisper(m);
+                                return;
+                              }
+                              _optEnd(d);
+                            },
                             onLongPressCancel: () {
+                              if (_revealed == m.id) {
+                                _endWhisper(m);
+                                return;
+                              }
                               _optDown = false;
                               if (_opt?.dragging ?? false) _optClose();
                             },
+                          );
+                          if (!newDay) return bubble;
+                          return Column(
+                            children: [
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withAlpha(18),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(_dayLabel(m.createdAt),
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: context.muted)),
+                                ),
+                              ),
+                              bubble,
+                            ],
                           );
                         },
                       ),
@@ -546,13 +983,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ReplyBar(
               name: _nameOf(_editing!),
               title: 'تعديل الرسالة',
-              text: _editing!.text,
+              text: _previewOf(_editing!),
               onClose: _cancelCompose,
             )
           else if (_replyTo != null)
             ReplyBar(
               name: _nameOf(_replyTo!),
-              text: _replyTo!.text,
+              text: _previewOf(_replyTo!),
               onClose: () => setState(() => _replyTo = null),
             ),
           SafeArea(
@@ -563,6 +1000,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onChanged: _notifyTyping,
               onSend: _send,
               sending: _sending,
+              whisper: _whisper,
+              onToggleWhisper: () => setState(() => _whisper = !_whisper),
+              accent: th.isDefault ? null : th.accent,
+              onPickImage: _pickImage,
+              onStartRecord: _startRecord,
+              recording: _recording,
+              recordSecs: _recSecs,
+              onCancelRecord: () => _finishRecord(send: false),
+              onSendRecord: () => _finishRecord(send: true),
             ),
           ),
         ],

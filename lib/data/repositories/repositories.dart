@@ -101,7 +101,15 @@ abstract class SocialRepository {
   Future<void> reactToComment(String commentId, int value,
       {String reaction = 'heart'});
   Future<List<ChatMessage>> thread(String otherId);
-  Future<void> sendMessage(String toId, String text, {String? replyTo});
+  Future<void> sendMessage(String toId, String text,
+      {String? replyTo, bool whisper = false});
+  Future<void> markWhisperSeen(String id);
+  Future<Map<String, List<MessageReaction>>> messageReactions(List<String> ids);
+  Future<void> reactToMessage(String id, String reaction);
+  Future<String?> chatTheme(String otherId);
+  Future<void> setChatTheme(String otherId, String theme);
+  Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
+      {required String type, int? secs, String? replyTo});
   Future<void> editMessage(String id, String text);
   Future<void> deleteMessage(String id);
   Future<void> markThreadRead(String otherId);
@@ -206,7 +214,23 @@ class NoopSocialRepository implements SocialRepository {
   @override
   Future<List<ChatMessage>> thread(String otherId) async => const [];
   @override
-  Future<void> sendMessage(String toId, String text, {String? replyTo}) async {}
+  Future<void> sendMessage(String toId, String text,
+      {String? replyTo, bool whisper = false}) async {}
+  @override
+  Future<void> markWhisperSeen(String id) async {}
+  @override
+  Future<Map<String, List<MessageReaction>>> messageReactions(
+          List<String> ids) async =>
+      const {};
+  @override
+  Future<void> reactToMessage(String id, String reaction) async {}
+  @override
+  Future<String?> chatTheme(String otherId) async => null;
+  @override
+  Future<void> setChatTheme(String otherId, String theme) async {}
+  @override
+  Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
+      {required String type, int? secs, String? replyTo}) async {}
   @override
   Future<void> editMessage(String id, String text) async {}
   @override
