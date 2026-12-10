@@ -50,6 +50,7 @@ abstract class ProfileRepository {
   Future<void> blockUser(String userId);
   Future<void> unblockUser(String userId);
   Future<bool> isBlocked(String userId);
+  Future<List<AppUser>> blockedUsers();
 
   /// نشاطي المشترك مع المستخدم: mutual_friends, my_likes, their_likes,
   /// my_comments, their_comments.
@@ -100,7 +101,9 @@ abstract class SocialRepository {
   Future<void> reactToComment(String commentId, int value,
       {String reaction = 'heart'});
   Future<List<ChatMessage>> thread(String otherId);
-  Future<void> sendMessage(String toId, String text);
+  Future<void> sendMessage(String toId, String text, {String? replyTo});
+  Future<void> editMessage(String id, String text);
+  Future<void> deleteMessage(String id);
   Future<void> markThreadRead(String otherId);
   Future<void> markNotificationsRead();
   Future<Set<String>> followingIds();
@@ -203,7 +206,11 @@ class NoopSocialRepository implements SocialRepository {
   @override
   Future<List<ChatMessage>> thread(String otherId) async => const [];
   @override
-  Future<void> sendMessage(String toId, String text) async {}
+  Future<void> sendMessage(String toId, String text, {String? replyTo}) async {}
+  @override
+  Future<void> editMessage(String id, String text) async {}
+  @override
+  Future<void> deleteMessage(String id) async {}
   @override
   Future<void> markThreadRead(String otherId) async {}
   @override

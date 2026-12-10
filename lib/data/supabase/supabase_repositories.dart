@@ -457,13 +457,30 @@ class SupabaseSocialRepository implements SocialRepository {
   Future<List<ChatMessage>> thread(String otherId) async {
     final me = _myId;
     if (me == null) return const [];
-    final rows = await _sb
-        .from('messages')
-        .select('id,text,created_at,sender_id')
-        .or('and(sender_id.eq.$me,receiver_id.eq.$otherId),'
-            'and(sender_id.eq.$otherId,receiver_id.eq.$me)')
-        .order('created_at', ascending: true)
-        .limit(200);
+    final pair = 'and(sender_id.eq.$me,receiver_id.eq.$otherId),'
+        'and(sender_id.eq.$otherId,receiver_id.eq.$me)';
+    // من الأحدث (update30 ثم update29) إلى الأساسي، إن لم تُنفَّذ ملفات SQL بعد.
+    const cols = [
+      'id,text,created_at,sender_id,read_at,reply_to,edited_at',
+      'id,text,created_at,sender_id,read_at,reply_to',
+      'id,text,created_at,sender_id,read_at',
+    ];
+    List<dynamic>? rows;
+    Object? lastError;
+    for (final c in cols) {
+      try {
+        rows = await _sb
+            .from('messages')
+            .select(c)
+            .or(pair)
+            .order('created_at', ascending: true)
+            .limit(200);
+        break;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (rows == null) throw lastError ?? Exception('thread failed');
     return [
       for (final r in rows)
         ChatMessage(
@@ -471,13 +488,30 @@ class SupabaseSocialRepository implements SocialRepository {
           mine: r['sender_id'] == me,
           text: r['text'] as String,
           createdAt: _time(r['created_at']),
+          readAt: r['read_at'] == null ? null : _time(r['read_at']),
+          replyToId: r['reply_to'] as String?,
+          editedAt: r['edited_at'] == null ? null : _time(r['edited_at']),
         ),
     ];
   }
 
   @override
-  Future<void> sendMessage(String toId, String text) async {
-    await _sb.from('messages').insert({'receiver_id': toId, 'text': text});
+  Future<void> sendMessage(String toId, String text, {String? replyTo}) async {
+    await _sb.from('messages').insert({
+      'receiver_id': toId,
+      'text': text,
+      if (replyTo != null) 'reply_to': replyTo,
+    });
+  }
+
+  @override
+  Future<void> editMessage(String id, String text) async {
+    await _sb.rpc('edit_message', params: {'p_id': id, 'p_text': text});
+  }
+
+  @override
+  Future<void> deleteMessage(String id) async {
+    await _sb.rpc('delete_message', params: {'p_id': id});
   }
 
   @override
@@ -1028,6 +1062,21 @@ class SupabaseProfileRepository implements ProfileRepository {
         .eq('blocked_id', userId)
         .maybeSingle();
     return r != null;
+  }
+
+  @override
+  Future<List<AppUser>> blockedUsers() async {
+    final me = _myId;
+    if (me == null) return const [];
+    final rows = await _sb
+        .from('blocks')
+        .select('u:profiles!blocked_id($_profileCols)')
+        .eq('blocker_id', me)
+        .order('created_at', ascending: false);
+    return [
+      for (final r in rows)
+        if (r['u'] != null) _user(r['u'] as Map<String, dynamic>),
+    ];
   }
 
   @override

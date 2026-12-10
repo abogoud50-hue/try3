@@ -131,6 +131,8 @@ class MockProfileRepository implements ProfileRepository {
   @override
   Future<bool> isBlocked(String userId) async => false;
   @override
+  Future<List<AppUser>> blockedUsers() async => const [];
+  @override
   Future<Map<String, int>> sharedActivity(String userId) async => const {
         'mutual_friends': 3,
         'my_likes': 5,
