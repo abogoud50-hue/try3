@@ -6,6 +6,7 @@ import '../models/story.dart';
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/community.dart';
+import '../models/community_group.dart';
 import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
@@ -126,8 +127,33 @@ abstract class SocialRepository {
 abstract class SearchRepository {
   Future<List<AppUser>> people(String query);
   Future<List<Community>> communities(String query);
+
+  /// كل المجتمعات المتاحة (لصفحة الاستكشاف).
+  Future<List<Community>> allCommunities();
   Future<List<Post>> posts(String query);
   Future<List<KeywordHit>> keywords(String query);
+}
+
+/// المجتمعات ومجموعاتها المتخصصة.
+abstract class CommunityRepository {
+  Future<bool> isMember(String communityId);
+
+  /// انضمام/مغادرة المجتمع (المغادرة تخرجني من مجموعاته).
+  Future<void> setMembership(String communityId, bool join);
+  Future<List<CommunityGroup>> groups(String communityId);
+  Future<void> createGroup(String communityId,
+      {required String name,
+      String description = '',
+      GroupPrivacy privacy = GroupPrivacy.public});
+  Future<void> updateGroup(String id,
+      {String? name, String? description, GroupPrivacy? privacy});
+  Future<void> deleteGroup(String id);
+
+  /// يعيد حالتي بعد الطلب: member (مجموعة عامة) أو pending (خاصة).
+  Future<GroupStatus> joinGroup(String id);
+  Future<void> leaveGroup(String id);
+  Future<List<AppUser>> groupRequests(String id);
+  Future<void> respondRequest(String groupId, String userId, bool accept);
 }
 
 /// تنفيذ فارغ يُستخدم عند عدم ضبط Supabase.

@@ -84,9 +84,15 @@ class ProfileTabContent extends ConsumerWidget {
 
     final list = posts;
     if (list == null) {
-      return postsFailed
+      final state = postsFailed
           ? _retry('تعذّر تحميل المنشورات', onRetryPosts)
           : const PostSkeletonList(count: 2);
+      if (tab != ProfileTab.all) return state;
+      return Column(children: [
+        ..._info(context, ref, own, communities),
+        _title(context, 'المنشورات'),
+        state,
+      ]);
     }
 
     if (tab == ProfileTab.images) {
@@ -122,7 +128,6 @@ class ProfileTabContent extends ConsumerWidget {
       List<Community> communities) {
     final hobbies =
         ref.watch(userHobbiesProvider(userId)).valueOrNull ?? const <String>[];
-    if (!own && hobbies.isEmpty && communities.isEmpty) return const [];
     final top = [...communities]
       ..sort((a, b) => b.members.compareTo(a.members));
     final tabs = profileTabs();
@@ -130,8 +135,9 @@ class ProfileTabContent extends ConsumerWidget {
         onPressed: () => onOpenTab(t), child: const Text('عرض المزيد'));
     return [
       _title(context, 'المعلومات العامة'),
-      if (own || hobbies.isNotEmpty) ...[
+      ...[
         _label(context, 'الهوايات'),
+        if (hobbies.isEmpty && !own) _none(context, 'لا توجد هوايات بعد'),
         if (hobbies.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -144,9 +150,14 @@ class ProfileTabContent extends ConsumerWidget {
           more(ProfileTab.hobbies),
         if (own) _editHobbies(context, ref, hobbies.isEmpty),
       ],
-      if (communities.isNotEmpty) ...[
+      ...[
         const SizedBox(height: 14),
-        _label(context, 'عضو في ${toArabicDigits(communities.length)} من المجتمعات'),
+        _label(
+            context,
+            communities.isEmpty
+                ? 'المجتمعات'
+                : 'عضو في ${toArabicDigits(communities.length)} من المجتمعات'),
+        if (communities.isEmpty) _none(context, 'لا توجد مجتمعات بعد'),
         ..._tiles(context, top.take(3).toList()),
         if (communities.length > 3 && tabs.contains(ProfileTab.communities))
           more(ProfileTab.communities),
@@ -173,6 +184,15 @@ class ProfileTabContent extends ConsumerWidget {
 
   Widget _label(BuildContext context, String text) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(text,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+        ),
+      );
+
+  Widget _none(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: Text(text, style: TextStyle(color: context.muted)),

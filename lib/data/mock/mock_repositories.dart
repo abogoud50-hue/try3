@@ -2,6 +2,7 @@ import '../models/app_notification.dart';
 import '../../core/utils/keywords.dart';
 import '../models/app_user.dart';
 import '../models/community.dart';
+import '../models/community_group.dart';
 import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
@@ -190,6 +191,12 @@ class MockSearchRepository implements SearchRepository {
   }
 
   @override
+  Future<List<Community>> allCommunities() async {
+    await _latency(200);
+    return _communities;
+  }
+
+  @override
   Future<List<Community>> communities(String query) async {
     await _latency(200);
     final q = query.trim();
@@ -219,4 +226,156 @@ class MockSearchRepository implements SearchRepository {
       for (final t in MockData.trending) t.tag,
     ], query);
   }
+}
+
+/// مجتمعات تجريبية في الذاكرة (تبقى طوال عمر التطبيق).
+class MockCommunityRepository implements CommunityRepository {
+  static final Set<String> _joined = {'c1'};
+  static int _seq = 0;
+  static final Map<String, List<CommunityGroup>> _groups = {
+    'c1': const [
+      CommunityGroup(
+          id: 'g1',
+          communityId: 'c1',
+          name: 'القرّاء',
+          description: 'نقاش الكتب التي نقرؤها هذا الشهر',
+          members: 420,
+          status: GroupStatus.member,
+          isOwner: true),
+      CommunityGroup(
+          id: 'g2',
+          communityId: 'c1',
+          name: 'الكتّاب',
+          description: 'مساحة لمشاركة النصوص وتبادل الملاحظات',
+          privacy: GroupPrivacy.private,
+          members: 96),
+      CommunityGroup(
+          id: 'g3',
+          communityId: 'c1',
+          name: 'مراجعات الروايات',
+          members: 210),
+    ],
+    'c2': const [
+      CommunityGroup(
+          id: 'g4', communityId: 'c2', name: 'مطوّرو فلاتر', members: 300),
+      CommunityGroup(
+          id: 'g5',
+          communityId: 'c2',
+          name: 'الأجهزة والمراجعات',
+          members: 150),
+    ],
+    'c3': const [
+      CommunityGroup(
+          id: 'g6', communityId: 'c3', name: 'رحلات السعودية', members: 120),
+    ],
+  };
+
+  List<CommunityGroup> _of(String c) => _groups.putIfAbsent(c, () => []);
+
+  void _replace(String id, CommunityGroup Function(CommunityGroup) f) {
+    for (final list in _groups.values) {
+      final i = list.indexWhere((g) => g.id == id);
+      if (i >= 0) {
+        list[i] = f(list[i]);
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<bool> isMember(String communityId) async =>
+      _joined.contains(communityId);
+
+  @override
+  Future<void> setMembership(String communityId, bool join) async {
+    if (join) {
+      _joined.add(communityId);
+      return;
+    }
+    if (_of(communityId).any((g) => g.isOwner)) {
+      throw StateError('owner_of_group');
+    }
+    _joined.remove(communityId);
+    _groups[communityId] = [
+      for (final g in _of(communityId))
+        g.status == GroupStatus.none
+            ? g
+            : g.copyWith(
+                status: GroupStatus.none,
+                members: g.status == GroupStatus.member
+                    ? g.members - 1
+                    : g.members),
+    ];
+  }
+
+  @override
+  Future<List<CommunityGroup>> groups(String communityId) async {
+    await _latency(150);
+    return List.of(_of(communityId));
+  }
+
+  @override
+  Future<void> createGroup(String communityId,
+      {required String name,
+      String description = '',
+      GroupPrivacy privacy = GroupPrivacy.public}) async {
+    _of(communityId).add(CommunityGroup(
+      id: 'gn${_seq++}',
+      communityId: communityId,
+      name: name,
+      description: description,
+      privacy: privacy,
+      members: 1,
+      status: GroupStatus.member,
+      isOwner: true,
+    ));
+  }
+
+  @override
+  Future<void> updateGroup(String id,
+      {String? name, String? description, GroupPrivacy? privacy}) async {
+    _replace(
+        id,
+        (g) => g.copyWith(
+            name: name,
+            description: description,
+            privacy: privacy,
+            // التحويل إلى «عامة» يقبل الطلبات المعلّقة
+            pendingRequests: privacy == GroupPrivacy.public ? 0 : null));
+  }
+
+  @override
+  Future<void> deleteGroup(String id) async {
+    for (final list in _groups.values) {
+      list.removeWhere((g) => g.id == id);
+    }
+  }
+
+  @override
+  Future<GroupStatus> joinGroup(String id) async {
+    var result = GroupStatus.none;
+    _replace(id, (g) {
+      if (g.privacy == GroupPrivacy.public) {
+        result = GroupStatus.member;
+        return g.copyWith(status: result, members: g.members + 1);
+      }
+      result = GroupStatus.pending;
+      return g.copyWith(status: result);
+    });
+    return result;
+  }
+
+  @override
+  Future<void> leaveGroup(String id) async => _replace(
+      id,
+      (g) => g.copyWith(
+          status: GroupStatus.none,
+          members: g.status == GroupStatus.member ? g.members - 1 : g.members));
+
+  @override
+  Future<List<AppUser>> groupRequests(String id) async =>
+      MockData.users.take(2).toList();
+
+  @override
+  Future<void> respondRequest(String groupId, String userId, bool accept) async {}
 }

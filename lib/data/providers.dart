@@ -4,6 +4,8 @@ import '../core/config/supabase_config.dart';
 import 'mock/mock_repositories.dart';
 import 'models/app_notification.dart';
 import 'models/app_user.dart';
+import 'models/community.dart';
+import 'models/community_group.dart';
 import 'models/conversation.dart';
 import 'models/profile_data.dart';
 import 'models/story.dart';
@@ -46,6 +48,25 @@ final followersProvider = FutureProvider.autoDispose<List<AppUser>>(
   (ref) => ref.watch(profileRepositoryProvider).followers(),
 );
 
+final communityRepositoryProvider = Provider<CommunityRepository>((ref) {
+  ref.watch(currentUserProvider);
+  return _live ? SupabaseCommunityRepository() : MockCommunityRepository();
+});
+
+/// مجموعات مجتمع معيّن.
+final communityGroupsProvider = FutureProvider.autoDispose
+    .family<List<CommunityGroup>, String>(
+  (ref, communityId) =>
+      ref.watch(communityRepositoryProvider).groups(communityId),
+);
+
+/// هل أنا عضو في هذا المجتمع؟
+final communityMemberProvider =
+    FutureProvider.autoDispose.family<bool, String>(
+  (ref, communityId) =>
+      ref.watch(communityRepositoryProvider).isMember(communityId),
+);
+
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   ref.watch(currentUserProvider);
   return _live ? SupabaseChatRepository() : MockChatRepository();
@@ -67,6 +88,21 @@ final socialRepositoryProvider = Provider<SocialRepository>((ref) {
 final suggestedUsersProvider = FutureProvider<List<AppUser>>((ref) {
   ref.watch(currentUserProvider);
   return ref.watch(userRepositoryProvider).suggestedUsers();
+});
+
+/// الاستكشاف: مستخدمو التطبيق بترتيب عشوائي في كل تحميل.
+final explorePeopleProvider = FutureProvider.autoDispose<List<AppUser>>((ref) async {
+  ref.watch(currentUserProvider);
+  final list = [...await ref.watch(userRepositoryProvider).suggestedUsers()];
+  list.shuffle();
+  return list;
+});
+
+/// الاستكشاف: المجتمعات المتاحة.
+final exploreCommunitiesProvider =
+    FutureProvider.autoDispose<List<Community>>((ref) {
+  ref.watch(currentUserProvider);
+  return ref.watch(searchRepositoryProvider).allCommunities();
 });
 
 final trendingProvider = FutureProvider<List<TrendingTopic>>(

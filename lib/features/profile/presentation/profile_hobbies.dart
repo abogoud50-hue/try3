@@ -64,7 +64,9 @@ class HobbyChips extends StatelessWidget {
                 AppIcon(kHobbies[h]!,
                     size: 16, color: context.colors.primary),
                 const SizedBox(width: 6),
-                Text(h, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(h,
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w900)),
               ]),
             ),
         ],

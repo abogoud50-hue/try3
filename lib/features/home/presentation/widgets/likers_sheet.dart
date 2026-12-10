@@ -10,6 +10,7 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../../data/models/app_user.dart';
 import '../../../../data/models/post.dart';
 import '../../../../data/providers.dart';
+import '../../application/feed_notifier.dart';
 import '../../../../core/widgets/loop_tabs.dart';
 import '../../../../core/widgets/drop.dart';
 import '../../../../core/widgets/elastic.dart';
@@ -73,6 +74,7 @@ class _LikersSheetState extends ConsumerState<LikersSheet> {
     try {
       await ref.read(socialRepositoryProvider).setFollow(u.id, on);
       ref.invalidate(followingIdsProvider);
+      ref.invalidate(feedProvider);
     } catch (_) {
       if (!mounted) return;
       setState(() => on ? _following.remove(u.id) : _following.add(u.id));

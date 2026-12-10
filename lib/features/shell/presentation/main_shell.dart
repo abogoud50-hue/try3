@@ -27,6 +27,8 @@ void _refreshBranch(WidgetRef ref, int branch) {
     case 'explore':
       ref.invalidate(trendingProvider);
       ref.invalidate(suggestedUsersProvider);
+      ref.invalidate(explorePeopleProvider);
+      ref.invalidate(exploreCommunitiesProvider);
       ref.invalidate(followingIdsProvider);
     case 'messages':
       ref.invalidate(conversationsProvider);

@@ -12,6 +12,7 @@ import '../../../data/models/app_user.dart';
 import '../../../data/models/post.dart';
 import '../../../data/models/profile_data.dart';
 import '../../../data/providers.dart';
+import '../../home/application/feed_notifier.dart';
 import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../data/models/story.dart';
 import '../../messages/presentation/chat_screen.dart';
@@ -133,6 +134,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     try {
       await ref.read(socialRepositoryProvider).setFollow(widget.userId, next);
       ref.invalidate(followingIdsProvider);
+      ref.invalidate(feedProvider);
     } catch (_) {
       if (mounted) {
         setState(() {

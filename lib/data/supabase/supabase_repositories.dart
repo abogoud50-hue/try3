@@ -8,6 +8,7 @@ import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/chat_message.dart';
 import '../models/community.dart';
+import '../models/community_group.dart';
 import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
@@ -126,9 +127,28 @@ class SupabasePostRepository implements PostRepository {
 
   @override
   Future<List<Post>> fetchFeed() async {
+    // الرئيسية: منشورات من أتابعهم وأصدقائي ومنشوراتي فقط (لا منشورات عامة).
+    final myId = _myId;
+    if (myId == null) return const [];
+    final ids = <String>{myId};
+    final following =
+        await _sb.from('follows').select('following_id').eq('follower_id', myId);
+    for (final r in following) {
+      ids.add(r['following_id'] as String);
+    }
+    final friends = await _sb
+        .from('friendships')
+        .select('requester_id,addressee_id')
+        .eq('status', 'accepted');
+    for (final r in friends) {
+      final a = r['requester_id'] as String;
+      final b = r['addressee_id'] as String;
+      ids.add(a == myId ? b : a);
+    }
     final rows = await _sb
         .from('posts_feed')
         .select()
+        .inFilter('author_id', ids.toList())
         .order('created_at', ascending: false)
         .limit(50);
     return rows.map(_postFromFeed).toList();
@@ -1253,6 +1273,30 @@ class SupabaseSearchRepository implements SearchRepository {
     }
   }
 
+  @override
+  Future<List<Community>> allCommunities() async {
+    try {
+      final rows = await _sb
+          .from('communities')
+          .select('id,name,description,community_members(count)')
+          .limit(50);
+      final list = [
+        for (final r in rows)
+          Community(
+            id: r['id'] as String,
+            name: (r['name'] as String?) ?? '',
+            description: (r['description'] as String?) ?? '',
+            members: _countOf(r['community_members']),
+          ),
+      ];
+      list.sort((a, b) => b.members.compareTo(a.members));
+      return list;
+    } on PostgrestException {
+      // جدول المجتمعات غير منشأ بعد (نفّذ supabase/update8.sql)
+      return const [];
+    }
+  }
+
   static int _countOf(Object? v) =>
       v is List && v.isNotEmpty && v.first is Map
           ? _int((v.first as Map)['count'])
@@ -1282,5 +1326,107 @@ class SupabaseSearchRepository implements SearchRepository {
         .order('created_at', ascending: false)
         .limit(150);
     return extractKeywords([for (final r in rows) r['text'] as String], q);
+  }
+}
+
+/// المجتمعات ومجموعاتها (الجداول والدوال في supabase/update9.sql).
+class SupabaseCommunityRepository implements CommunityRepository {
+  @override
+  Future<bool> isMember(String communityId) async {
+    final me = _myId;
+    if (me == null) return false;
+    final r = await _sb
+        .from('community_members')
+        .select('user_id')
+        .eq('community_id', communityId)
+        .eq('user_id', me)
+        .maybeSingle();
+    return r != null;
+  }
+
+  @override
+  Future<void> setMembership(String communityId, bool join) async {
+    await _sb.rpc(join ? 'join_community' : 'leave_community',
+        params: {'p_community': communityId});
+  }
+
+  @override
+  Future<List<CommunityGroup>> groups(String communityId) async {
+    final rows = await _sb
+        .rpc('list_community_groups', params: {'p_community': communityId});
+    return [
+      for (final r in (rows as List).cast<Map<String, dynamic>>())
+        CommunityGroup(
+          id: r['id'] as String,
+          communityId: r['community_id'] as String,
+          name: (r['name'] as String?) ?? '',
+          description: (r['description'] as String?) ?? '',
+          privacy: GroupPrivacy.fromDb(r['privacy']),
+          members: _int(r['members']),
+          status: GroupStatus.fromDb(r['my_status']),
+          isOwner: r['is_owner'] == true,
+          pendingRequests: _int(r['pending_requests']),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> createGroup(String communityId,
+      {required String name,
+      String description = '',
+      GroupPrivacy privacy = GroupPrivacy.public}) async {
+    await _sb.from('community_groups').insert({
+      'community_id': communityId,
+      'name': name.trim(),
+      'description': description.trim(),
+      'privacy': privacy.db,
+    });
+  }
+
+  @override
+  Future<void> updateGroup(String id,
+      {String? name, String? description, GroupPrivacy? privacy}) async {
+    final data = <String, dynamic>{
+      if (name != null) 'name': name.trim(),
+      if (description != null) 'description': description.trim(),
+      if (privacy != null) 'privacy': privacy.db,
+    };
+    if (data.isEmpty) return;
+    await _sb.from('community_groups').update(data).eq('id', id);
+  }
+
+  @override
+  Future<void> deleteGroup(String id) async {
+    await _sb.from('community_groups').delete().eq('id', id);
+  }
+
+  @override
+  Future<GroupStatus> joinGroup(String id) async => GroupStatus.fromDb(
+      await _sb.rpc('join_group', params: {'p_group': id}));
+
+  @override
+  Future<void> leaveGroup(String id) async {
+    await _sb.rpc('leave_group', params: {'p_group': id});
+  }
+
+  @override
+  Future<List<AppUser>> groupRequests(String id) async {
+    final rows = await _sb
+        .from('group_members')
+        .select('profiles($_profileCols)')
+        .eq('group_id', id)
+        .eq('status', 'pending')
+        .order('created_at');
+    return [
+      for (final r in rows)
+        if (r['profiles'] case final Map<String, dynamic> p) _user(p),
+    ];
+  }
+
+  @override
+  Future<void> respondRequest(
+      String groupId, String userId, bool accept) async {
+    await _sb.rpc('respond_group_request',
+        params: {'p_group': groupId, 'p_user': userId, 'p_accept': accept});
   }
 }

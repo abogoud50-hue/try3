@@ -2,10 +2,15 @@ import '../../../app_studio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:go_router/go_router.dart';
+
+import '../../../core/icons/app_icons.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/tab_refresh.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../data/providers.dart';
+import '../../../data/models/post.dart';
 import '../application/feed_notifier.dart';
 import 'widgets/composer_card.dart';
 import 'widgets/post_card.dart';
@@ -101,7 +106,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
-              data: (posts) => SliverList.separated(
+              data: (posts) {
+                final me = ref.watch(currentUserProvider).id;
+                final others = posts.where((p) => p.author.id != me);
+                final following =
+                    ref.watch(followingIdsProvider).valueOrNull;
+                final empty = others.isEmpty;
+                return SliverMainAxisGroup(slivers: [
+                  _postsList(posts),
+                  if (empty)
+                    SliverToBoxAdapter(
+                      child: _EmptyFeed(
+                        noFollowing: following != null && following.isEmpty,
+                      ),
+                    ),
+                ]);
+              },
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 96)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _postsList(List<Post> posts) => SliverList.separated(
                 itemCount: posts.length,
                 separatorBuilder: (context, i) => ValueListenableBuilder<AppCfg>(
                   valueListenable: AppStudio.config,
@@ -126,11 +155,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         .react(posts[i].id, r, l),
                   ),
                 ),
-              ),
+              );
+}
+
+class _EmptyFeed extends StatelessWidget {
+  const _EmptyFeed({required this.noFollowing});
+
+  final bool noFollowing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 40, 32, 16),
+      child: Column(
+        children: [
+          Text(
+            noFollowing
+                ? 'لا توجد منشورات لك، تابع الأشخاص أو انضم إلى المجتمعات لرؤية المحتوى'
+                : 'لا توجد منشورات جديدة ممّن تتابعهم بعد',
+            textAlign: TextAlign.center,
+            style: context.textStyles.titleMedium?.copyWith(
+              color: context.muted,
+              height: 1.6,
             ),
-            const SliverToBoxAdapter(child: SizedBox(height: 96)),
+          ),
+          if (noFollowing) ...[
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () => context.go(AppRoutes.explore),
+              icon: const AppIcon(Icons.add_rounded),
+              label: const Text('اطّلع'),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
