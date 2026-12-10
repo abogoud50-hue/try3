@@ -3,6 +3,8 @@ import '../../core/utils/keywords.dart';
 import '../models/app_user.dart';
 import '../models/community.dart';
 import '../models/community_group.dart';
+import '../models/group_hit.dart';
+import '../models/group_post.dart';
 import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
@@ -149,6 +151,13 @@ class MockProfileRepository implements ProfileRepository {
     return MockData.users.take(3).toList();
   }
   @override
+  Future<List<AppUser>> connectionsOf(String userId, String kind) async {
+    await _latency();
+    return MockData.users.take(3).toList();
+  }
+  @override
+  Future<void> removeFollower(String userId) async {}
+  @override
   Future<void> updatePrivacy({
     bool? isPrivate,
     String? avatarVisibility,
@@ -204,6 +213,20 @@ class MockSearchRepository implements SearchRepository {
     return [
       for (final c in _communities)
         if (_has(c.name, q) || _has(c.description, q)) c,
+    ];
+  }
+
+  @override
+  Future<List<GroupHit>> groups(String query) async {
+    await _latency(200);
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    return [
+      for (final list in MockCommunityRepository._groups.values)
+        for (final g in list)
+          if (_has(g.name, q) || _has(g.description, q))
+            for (final c in _communities)
+              if (c.id == g.communityId) GroupHit(group: g, community: c),
     ];
   }
 
@@ -378,4 +401,80 @@ class MockCommunityRepository implements CommunityRepository {
 
   @override
   Future<void> respondRequest(String groupId, String userId, bool accept) async {}
+
+  static final Map<String, List<GroupPost>> _posts = {};
+  static final Map<String, List<GroupReply>> _replies = {};
+
+  @override
+  Future<List<GroupPost>> groupPosts(String groupId) async =>
+      List.of(_posts[groupId] ?? const []);
+
+  @override
+  Future<void> createGroupPost(String groupId,
+      {required GroupPostKind kind,
+      String title = '',
+      String body = '',
+      List<String> options = const []}) async {
+    (_posts[groupId] ??= []).insert(
+        0,
+        GroupPost(
+          id: 'gp${_seq++}',
+          author: MockData.me,
+          kind: kind,
+          createdAt: DateTime.now(),
+          title: title,
+          body: body,
+          options: options,
+          votes: List.filled(options.length, 0),
+        ));
+  }
+
+  @override
+  Future<void> deleteGroupPost(String postId) async {
+    for (final list in _posts.values) {
+      list.removeWhere((p) => p.id == postId);
+    }
+  }
+
+  void _update(String postId, GroupPost Function(GroupPost) f) {
+    for (final list in _posts.values) {
+      final i = list.indexWhere((p) => p.id == postId);
+      if (i >= 0) list[i] = f(list[i]);
+    }
+  }
+
+  GroupPost _copy(GroupPost p, {List<int>? votes, int? myVote, int? replies}) =>
+      GroupPost(
+        id: p.id,
+        author: p.author,
+        kind: p.kind,
+        createdAt: p.createdAt,
+        title: p.title,
+        body: p.body,
+        options: p.options,
+        votes: votes ?? p.votes,
+        myVote: myVote ?? p.myVote,
+        replies: replies ?? p.replies,
+      );
+
+  @override
+  Future<void> votePoll(String postId, int option) async =>
+      _update(postId, (p) {
+        final v = List.of(p.votes);
+        final old = p.myVote;
+        if (old != null) v[old]--;
+        v[option]++;
+        return _copy(p, votes: v, myVote: option);
+      });
+
+  @override
+  Future<List<GroupReply>> groupReplies(String postId) async =>
+      List.of(_replies[postId] ?? const []);
+
+  @override
+  Future<void> addGroupReply(String postId, String body) async {
+    (_replies[postId] ??= [])
+        .add(GroupReply(MockData.me, body, DateTime.now()));
+    _update(postId, (p) => _copy(p, replies: p.replies + 1));
+  }
 }

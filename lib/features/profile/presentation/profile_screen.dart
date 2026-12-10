@@ -24,6 +24,7 @@ import '../../../data/supabase/auth_actions.dart';
 import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../data/models/story.dart';
 import '../application/my_posts_notifier.dart';
+import 'connections_screen.dart';
 import 'edit_profile_screen.dart';
 import 'friend_requests_screen.dart';
 import 'privacy_screen.dart';
@@ -59,6 +60,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _onReselect() => _refreshKey.currentState?.show();
+
+  Future<void> _openConnections(ConnectionKind kind) async {
+    final me = ref.read(currentUserProvider);
+    final changed = await openConnections(
+      context,
+      userId: me.id,
+      name: me.name,
+      kind: kind,
+    );
+    if (changed && mounted) ref.invalidate(myProfileProvider);
+  }
 
   int _tab = 0;
 
@@ -532,6 +544,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               following: profile?.following ?? 0,
               followers: profile?.followers ?? 0,
               friends: profile?.friendsCount ?? 0,
+              onTapFollowing: () => _openConnections(ConnectionKind.following),
+              onTapFollowers: () => _openConnections(ConnectionKind.followers),
+              onTapFriends: () => _openConnections(ConnectionKind.friends),
             ),
             ProfileInfoCard(
               bio: user.bio,

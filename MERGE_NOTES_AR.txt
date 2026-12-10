@@ -1,0 +1,23 @@
+نديم — دمج التغيير الجزئي
+================================
+
+تم دمج ملفات التغيير الجزئي الخاصة بمنشورات المجموعات (منشور عادي، نقاش، استطلاع رأي)
+داخل المشروع الكامل، مع الإبقاء على بقية ملفات المشروع وإعداداته.
+
+الملفات:
+- supabase/update27.sql: موجود أصلًا في المشروع الكامل، ويضيف قوائم المتابعين/المتابَعين/الأصدقاء وإزالة المتابع.
+- supabase/update28.sql: يضيف منشورات المجموعات والردود والتصويت على الاستطلاعات.
+- lib/features/communities/presentation/group_screen.dart
+- lib/features/communities/presentation/group_thread_screen.dart
+- lib/features/communities/presentation/group_composer_sheet.dart
+- lib/data/models/group_post.dart
+وبقية ملفات المستودعات والمزوّدات والشاشات التي تم تحديثها لدعم الميزة.
+
+ترتيب التنفيذ في Supabase:
+1) تأكد من تنفيذ supabase/update25_full.sql سابقًا (شرط update28).
+2) نفّذ supabase/update27.sql إذا لم تكن قد نفذته.
+3) نفّذ supabase/update28.sql.
+
+ملاحظة تحقق:
+لم يتوفر Flutter/Dart SDK في بيئة الدمج، لذلك لم يمكن تشغيل flutter analyze أو بناء APK هنا.
+تم فحص بنية الملفات وتبعيات الدمج نصيًا، لكن يلزم بناء GitHub Actions للتحقق النهائي من التوافق وقت البناء.

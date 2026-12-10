@@ -6,6 +6,7 @@ import 'models/app_notification.dart';
 import 'models/app_user.dart';
 import 'models/community.dart';
 import 'models/community_group.dart';
+import 'models/group_post.dart';
 import 'models/conversation.dart';
 import 'models/profile_data.dart';
 import 'models/story.dart';
@@ -58,6 +59,20 @@ final communityGroupsProvider = FutureProvider.autoDispose
     .family<List<CommunityGroup>, String>(
   (ref, communityId) =>
       ref.watch(communityRepositoryProvider).groups(communityId),
+);
+
+/// منشورات مجموعة معيّنة.
+final groupPostsProvider =
+    FutureProvider.autoDispose.family<List<GroupPost>, String>(
+  (ref, groupId) =>
+      ref.watch(communityRepositoryProvider).groupPosts(groupId),
+);
+
+/// ردود منشور داخل مجموعة.
+final groupRepliesProvider =
+    FutureProvider.autoDispose.family<List<GroupReply>, String>(
+  (ref, postId) =>
+      ref.watch(communityRepositoryProvider).groupReplies(postId),
 );
 
 /// هل أنا عضو في هذا المجتمع؟

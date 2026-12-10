@@ -7,6 +7,8 @@ import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/community.dart';
 import '../models/community_group.dart';
+import '../models/group_hit.dart';
+import '../models/group_post.dart';
 import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
@@ -56,6 +58,12 @@ abstract class ProfileRepository {
   Future<String> friendRemove(String userId);
   Future<List<AppUser>> incomingRequests();
   Future<List<AppUser>> followers();
+
+  /// قائمة اتصالات مستخدم: kind = followers | following | friends.
+  Future<List<AppUser>> connectionsOf(String userId, String kind);
+
+  /// يجعل المتابِع يتوقف عن متابعتي (ويُنهي الصداقة إن وُجدت).
+  Future<void> removeFollower(String userId);
   Future<void> updatePrivacy({
     bool? isPrivate,
     String? avatarVisibility,
@@ -128,6 +136,9 @@ abstract class SearchRepository {
   Future<List<AppUser>> people(String query);
   Future<List<Community>> communities(String query);
 
+  /// المجموعات داخل المجتمعات (بالاسم أو الوصف).
+  Future<List<GroupHit>> groups(String query);
+
   /// كل المجتمعات المتاحة (لصفحة الاستكشاف).
   Future<List<Community>> allCommunities();
   Future<List<Post>> posts(String query);
@@ -154,6 +165,18 @@ abstract class CommunityRepository {
   Future<void> leaveGroup(String id);
   Future<List<AppUser>> groupRequests(String id);
   Future<void> respondRequest(String groupId, String userId, bool accept);
+
+  // منشورات المجموعة
+  Future<List<GroupPost>> groupPosts(String groupId);
+  Future<void> createGroupPost(String groupId,
+      {required GroupPostKind kind,
+      String title = '',
+      String body = '',
+      List<String> options = const []});
+  Future<void> deleteGroupPost(String postId);
+  Future<void> votePoll(String postId, int option);
+  Future<List<GroupReply>> groupReplies(String postId);
+  Future<void> addGroupReply(String postId, String body);
 }
 
 /// تنفيذ فارغ يُستخدم عند عدم ضبط Supabase.

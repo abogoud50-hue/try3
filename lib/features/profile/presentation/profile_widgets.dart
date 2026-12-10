@@ -266,15 +266,18 @@ class ProfileInfo extends StatelessWidget {
 }
 
 class ProfileCount extends StatelessWidget {
-  const ProfileCount(this.value, this.label);
+  const ProfileCount(this.value, this.label, {this.onTap});
 
   final int value;
   final String label;
 
+  /// عند تمريره يصبح العدّاد قابلاً للضغط لفتح القائمة.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
         final size = cfg.dbl('pfCountSize');
-        return Row(
+        final row = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
@@ -284,6 +287,15 @@ class ProfileCount extends StatelessWidget {
             const SizedBox(width: 4),
             Text(label, style: TextStyle(color: context.muted, fontSize: size)),
           ],
+        );
+        if (onTap == null) return row;
+        return InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: row,
+          ),
         );
       });
 }
@@ -1168,10 +1180,16 @@ class ProfileIdentity extends StatelessWidget {
     required this.followers,
     required this.friends,
     this.locked = false,
+    this.onTapFollowing,
+    this.onTapFollowers,
+    this.onTapFriends,
   });
 
   final String name, handle;
   final int following, followers, friends;
+
+  /// فتح قوائم المتابَعة / المتابِعين / الأصدقاء (null = غير قابل للضغط).
+  final VoidCallback? onTapFollowing, onTapFollowers, onTapFriends;
 
   /// حساب خاص: تظهر أيقونة القفل بجوار الاسم.
   final bool locked;
@@ -1184,9 +1202,12 @@ class ProfileIdentity extends StatelessWidget {
 
   Widget _build(BuildContext context) => StudioBuilder(builder: (context, c) {
         final counts = <Widget>[
-          if (c.flag('pfShowFollowing')) ProfileCount(following, 'متابَعة'),
-          if (c.flag('pfShowFollowers')) ProfileCount(followers, 'متابع'),
-          if (c.flag('pfShowFriends')) ProfileCount(friends, 'صديق'),
+          if (c.flag('pfShowFollowing'))
+            ProfileCount(following, 'متابَعة', onTap: onTapFollowing),
+          if (c.flag('pfShowFollowers'))
+            ProfileCount(followers, 'متابع', onTap: onTapFollowers),
+          if (c.flag('pfShowFriends'))
+            ProfileCount(friends, 'صديق', onTap: onTapFriends),
         ];
         final gap = c.dbl('pfCountGap');
         return Padding(

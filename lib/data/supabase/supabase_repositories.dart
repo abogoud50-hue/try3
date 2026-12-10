@@ -9,6 +9,8 @@ import '../models/app_user.dart';
 import '../models/chat_message.dart';
 import '../models/community.dart';
 import '../models/community_group.dart';
+import '../models/group_hit.dart';
+import '../models/group_post.dart';
 import '../models/keyword_hit.dart';
 import '../models/conversation.dart';
 import '../models/post.dart';
@@ -1081,6 +1083,30 @@ class SupabaseProfileRepository implements ProfileRepository {
   }
 
   @override
+  Future<List<AppUser>> connectionsOf(String userId, String kind) async {
+    final r = await _sb.rpc('profile_connections',
+        params: {'p_user': userId, 'p_kind': kind});
+    if (r is! List) return const [];
+    return [
+      for (final e in r)
+        if (e is Map)
+          AppUser(
+            id: e['id'] as String,
+            name: (e['name'] as String?) ?? 'مستخدم',
+            handle: (e['handle'] as String?) ?? '',
+            colorValue: _int(e['color_value'], _defaultColor),
+            bio: (e['bio'] as String?) ?? '',
+            avatarUrl: _nz(e['avatar_url']),
+          ),
+    ];
+  }
+
+  @override
+  Future<void> removeFollower(String userId) async {
+    await _sb.rpc('remove_follower', params: {'p_follower': userId});
+  }
+
+  @override
   Future<List<PostLiker>> likers(String postId) async {
     List<Map<String, dynamic>> rows;
     try {
@@ -1274,6 +1300,42 @@ class SupabaseSearchRepository implements SearchRepository {
   }
 
   @override
+  Future<List<GroupHit>> groups(String query) async {
+    final q = _clean(query);
+    if (q.isEmpty) return const [];
+    try {
+      final rows = await _sb
+          .from('community_groups')
+          .select('id,community_id,name,description,privacy,'
+              'communities(id,name,description,community_members(count))')
+          .or('name.ilike.%$q%,description.ilike.%$q%')
+          .limit(30);
+      return [
+        for (final r in rows)
+          if (r['communities'] case final Map c)
+            GroupHit(
+              group: CommunityGroup(
+                id: r['id'] as String,
+                communityId: r['community_id'] as String,
+                name: (r['name'] as String?) ?? '',
+                description: (r['description'] as String?) ?? '',
+                privacy: GroupPrivacy.fromDb(r['privacy']),
+              ),
+              community: Community(
+                id: c['id'] as String,
+                name: (c['name'] as String?) ?? '',
+                description: (c['description'] as String?) ?? '',
+                members: _countOf(c['community_members']),
+              ),
+            ),
+      ];
+    } on PostgrestException {
+      // جدول المجموعات غير منشأ بعد (نفّذ supabase/update25.sql)
+      return const [];
+    }
+  }
+
+  @override
   Future<List<Community>> allCommunities() async {
     try {
       final rows = await _sb
@@ -1428,5 +1490,74 @@ class SupabaseCommunityRepository implements CommunityRepository {
       String groupId, String userId, bool accept) async {
     await _sb.rpc('respond_group_request',
         params: {'p_group': groupId, 'p_user': userId, 'p_accept': accept});
+  }
+
+  @override
+  Future<List<GroupPost>> groupPosts(String groupId) async {
+    final rows =
+        await _sb.rpc('list_group_posts', params: {'p_group': groupId});
+    return [
+      for (final r in (rows as List).cast<Map<String, dynamic>>())
+        GroupPost(
+          id: r['id'] as String,
+          author: _user(r['author'] as Map<String, dynamic>),
+          kind: GroupPostKind.values.byName(r['kind'] as String),
+          createdAt: _time(r['created_at']),
+          title: (r['title'] as String?) ?? '',
+          body: (r['body'] as String?) ?? '',
+          options: [...((r['options'] as List?) ?? const []).cast<String>()],
+          votes: [for (final v in (r['votes'] as List?) ?? const []) _int(v)],
+          myVote: (r['my_vote'] as num?)?.toInt(),
+          replies: _int(r['replies']),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> createGroupPost(String groupId,
+      {required GroupPostKind kind,
+      String title = '',
+      String body = '',
+      List<String> options = const []}) async {
+    await _sb.from('group_posts').insert({
+      'group_id': groupId,
+      'kind': kind.name,
+      'title': title,
+      'body': body,
+      'options': options,
+    });
+  }
+
+  @override
+  Future<void> deleteGroupPost(String postId) async {
+    await _sb.from('group_posts').delete().eq('id', postId);
+  }
+
+  @override
+  Future<void> votePoll(String postId, int option) async {
+    await _sb.rpc('vote_group_poll',
+        params: {'p_post': postId, 'p_option': option});
+  }
+
+  @override
+  Future<List<GroupReply>> groupReplies(String postId) async {
+    final rows = await _sb
+        .from('group_post_replies')
+        .select('body,created_at,profiles($_profileCols)')
+        .eq('post_id', postId)
+        .order('created_at');
+    return [
+      for (final r in rows)
+        if (r['profiles'] case final Map<String, dynamic> p)
+          GroupReply(
+              _user(p), r['body'] as String, _time(r['created_at'])),
+    ];
+  }
+
+  @override
+  Future<void> addGroupReply(String postId, String body) async {
+    await _sb
+        .from('group_post_replies')
+        .insert({'post_id': postId, 'body': body});
   }
 }

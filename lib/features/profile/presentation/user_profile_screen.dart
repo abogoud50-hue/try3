@@ -16,6 +16,7 @@ import '../../home/application/feed_notifier.dart';
 import '../../home/presentation/widgets/story_viewer.dart';
 import '../../../data/models/story.dart';
 import '../../messages/presentation/chat_screen.dart';
+import 'connections_screen.dart';
 import 'edit_profile_screen.dart';
 import 'profile_widgets.dart';
 import 'profile_tab_content.dart';
@@ -336,6 +337,24 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     }
   }
 
+  /// قوائم المتابَعة والمتابِعين والأصدقاء. الحساب الخاص المقفل لا يفتحها.
+  Future<void> _openConnections(ConnectionKind kind) async {
+    if (_p?.locked ?? false) {
+      _toast('هذا الحساب خاص. أضِفه كصديق لرؤية قوائمه');
+      return;
+    }
+    final changed = await openConnections(
+      context,
+      userId: widget.userId,
+      name: _p?.user.name ?? widget.preview?.name ?? '',
+      kind: kind,
+    );
+    if (changed && mounted) {
+      ref.invalidate(myProfileProvider);
+      await _load();
+    }
+  }
+
   Future<void> _edit() async {
     await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(builder: (_) => const EditProfileScreen()),
@@ -443,6 +462,15 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
               followers: _followers,
               friends: p?.friendsCount ?? 0,
               locked: p?.isPrivate ?? false,
+              onTapFollowing: p == null
+                  ? null
+                  : () => _openConnections(ConnectionKind.following),
+              onTapFollowers: p == null
+                  ? null
+                  : () => _openConnections(ConnectionKind.followers),
+              onTapFriends: p == null
+                  ? null
+                  : () => _openConnections(ConnectionKind.friends),
             ),
             ProfileInfoCard(
               bio: bio,

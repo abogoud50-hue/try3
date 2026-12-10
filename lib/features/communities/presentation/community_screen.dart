@@ -8,6 +8,7 @@ import '../../../data/models/app_user.dart';
 import '../../../data/models/community.dart';
 import '../../../data/models/community_group.dart';
 import '../../../data/providers.dart';
+import 'group_screen.dart';
 
 void _toast(BuildContext context, String msg) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
@@ -134,6 +135,7 @@ class CommunityScreen extends ConsumerWidget {
                   : Column(children: [
                       for (final g in list)
                         _GroupTile(
+                          community: c,
                           group: g,
                           communityMember: member,
                           onChanged: () => _refresh(ref),
@@ -149,11 +151,13 @@ class CommunityScreen extends ConsumerWidget {
 
 class _GroupTile extends ConsumerWidget {
   const _GroupTile({
+    required this.community,
     required this.group,
     required this.communityMember,
     required this.onChanged,
   });
 
+  final Community community;
   final CommunityGroup group;
   final bool communityMember;
   final VoidCallback onChanged;
@@ -261,7 +265,15 @@ class _GroupTile extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
       color: context.colors.primary.withAlpha(10),
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) =>
+                  GroupScreen(community: community, groupId: g.id)));
+          onChanged();
+        },
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
         child: Row(children: [
           Expanded(
@@ -294,6 +306,7 @@ class _GroupTile extends ConsumerWidget {
           const SizedBox(width: 8),
           _action(context, ref),
         ]),
+        ),
       ),
     );
   }
