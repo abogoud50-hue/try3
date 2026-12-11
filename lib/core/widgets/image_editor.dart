@@ -651,8 +651,8 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
             spacing: 8,
             runSpacing: 4,
             children: [
-              _tool(Icons.fit_screen_rounded, 'احتواء', _reset),
-              _tool(Icons.crop_free_rounded, 'ملء الإطار', () {
+              _toolButton(Icons.fit_screen_rounded, 'احتواء', _reset),
+              _toolButton(Icons.crop_free_rounded, 'ملء الإطار', () {
                 final box = _boundary.currentContext?.size;
                 if (box == null) return;
                 setState(() {
@@ -660,7 +660,7 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                   _off = Offset.zero;
                 });
               }),
-              _tool(Icons.rotate_right_rounded, 'تدوير', () {
+              _toolButton(Icons.rotate_right_rounded, 'تدوير', () {
                 setState(() {
                   _turns = (_turns + 1) % 4;
                   _scale = 1;
@@ -740,7 +740,7 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
     );
   }
 
-  Widget _tool(IconData icon, String label, VoidCallback onTap) =>
+  Widget _toolButton(IconData icon, String label, VoidCallback onTap) =>
       TextButton.icon(
         style: storyToolStyle(),
         onPressed: onTap,

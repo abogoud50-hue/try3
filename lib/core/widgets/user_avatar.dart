@@ -33,7 +33,7 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avatar = _avatar();
+    final avatar = _avatar(context);
     if (!openProfile) return avatar;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -42,7 +42,7 @@ class UserAvatar extends StatelessWidget {
     );
   }
 
-  Widget _avatar() {
+  Widget _avatar(BuildContext context) {
     final url = user.avatarUrl;
     if (url == null || url.isEmpty) return _generated();
     final size = radius * 2;
