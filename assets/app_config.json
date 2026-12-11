@@ -183,16 +183,16 @@
     "editorBlurBgDefault": false,
     "moNavPillW": 50,
     "moNavPillH": 28,
-    "chInputRadius": 32,
+    "chInputRadius": 30,
     "chSendIconSize": 27,
     "chTimeSize": 10,
     "chListPad": 4,
-    "chBubbleGap": 1,
-    "chPadV": 4,
-    "chPadH": 7,
-    "chBubbleRadius": 32,
+    "chBubbleGap": 10,
+    "chPadV": 7,
+    "chPadH": 10,
+    "chBubbleRadius": 30,
     "chTextSize": 18,
-    "chMaxWidth": 0.725,
+    "chMaxWidth": 0.95,
     "chShowTime": false,
     "msAvatarRadius": 28,
     "msRowPadV": 0,
@@ -203,6 +203,9 @@
     "chLineHeight": 1.4,
     "nfOffset": 15,
     "nfMaxLines": 1,
-    "nfMaxWidth": 240
+    "nfMaxWidth": 240,
+    "chImgLoadSize": 150,
+    "chImgBorder": 1,
+    "chImgMinW": 60
   }
 }

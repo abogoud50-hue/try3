@@ -1,5 +1,6 @@
 import '../../../core/widgets/loading_badge.dart';
 import 'dart:async';
+import 'dart:io' show File;
 import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'package:share_plus/share_plus.dart' show Share;
@@ -23,6 +24,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app_studio.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/services/sound_service.dart';
+import '../../../core/services/voice_cache.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/widgets/open_profile.dart';
@@ -87,6 +89,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _ctrl = TextEditingController();
   final _scroll = ScrollController();
   final _focus = FocusNode();
+  // يبقى العرض على آخر رسالة عند فتح الكيبورد أو تحميل الصور.
+  bool _stick = true;
+  // زر النزول لآخر رسالة وعدّاد غير المقروء أثناء التصفح للأعلى.
+  bool _showDown = false;
+  int _seenCount = 0;
+  // رسائل قيد حركة الحذف.
+  final Set<String> _goneIds = {};
   ChatMessage? _replyTo;
   ChatMessage? _editing;
   final Map<String, GlobalKey> _tileKeys = {};
@@ -119,6 +128,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _recording = false;
   int _recSecs = 0;
   Timer? _recTimer;
+  final Stopwatch _recWatch = Stopwatch();
+  bool _recBusy = false; // يمنع تداخل بدء/إنهاء التسجيل عند الضغط المتكرر
+  bool _holdRec = false; // التسجيل الحالي بالضغط المطوّل على المايك
+  bool? _releaseSend; // رُفع الإصبع قبل أن يبدأ التسجيل فعلياً
+  StreamSubscription<Amplitude>? _ampSub;
+  final ValueNotifier<double> _recLevel = ValueNotifier(0);
 
   // خيارات الإرسال: رسالة مؤقتة، وحضور التسجيل الصوتي.
   Duration? _ttl;
@@ -196,6 +211,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) return;
+      _stick = true;
+      _toBottom();
+    });
     _load();
     _subscribe();
     _loadTheme();
@@ -272,6 +292,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _recSeenTimer?.cancel();
     _tick?.cancel();
     _recTimer?.cancel();
+    _ampSub?.cancel();
+    _recLevel.dispose();
     final rc = _reactCh;
     if (rc != null) Supabase.instance.client.removeChannel(rc);
     final tc = _themeCh;
@@ -678,6 +700,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _startRecord() async {
+    if (_recording || _recBusy) return;
+    _recBusy = true;
+    _releaseSend = null;
     try {
       if (!await _rec.hasPermission()) {
         _toast('اسمح للتطبيق باستخدام الميكروفون من إعدادات الجهاز');
@@ -692,44 +717,91 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           RecordConfig(
               encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc),
           path: path);
-      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      if (!mounted) {
+        await _rec.cancel();
+        return;
+      }
+      _recWatch
+        ..reset()
+        ..start();
       setState(() {
         _recording = true;
         _recSecs = 0;
       });
+      // مستوى الصوت الحي لموجة التسجيل.
+      _recLevel.value = 0;
+      _ampSub?.cancel();
+      _ampSub = _rec
+          .onAmplitudeChanged(const Duration(milliseconds: 90))
+          .listen((a) {
+        // dB من -60 (صمت) إلى 0 (أعلى) ← 0..1
+        _recLevel.value = ((a.current + 50) / 50).clamp(0.0, 1.0);
+      }, onError: (_) {});
       _recTimer?.cancel();
-      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      // العدّاد من ساعة إيقاف فلا ينحرف مع الوقت، ويفحص كل ٢٥٠ مللي ثانية.
+      _recTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
         if (!mounted) return;
-        setState(() => _recSecs++);
-        if (_recSecs % 2 == 1) {
-          _typing?.sendBroadcastMessage(
-              event: 'rec',
-              payload: {'from': ref.read(currentUserProvider).id});
+        final s = _recWatch.elapsed.inSeconds;
+        if (s != _recSecs) {
+          setState(() => _recSecs = s);
+          if (s % 2 == 1) {
+            _typing?.sendBroadcastMessage(
+                event: 'rec',
+                payload: {'from': ref.read(currentUserProvider).id});
+          }
         }
-        if (_recSecs >= 300) _finishRecord(send: true); // أقصى مدة ٥ دقائق
+        if (s >= 300) _finishRecord(send: true); // أقصى مدة ٥ دقائق
       });
     } catch (_) {
       _toast('تعذّر بدء التسجيل');
+    } finally {
+      _recBusy = false;
     }
+    final release = _releaseSend;
+    if (release != null && mounted) await _finishRecord(send: release);
   }
 
   Future<void> _finishRecord({required bool send}) async {
-    if (!_recording) return;
+    if (!_recording) {
+      if (_recBusy) _releaseSend ??= send;
+      return;
+    }
+    if (_recBusy) return;
+    _recBusy = true;
     _recTimer?.cancel();
-    final secs = _recSecs;
+    _ampSub?.cancel();
+    _ampSub = null;
+    _recWatch.stop();
+    // نحسب المدة بدقة (تقريب لأقرب ثانية) من ساعة الإيقاف.
+    final secs = (_recWatch.elapsedMilliseconds / 1000).round();
     setState(() => _recording = false);
+    String? path;
     try {
       if (!send) {
         await _rec.cancel();
         return;
       }
-      final path = await _rec.stop();
-      if (path == null || secs < 1) return;
+      path = await _rec.stop();
+      if (path == null) return;
+      if (secs < 1) {
+        _toast('التسجيل قصير جداً');
+        return;
+      }
       final bytes = await XFile(path).readAsBytes();
+      HapticFeedback.lightImpact();
       await _sendMedia(bytes, kIsWeb ? 'audio/webm' : 'audio/mp4', 'audio',
           secs: secs);
     } catch (_) {
       _toast('تعذّر إرسال التسجيل');
+    } finally {
+      _recBusy = false;
+      // لا نترك ملف التسجيل المؤقت على القرص بعد قراءته.
+      if (!kIsWeb && path != null) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
     }
   }
 
@@ -819,7 +891,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     try {
       await ref.read(socialRepositoryProvider).deleteMessage(m.id);
       if (!mounted) return;
+      // نُشغّل حركة الانكماش أولاً ثم نزيل الرسالة من القائمة.
+      setState(() => _goneIds.add(m.id));
+      await Future<void>.delayed(const Duration(milliseconds: 310));
+      if (!mounted) return;
       setState(() {
+        _goneIds.remove(m.id);
         _msgs = _msgs.where((x) => x.id != m.id).toList();
         if (_replyTo?.id == m.id) _replyTo = null;
         if (_editing?.id == m.id) {
@@ -924,6 +1001,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await Share.shareXFiles([XFile(f)]);
     } catch (_) {
       _toast('تعذّر حفظ الصورة');
+    }
+  }
+
+  Future<void> _shareAudio(ChatMessage m) async {
+    final url = m.mediaUrl;
+    if (url == null || kIsWeb) {
+      _toast('الحفظ غير متاح على الويب');
+      return;
+    }
+    try {
+      final f = await VoiceCache.file(url);
+      if (f == null) throw Exception('download failed');
+      await Share.shareXFiles([XFile(f.path, mimeType: 'audio/mp4')]);
+    } catch (_) {
+      _toast('تعذّر حفظ الرسالة الصوتية');
     }
   }
 
@@ -1223,6 +1315,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         OptionItem(Icons.add_reaction_outlined, 'تفاعل', () => _pickReaction(m)),
         OptionItem(Icons.mic_none_rounded, 'رد بصوت', () {
           _startReply(m);
+          _holdRec = false; // بلا إصبع على المايك: أزرار حذف وإرسال
           _startRecord();
         }),
         OptionItem(Icons.add_photo_alternate_outlined, 'رد بصورة', () {
@@ -1235,6 +1328,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             () => _togglePin(m)),
         if (m.isImage)
           OptionItem(Icons.ios_share_rounded, 'حفظ / مشاركة', () => _shareImage(m)),
+        if (m.isAudio)
+          OptionItem(Icons.download_rounded, 'حفظ / مشاركة الصوت', () => _shareAudio(m)),
       ],
       if (m.mine) ...[
         if (!m.hasMedia && !m.whisper) ...[
@@ -1417,13 +1512,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         children: [
           if (_pinned.isNotEmpty) _pinnedBar(context),
           Expanded(
+            child: Stack(children: [
+            Positioned.fill(
             child: _loading
                 ? const Center(child: LoadingBadge())
                 : _all.isEmpty
                     ? chatHint(context, cfg.str('chEmptyText'))
-                    : ListView.builder(
+                    : NotificationListener<ScrollMetricsNotification>(
+                        onNotification: (n) {
+                          if (n.depth == 0 &&
+                              _stick &&
+                              n.metrics.extentAfter > 0.5) {
+                            _toBottom();
+                          }
+                          return false;
+                        },
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (n) {
+                            if (n.depth == 0 &&
+                                (n is ScrollUpdateNotification ||
+                                    n is ScrollEndNotification)) {
+                              _stick = n.metrics.extentAfter < 80;
+                              final down = n.metrics.extentAfter > 240;
+                              if (down != _showDown) {
+                                setState(() => _showDown = down);
+                              }
+                            }
+                            return false;
+                          },
+                          child: ListView.builder(
                         controller: _scroll,
-                        padding: EdgeInsets.all(pad),
+                        padding: EdgeInsets.fromLTRB(pad, pad, pad, pad + 20),
                         itemCount: _all.length,
                         itemBuilder: (context, i) {
                           final all = _all;
@@ -1458,6 +1577,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             edited: m.editedAt != null,
                             mediaUrl: m.mediaUrl,
                             localImage: pend != null && pend.kind == 'image' ? pend.bytes : null,
+                            localAudio: pend != null && pend.kind == 'audio' ? pend.bytes : null,
                             pending: pend != null && !pend.failed,
                             onRetry: pend != null ? () => _deliver(pend) : null,
                             mediaType: m.mediaType,
@@ -1522,8 +1642,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               if (_opt?.dragging ?? false) _optClose();
                             },
                           );
-                          if (!newDay) return bubble;
-                          return Column(
+                          final gone = _goneIds.contains(m.id);
+                          if (!newDay) {
+                            return gone ? CollapseOut(child: bubble) : bubble;
+                          }
+                          final col = Column(
                             children: [
                               Padding(
                                 padding:
@@ -1547,34 +1670,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               bubble,
                             ],
                           );
+                          return gone ? CollapseOut(child: col) : col;
                         },
+                          ),
+                        ),
                       ),
-          ),
-          if (_otherRecording)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.mic_rounded, size: 16, color: context.muted),
-                    const SizedBox(width: 4),
-                    Text('يسجّل صوتاً الآن…',
-                        style: TextStyle(color: context.muted, fontSize: 12)),
-                  ],
-                ),
-              ),
-            )
-          else if (_otherTyping && cfg.flag('chShowTyping'))
-            const Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: TypingDrops(),
-              ),
             ),
+            PositionedDirectional(
+              end: 14,
+              bottom: 12,
+              child: Builder(builder: (_) {
+                // عند القرب من آخر الرسائل نصفّر العدّاد.
+                if (!_showDown) _seenCount = _all.length;
+                final unread = _all
+                    .skip(math.min(_seenCount, _all.length))
+                    .where((m) => !m.mine)
+                    .length;
+                return ScrollDownButton(
+                  visible: _showDown,
+                  unread: unread,
+                  onTap: () {
+                    if (!_scroll.hasClients) return;
+                    _scroll.animateTo(_scroll.position.maxScrollExtent,
+                        duration: const Duration(milliseconds: 420),
+                        curve: Curves.easeOutCubic);
+                  },
+                );
+              }),
+            ),
+            ]),
+          ),
+          ChatPresenceIndicator(
+            recording: _otherRecording,
+            typing: _otherTyping && cfg.flag('chShowTyping'),
+          ),
           if (_ttl != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -1629,9 +1758,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onPickImage: _pickImage,
               onOptions: _sendOptions,
               optionsActive: _ttl != null,
-              onStartRecord: _startRecord,
+              onStartRecord: () {
+                if (_recording || _recBusy) return;
+                _holdRec = true;
+                _startRecord();
+              },
+              holding: _holdRec,
+              editing: _editing != null,
+              // رفع الإصبع/الإلغاء بالسحب لا أثر لهما بعد قفل التسجيل.
+              onHoldEnd: (send) {
+                if (_holdRec) _finishRecord(send: send);
+              },
+              onLockRecord: () {
+                if (!_holdRec) return;
+                HapticFeedback.mediumImpact();
+                setState(() => _holdRec = false);
+              },
+              onMicTap: () => _recording
+                  ? _finishRecord(send: false)
+                  : _toast('اضغط مطوّلاً للتسجيل، وارفع إصبعك للإرسال'),
               recording: _recording,
               recordSecs: _recSecs,
+              recordLevel: _recLevel,
               onCancelRecord: () => _finishRecord(send: false),
               onSendRecord: () => _finishRecord(send: true),
             ),
