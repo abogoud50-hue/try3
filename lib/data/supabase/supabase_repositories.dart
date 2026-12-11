@@ -473,6 +473,9 @@ class SupabaseSocialRepository implements SocialRepository {
     // من الأحدث (update30 ثم update29) إلى الأساسي، إن لم تُنفَّذ ملفات SQL بعد.
     const cols = [
       'id,text,created_at,sender_id,read_at,reply_to,edited_at,'
+          'media_url,media_type,media_secs,whisper,whisper_seen_at,'
+          'expires_at,pinned_at',
+      'id,text,created_at,sender_id,read_at,reply_to,edited_at,'
           'media_url,media_type,media_secs,whisper,whisper_seen_at',
       'id,text,created_at,sender_id,read_at,reply_to,edited_at,'
           'media_url,media_type,media_secs',
@@ -512,19 +515,29 @@ class SupabaseSocialRepository implements SocialRepository {
           whisper: r['whisper'] == true,
           whisperSeenAt:
               r['whisper_seen_at'] == null ? null : _time(r['whisper_seen_at']),
+          expiresAt: r['expires_at'] == null ? null : _time(r['expires_at']),
+          pinnedAt: r['pinned_at'] == null ? null : _time(r['pinned_at']),
         ),
     ];
   }
 
   @override
   Future<void> sendMessage(String toId, String text,
-      {String? replyTo, bool whisper = false}) async {
+      {String? replyTo,
+      bool whisper = false,
+      DateTime? expiresAt}) async {
     await _sb.from('messages').insert({
       'receiver_id': toId,
       'text': text,
       if (replyTo != null) 'reply_to': replyTo,
       if (whisper) 'whisper': true,
+      if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
     });
+  }
+
+  @override
+  Future<void> pinMessage(String id, bool pin) async {
+    await _sb.rpc('pin_message', params: {'p_id': id, 'p_pin': pin});
   }
 
   @override
@@ -575,7 +588,11 @@ class SupabaseSocialRepository implements SocialRepository {
 
   @override
   Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
-      {required String type, int? secs, String? replyTo, bool whisper = false}) async {
+      {required String type,
+      int? secs,
+      String? replyTo,
+      bool whisper = false,
+      DateTime? expiresAt}) async {
     final me = _myId;
     if (me == null) throw Exception('not signed in');
     final ext = switch (mimeType) {
@@ -602,6 +619,7 @@ class SupabaseSocialRepository implements SocialRepository {
       if (secs != null) 'media_secs': secs,
       if (replyTo != null) 'reply_to': replyTo,
       if (whisper) 'whisper': true,
+      if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
     });
   }
 

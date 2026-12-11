@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../app_studio.dart';
+import '../../../core/services/owner_service.dart';
+import '../../owner/owner_screen.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
@@ -413,17 +415,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     if (mounted) context.go(AppRoutes.welcome);
                   },
                 ),
-              if (kEnableStudio)
-                _SettingTile(
-                  icon: Icons.brush_rounded,
-                  title: 'استوديو التخصيص',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    Navigator.of(context, rootNavigator: true).push(
-                      MaterialPageRoute(builder: (_) => const StudioEditor()),
-                    );
-                  },
-                ),
+              FutureBuilder<bool>(
+                future: checkOwner(),
+                builder: (_, snap) => snap.data != true
+                    ? const SizedBox.shrink()
+                    : _SettingTile(
+                        icon: Icons.admin_panel_settings_outlined,
+                        title: 'لوحة المالك',
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          Navigator.of(context, rootNavigator: true).push(
+                            MaterialPageRoute(
+                                builder: (_) => const OwnerScreen()),
+                          );
+                        },
+                      ),
+              ),
               const SizedBox(height: 8),
             ],
           ),

@@ -1,3 +1,4 @@
+import '../../../core/widgets/loading_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -144,7 +145,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                 valueListenable: ChatArchive.ids,
                 builder: (context, archived, _) => conversations.when(
  skipLoadingOnReload: true,
-                  loading: () => const SkeletonList(),
+                  loading: () => const Center(child: LoadingBadge()),
                   error: (e, _) =>
                       const Center(child: Text('تعذّر تحميل المحادثات')),
                   data: (all) {
@@ -168,12 +169,31 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                       separatorBuilder: (context, i) => cfg.flag('msDivider')
                           ? Divider(indent: indent, endIndent: 20)
                           : const SizedBox.shrink(),
-                      itemBuilder: (context, i) => ConversationTileView(
-                        conversation: items[i],
-                        onTap: () =>
-                            context.push(AppRoutes.chat, extra: items[i].user),
-                        onLongPress: () => showArchiveSheet(context, items[i],
-                            archived: false),
+                      itemBuilder: (context, i) => Dismissible(
+                        key: ValueKey('conv-${items[i].user.id}'),
+                        // سحب لأرشفة المحادثة.
+                        background: Container(
+                          color: Theme.of(context).colorScheme.primary,
+                          alignment: AlignmentDirectional.centerStart,
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: const Icon(Icons.archive_outlined,
+                              color: Colors.white),
+                        ),
+                        secondaryBackground: Container(
+                          color: Theme.of(context).colorScheme.primary,
+                          alignment: AlignmentDirectional.centerEnd,
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: const Icon(Icons.archive_outlined,
+                              color: Colors.white),
+                        ),
+                        onDismissed: (_) => ChatArchive.archive(items[i].user.id),
+                        child: ConversationTileView(
+                          conversation: items[i],
+                          onTap: () => context
+                              .push(AppRoutes.chat, extra: items[i].user),
+                          onLongPress: () => showArchiveSheet(context, items[i],
+                              archived: false),
+                        ),
                       ),
                     );
                   },

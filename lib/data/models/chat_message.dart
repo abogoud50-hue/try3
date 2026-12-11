@@ -12,6 +12,8 @@ class ChatMessage {
     this.mediaSecs,
     this.whisper = false,
     this.whisperSeenAt,
+    this.expiresAt,
+    this.pinnedAt,
   });
 
   final String id;
@@ -37,6 +39,16 @@ class ChatMessage {
   final bool whisper;
   final DateTime? whisperSeenAt;
 
+  /// رسالة مؤقتة: تختفي بعد هذا الوقت.
+  final DateTime? expiresAt;
+
+  /// وقت التثبيت (null = غير مثبّتة).
+  final DateTime? pinnedAt;
+
+  bool get isExpired =>
+      expiresAt != null && !expiresAt!.isAfter(DateTime.now());
+  bool get pinned => pinnedAt != null;
+
   bool get whisperGone => whisper && whisperSeenAt != null;
 
   /// نسخة بعد قراءة الهمس (تُمسح الكتابة محلياً مثل الخادم).
@@ -50,6 +62,8 @@ class ChatMessage {
         editedAt: editedAt,
         whisper: true,
         whisperSeenAt: DateTime.now(),
+        expiresAt: expiresAt,
+        pinnedAt: pinnedAt,
       );
 
   bool get hasMedia => mediaUrl != null && mediaUrl!.isNotEmpty;

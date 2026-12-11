@@ -1,3 +1,4 @@
+import '../../../../core/widgets/loading_badge.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -98,7 +99,20 @@ class StoriesRow extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        storiesList,
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            storiesList,
+            if (ref.watch(storiesProvider).isLoading &&
+                !ref.watch(storiesProvider).hasValue)
+              const Positioned.fill(
+                child: Align(
+                  alignment: Alignment.center,
+                  child: LoadingBadge(size: 30),
+                ),
+              ),
+          ],
+        ),
         Padding(
           padding: EdgeInsets.only(top: 4, bottom: gap / 2),
           child: const SizedBox(height: 1),

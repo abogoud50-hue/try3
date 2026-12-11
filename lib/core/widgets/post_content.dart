@@ -1,3 +1,4 @@
+import '../../core/widgets/loading_badge.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -156,10 +157,7 @@ class PostImage extends StatelessWidget {
       fit: BoxFit.cover,
       loadingBuilder: (c, child, p) => p == null
           ? child
-          : const SizedBox(
-              height: 180,
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-            ),
+          : const LoadingBox(height: 180),
       errorBuilder: (c, e, s) => const SizedBox.shrink(),
     );
 

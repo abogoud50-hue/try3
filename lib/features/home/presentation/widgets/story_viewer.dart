@@ -1,3 +1,4 @@
+import '../../../../core/widgets/loading_badge.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 
@@ -401,6 +402,9 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                   child: Image(image: CachedNetworkImageProvider(s.imageUrl!),
                     fit: BoxFit.contain,
                     width: double.infinity,
+                    loadingBuilder: (_, child, p) => p == null
+                        ? child
+                        : const LoadingBox(height: 260),
                     errorBuilder: (_, __, ___) => const AppIcon(
                         Icons.broken_image_outlined,
                         size: 56,
@@ -789,6 +793,9 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                               borderRadius: BorderRadius.circular(dsL),
                               child: Image(image: CachedNetworkImageProvider(s.imageUrl!),
                                 fit: BoxFit.contain,
+                                loadingBuilder: (_, child, p) => p == null
+                                    ? child
+                                    : const LoadingBox(height: 260),
                                 errorBuilder: (_, __, ___) => const AppIcon(
                                     Icons.broken_image_outlined,
                                     size: 56,

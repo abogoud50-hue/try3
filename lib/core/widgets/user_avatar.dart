@@ -1,3 +1,4 @@
+import 'loading_badge.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 
@@ -55,7 +56,22 @@ class UserAvatar extends StatelessWidget {
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => _generated(),
           loadingBuilder: (_, child, progress) =>
-              progress == null ? child : _generated(),
+              progress == null
+                  ? child
+                  : Stack(
+                      fit: StackFit.expand,
+                      alignment: Alignment.center,
+                      children: [
+                        ColoredBox(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withAlpha(20)),
+                        Center(
+                            child: LoadingBadge(
+                                size: (size * 0.6).clamp(14.0, 36.0))),
+                      ],
+                    ),
         ),
       ),
     );

@@ -351,6 +351,17 @@ const Map<String, dynamic> kUiDefaults = {
   'chBgDark': '',
   'chShowTime': false, // الوقت تحت كل رسالة
   'chTimeSize': 10.0,
+  // صور الدردشة وإزاحة علامتي الصح
+  'chImgRadius': 12.0,
+  'chImgPad': 0.0, // حشو حول الصورة داخل الفقاعة
+  'chImgMaxW': 230.0,
+  'chImgMaxH': 280.0,
+  'chImgMinW': 0.0, // 0 = بلا حد أدنى
+  'chImgContain': false, // true = عرض كامل الصورة بدل القص
+  'chImgFixedSize': false, // true = كل الصور بنفس العرض والارتفاع الأقصى
+  'chImgBorder': 0.0, // سماكة إطار الصورة
+  'chImgLoadSize': 160.0, // حجم مكان الصورة أثناء التحميل
+  'chImgStripH': 22.0, // ارتفاع شريط الوقت أسفل الصورة
   'chShowAppBarAvatar': true,
   'chAppBarAvatar': 16.0,
   'chInputRadius': 16.0,

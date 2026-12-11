@@ -102,14 +102,21 @@ abstract class SocialRepository {
       {String reaction = 'heart'});
   Future<List<ChatMessage>> thread(String otherId);
   Future<void> sendMessage(String toId, String text,
-      {String? replyTo, bool whisper = false});
+      {String? replyTo,
+      bool whisper = false,
+      DateTime? expiresAt});
+  Future<void> pinMessage(String id, bool pin);
   Future<void> markWhisperSeen(String id);
   Future<Map<String, List<MessageReaction>>> messageReactions(List<String> ids);
   Future<void> reactToMessage(String id, String reaction);
   Future<String?> chatTheme(String otherId);
   Future<void> setChatTheme(String otherId, String theme);
   Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
-      {required String type, int? secs, String? replyTo, bool whisper = false});
+      {required String type,
+      int? secs,
+      String? replyTo,
+      bool whisper = false,
+      DateTime? expiresAt});
   Future<void> editMessage(String id, String text);
   Future<void> deleteMessage(String id);
   Future<void> markThreadRead(String otherId);
@@ -215,7 +222,11 @@ class NoopSocialRepository implements SocialRepository {
   Future<List<ChatMessage>> thread(String otherId) async => const [];
   @override
   Future<void> sendMessage(String toId, String text,
-      {String? replyTo, bool whisper = false}) async {}
+      {String? replyTo,
+      bool whisper = false,
+      DateTime? expiresAt}) async {}
+  @override
+  Future<void> pinMessage(String id, bool pin) async {}
   @override
   Future<void> markWhisperSeen(String id) async {}
   @override
@@ -230,7 +241,11 @@ class NoopSocialRepository implements SocialRepository {
   Future<void> setChatTheme(String otherId, String theme) async {}
   @override
   Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
-      {required String type, int? secs, String? replyTo, bool whisper = false}) async {}
+      {required String type,
+      int? secs,
+      String? replyTo,
+      bool whisper = false,
+      DateTime? expiresAt}) async {}
   @override
   Future<void> editMessage(String id, String text) async {}
   @override

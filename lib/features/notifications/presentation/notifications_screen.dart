@@ -1,3 +1,4 @@
+import '../../../core/widgets/loading_badge.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -147,7 +148,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         body: items.when(
           skipLoadingOnReload: true,
           skipLoadingOnRefresh: true,
-          loading: () => const SkeletonList(),
+          loading: () => const Center(child: LoadingBadge()),
           error: (e, _) => const Center(child: Text('تعذّر تحميل الإشعارات')),
           data: (_) => RefreshIndicator(
             onRefresh: () async {

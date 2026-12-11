@@ -1,5 +1,7 @@
+import '../../../core/widgets/loading_badge.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -13,6 +15,7 @@ import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/conversation.dart';
+import 'link_preview.dart';
 
 // ============================================================
 //  عناصر الرسائل المشتركة: تُستعمل في الشاشات الحقيقية وفي معاينة
@@ -170,6 +173,9 @@ class ChatBubble extends StatelessWidget {
     this.onLongPressMoveUpdate,
     this.onLongPressEnd,
     this.onLongPressCancel,
+    this.expiresAt,
+    this.pinned = false,
+    this.animateIn = false,
   });
 
   final bool mine;
@@ -227,6 +233,10 @@ class ChatBubble extends StatelessWidget {
   final void Function(LongPressMoveUpdateDetails)? onLongPressMoveUpdate;
   final void Function(LongPressEndDetails)? onLongPressEnd;
   final VoidCallback? onLongPressCancel;
+
+  /// رسالة مؤقتة / مثبّتة، وتشغيل حركة الدخول.
+  final DateTime? expiresAt;
+  final bool pinned, animateIn;
 
   static const double _avatarSlot = 28 + 6;
 
@@ -290,6 +300,8 @@ class ChatBubble extends StatelessWidget {
         // الوقت مخفي افتراضياً ويظهر أسفل الرسالة بضغطة واحدة (metaVisible).
         // داخل الفقاعة يبقى فقط مؤشر الإرسال/الفشل.
         final showTime = time != null;
+        final showTicksRow = mine &&
+            (readState == ChatReadState.sent || readState == ChatReadState.read);
         final showMeta = readState == ChatReadState.sending ||
             readState == ChatReadState.failed;
 
@@ -305,17 +317,18 @@ class ChatBubble extends StatelessWidget {
         final metaStyle = TextStyle(
             color: bodyFg.withAlpha(150), fontSize: cfg.dbl('chTimeSize'));
 
-        Widget metaRow({bool full = false}) => Row(
+        Widget metaRow({bool full = false, bool ticks = true}) => Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (full && edited)
                   Text(showTime ? 'معدّلة · ' : 'معدّلة', style: metaStyle),
                 if (full && showTime) Text(_hm(time!), style: metaStyle),
                 if (full &&
+                    ticks &&
                     (showTime || edited) &&
                     readState != ChatReadState.none)
                   const SizedBox(width: 4),
-                _ticks(bigEmoji ? cs.surface : bg, bodyFg),
+                if (ticks) _ticks(bigEmoji ? cs.surface : bg, bodyFg),
               ],
             );
 
@@ -342,6 +355,7 @@ class ChatBubble extends StatelessWidget {
         // وقت الرسالة الصوتية في آخر نفس السطر فلا يزيد الحشو السفلي.
         final audioInline = hasAudio && text.isEmpty;
         final hideWhisper = whisper && !mine && !whisperRevealed;
+        final firstUrl = !whisper ? firstUrlIn(text) : null;
 
         Widget bubble = Container(
           padding: bigEmoji
@@ -364,6 +378,8 @@ class ChatBubble extends StatelessWidget {
                 children: [
                   if (quote != null)
                     _QuoteBlock(quote: quote!, fg: fg, onTap: onQuoteTap),
+                  if (pinned || expiresAt != null)
+                    _TagsRow(fg: fg, pinned: pinned, expiresAt: expiresAt),
                   if (whisperGone)
                     bodyText('اختفت الرسالة بعد قراءتها',
                         style: TextStyle(
@@ -404,14 +420,14 @@ class ChatBubble extends StatelessWidget {
                     if (hasAudio)
                       hideWhisper
                           ? LockedVoice(
-                              secs: mediaSecs, fg: fg, trailing: metaRow())
+                              secs: mediaSecs, fg: fg, trailing: showMeta ? metaRow() : null)
                           : VoiceBubble(
                               url: mediaUrl ?? '',
                               secs: mediaSecs,
                               fg: fg,
                               pending: pending,
                               autoPlay: whisper && !mine,
-                              trailing: metaRow(),
+                              trailing: showMeta ? metaRow() : null,
                             ),
                     if (text.isNotEmpty)
                       (whisper && !mine && !whisperRevealed)
@@ -421,13 +437,18 @@ class ChatBubble extends StatelessWidget {
                               child: bodyText(text),
                             )
                           : bodyText(text),
+                    if (firstUrl != null)
+                      LinkPreviewCard(url: firstUrl, fg: fg),
                   ],
                   if (!hasTextBody && !audioInline && showMeta)
                     const SizedBox(height: 16),
                 ],
               ),
               if (showMeta && !audioInline)
-                PositionedDirectional(end: 0, bottom: 0, child: metaRow()),
+                PositionedDirectional(
+                    end: 0,
+                    bottom: 0,
+                    child: metaRow()),
             ],
           ),
         );
@@ -452,7 +473,7 @@ class ChatBubble extends StatelessWidget {
         }
         bubble = Padding(
           padding: EdgeInsets.symmetric(vertical: cfg.dbl('chBubbleGap')),
-          child: (reactions.isEmpty && !metaVisible)
+          child: (reactions.isEmpty && !metaVisible && !showTicksRow)
               ? bubble
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -466,16 +487,27 @@ class ChatBubble extends StatelessWidget {
                         child: _ReactionPill(
                             reactions: reactions, mine: myReaction != null),
                       ),
-                    // الوقت أسفل الرسالة عند الضغط عليها.
-                    if (metaVisible)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
-                        child: metaRow(full: true),
+                    // علامتا القراءة ظاهرتان دائماً أسفل رسائلي؛ الوقت يظهر عند الضغط.
+                    if (metaVisible || showTicksRow)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onTap,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
+                          child: metaRow(full: metaVisible),
+                        ),
                       ),
                   ],
                 ),
         );
 
+        // موضع الصورة المصغّرة: أعلى عند التفاعل أو الرد أو صورة مع نص،
+        // والمنتصف في كل ما عدا ذلك (لا يوجد أسفل).
+        final avatarTop = reactions.isNotEmpty ||
+            quote != null ||
+            (hasImage && text.isNotEmpty);
+        final avatarAlign =
+            avatarTop ? Alignment.topCenter : Alignment.center;
         final avatarSlot = SizedBox(
           width: _avatarSlot,
           child: avatar == null
@@ -485,18 +517,26 @@ class ChatBubble extends StatelessWidget {
                   padding: mine
                       ? const EdgeInsetsDirectional.only(end: 6)
                       : const EdgeInsetsDirectional.only(start: 6),
-                  child: avatar,
+                  child: Align(
+                      alignment: avatarAlign,
+                      widthFactor: 1,
+                      child: Padding(
+                          padding: EdgeInsets.only(
+                              top: avatarTop ? cfg.dbl('chBubbleGap') : 0),
+                          child: avatar)),
                 ),
         );
 
-        Widget row = Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (mine && hasAvatarSlot) avatarSlot,
-            bubble,
-            if (!mine && hasAvatarSlot) avatarSlot,
-          ],
+        Widget row = IntrinsicHeight(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (mine && hasAvatarSlot) avatarSlot,
+              Align(alignment: Alignment.bottomCenter, child: bubble),
+              if (!mine && hasAvatarSlot) avatarSlot,
+            ],
+          ),
         );
 
         if (onReply != null) {
@@ -508,6 +548,26 @@ class ChatBubble extends StatelessWidget {
           );
         }
 
+        if (animateIn) {
+          row = TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutBack,
+            builder: (_, v, child) => Opacity(
+              opacity: v.clamp(0.0, 1.0).toDouble(),
+              child: Transform.translate(
+                offset: Offset(0, (1 - v) * 18),
+                child: Transform.scale(
+                    scale: 0.88 + 0.12 * v,
+                    alignment:
+                        mine ? Alignment.bottomRight : Alignment.bottomLeft,
+                    child: child),
+              ),
+            ),
+            child: row,
+          );
+        }
+
         return Align(
           alignment: mine
               ? AlignmentDirectional.centerStart
@@ -515,6 +575,48 @@ class ChatBubble extends StatelessWidget {
           child: row,
         );
       });
+}
+
+/// وسوم صغيرة أعلى الفقاعة: تثبيت، رسالة مؤقتة.
+class _TagsRow extends StatelessWidget {
+  const _TagsRow(
+      {required this.fg, required this.pinned, this.expiresAt});
+
+  final Color fg;
+  final bool pinned;
+  final DateTime? expiresAt;
+
+  static String left(Duration d) {
+    if (d.inDays >= 1) return toArabicDigits('${d.inDays} يوم');
+    if (d.inHours >= 1) return toArabicDigits('${d.inHours} س');
+    return toArabicDigits('${math.max(1, d.inMinutes)} د');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = TextStyle(color: fg.withAlpha(185), fontSize: 11);
+    Widget tag(IconData i, String t) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(i, size: 12, color: fg.withAlpha(185)),
+            const SizedBox(width: 3),
+            Text(t, style: st),
+          ],
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 2,
+        children: [
+          if (pinned) tag(Icons.push_pin_rounded, 'مثبّتة'),
+          if (expiresAt != null)
+            tag(Icons.timer_outlined,
+                'تختفي بعد ${left(expiresAt!.difference(DateTime.now()))}'),
+        ],
+      ),
+    );
+  }
 }
 
 /// أيقونات التفاعلات تحت الفقاعة.
@@ -802,7 +904,13 @@ class ChatInputBar extends StatelessWidget {
     this.whisper = false,
     this.onToggleWhisper,
     this.accent,
+    this.onOptions,
+    this.optionsActive = false,
   });
+
+  /// خيارات الإرسال (مؤقتة، ردود سريعة) ومؤشر تفعيلها.
+  final VoidCallback? onOptions;
+  final bool optionsActive;
 
   final TextEditingController controller;
   final FocusNode? focusNode;
@@ -885,6 +993,17 @@ class ChatInputBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
           child: Row(
             children: [
+              if (onOptions != null)
+                IconButton(
+                  tooltip: 'خيارات الإرسال',
+                  onPressed: sending || !enabled ? null : onOptions,
+                  icon: Badge(
+                    isLabelVisible: optionsActive,
+                    smallSize: 8,
+                    child: const Icon(Icons.add_circle_outline_rounded),
+                  ),
+                  color: sendColor,
+                ),
               if (onPickImage != null)
                 IconButton(
                   tooltip: 'إرسال صورة',
@@ -1022,16 +1141,13 @@ class ChatImage extends StatelessWidget {
   final Uint8List? bytes;
   final bool loading, tappable;
 
-  Widget _img({BoxFit? fit}) => bytes != null
+  Widget _img({BoxFit? fit, double loadSize = 160}) => bytes != null
       ? Image.memory(bytes!, fit: fit)
       : Image(image: CachedNetworkImageProvider(url),
           fit: fit,
           loadingBuilder: (_, child, p) => p == null
               ? child
-              : const SizedBox(
-                  width: 160,
-                  height: 160,
-                  child: Center(child: CircularProgressIndicator())),
+              : LoadingBox(width: loadSize, height: loadSize),
           errorBuilder: (_, __, ___) => const SizedBox(
               width: 160,
               height: 100,
@@ -1052,16 +1168,31 @@ class ChatImage extends StatelessWidget {
         ),
       );
 
-  // الضغط على الصورة يُظهر الوقت (من الفقاعة)؛ زر التكبير يفتحها.
+  // الضغط على الصورة يفتحها؛ والضغط أسفلها يُظهر الوقت (من الفقاعة).
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 230, maxHeight: 280),
+  Widget build(BuildContext context) => StudioBuilder(builder: (context, cfg) {
+        final maxW = cfg.dbl('chImgMaxW');
+        final maxH = cfg.dbl('chImgMaxH');
+        final minW = cfg.dbl('chImgMinW');
+        final fixed = cfg.flag('chImgFixedSize');
+        final contain = cfg.flag('chImgContain');
+        final radius = cfg.dbl('chImgRadius');
+        final border = cfg.dbl('chImgBorder');
+        final pad = cfg.dbl('chImgPad');
+        final fit = contain ? BoxFit.contain : BoxFit.cover;
+        Widget img = ConstrainedBox(
+          constraints: BoxConstraints(
+              minWidth: minW, maxWidth: maxW, maxHeight: maxH),
           child: Stack(
             alignment: Alignment.center,
             children: [
-              _img(fit: BoxFit.cover),
+              if (fixed)
+                SizedBox(
+                    width: maxW,
+                    height: maxH,
+                    child: _img(fit: fit, loadSize: cfg.dbl('chImgLoadSize')))
+              else
+                _img(fit: fit, loadSize: cfg.dbl('chImgLoadSize')),
               if (loading)
                 Positioned.fill(
                   child: Container(
@@ -1076,26 +1207,26 @@ class ChatImage extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (tappable && !loading)
-                PositionedDirectional(
-                  top: 6,
-                  end: 6,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _open(context),
-                    child: Container(
-                      padding: const EdgeInsets.all(5),
-                      decoration: const BoxDecoration(
-                          shape: BoxShape.circle, color: Colors.black45),
-                      child: const Icon(Icons.open_in_full_rounded,
-                          size: 14, color: Colors.white),
-                    ),
-                  ),
-                ),
             ],
           ),
-        ),
-      );
+        );
+        img = ClipRRect(borderRadius: BorderRadius.circular(radius), child: img);
+        if (border > 0) {
+          img = DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius + border),
+              border: Border.all(
+                  color: context.colors.onSurface.withAlpha(60), width: border),
+            ),
+            child: img,
+          );
+        }
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: tappable && !loading ? () => _open(context) : null,
+          child: pad > 0 ? Padding(padding: EdgeInsets.all(pad), child: img) : img,
+        );
+      });
 }
 
 /// مشغّل رسالة صوتية: تشغيل/إيقاف وشريط تقدّم ومدة.

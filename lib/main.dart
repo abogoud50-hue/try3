@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'app_studio.dart';
 import 'bootstrap.dart';
+import 'core/services/owner_service.dart';
 import 'core/theme/theme_controller.dart';
 
 Future<void> main() async {
   if (kIsWeb) usePathUrlStrategy(); // روابط نظيفة /p/<id> بدل #/
   await bootstrap();
+  installErrorReporting();
   await AppStudio.init();
   await ThemeController.init();
   _registerFontLicense();

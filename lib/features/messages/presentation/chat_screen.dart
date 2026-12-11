@@ -1,4 +1,13 @@
+import '../../../core/widgets/loading_badge.dart';
 import 'dart:async';
+import 'dart:math' as math;
+import 'package:http/http.dart' as http;
+import 'package:share_plus/share_plus.dart' show Share;
+import 'chat_backdrop.dart';
+import 'link_preview.dart';
+import '../../../core/widgets/image_editor.dart';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -50,6 +59,7 @@ class _Pend {
   final bool whisper;
   final DateTime createdAt = DateTime.now();
   bool failed = false;
+  DateTime? expiresAt;
 
   ChatMessage toMessage() => ChatMessage(
         id: id,
@@ -60,6 +70,7 @@ class _Pend {
         mediaType: kind == 'text' ? null : kind,
         mediaSecs: secs,
         whisper: whisper,
+        expiresAt: expiresAt,
       );
 }
 
@@ -109,6 +120,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   int _recSecs = 0;
   Timer? _recTimer;
 
+  // خيارات الإرسال: رسالة مؤقتة، وحضور التسجيل الصوتي.
+  Duration? _ttl;
+  Timer? _tick;
+  bool _otherRecording = false;
+  Timer? _recSeenTimer;
+  int _pinIdx = 0;
+  List<String> _quick = const [];
+  static const _defaultQuick = [
+    'تمام 👍',
+    'أنا في الطريق',
+    'شكراً لك',
+    'لحظة وأرد عليك',
+  ];
+
   // الهمس والثيم المشترك
   bool _whisper = false;
   String? _revealed;
@@ -134,7 +159,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             _typingTimer = Timer(const Duration(seconds: 3), () {
               if (mounted) setState(() => _otherTyping = false);
             });
-            setState(() => _otherTyping = true);
+            setState(() {
+              _otherTyping = true;
+              _otherRecording = false;
+            });
+            _toBottom();
+          },
+        )
+        .onBroadcast(
+          event: 'rec',
+          callback: (p) {
+            if (!mounted || p['from'] != widget.user.id) return;
+            _recSeenTimer?.cancel();
+            _recSeenTimer = Timer(const Duration(seconds: 4), () {
+              if (mounted) setState(() => _otherRecording = false);
+            });
+            setState(() => _otherRecording = true);
             _toBottom();
           },
         )
@@ -159,6 +199,62 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _load();
     _subscribe();
     _loadTheme();
+    _loadBg();
+    _loadQuick();
+    // يُسقط المنتهية ويحدّث عدّادات الوسوم.
+    _tick = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      setState(() => _msgs = [for (final m in _msgs) if (!m.isExpired) m]);
+    });
+  }
+
+  // خلفية المحادثة: صورة من الهاتف تُحفظ محلياً لكل محادثة.
+  Uint8List? _bgBytes;
+  String get _bgKey => 'chat_bg_${widget.user.id}';
+
+  Future<void> _loadBg() async {
+    try {
+      final v = (await SharedPreferences.getInstance()).getString(_bgKey);
+      if (v != null && mounted) setState(() => _bgBytes = base64Decode(v));
+    } catch (_) {}
+  }
+
+  Future<void> _changeBg() async {
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('اختيار صورة من الهاتف'),
+            onTap: () => Navigator.pop(ctx, 'pick'),
+          ),
+          if (_bgBytes != null)
+            ListTile(
+              leading: const Icon(Icons.hide_image_outlined),
+              title: const Text('إزالة الخلفية'),
+              onTap: () => Navigator.pop(ctx, 'clear'),
+            ),
+        ]),
+      ),
+    );
+    if (act == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (act == 'clear') {
+        await prefs.remove(_bgKey);
+        if (mounted) setState(() => _bgBytes = null);
+        return;
+      }
+      final x = await ImagePicker().pickImage(
+          source: ImageSource.gallery, maxWidth: 1400, imageQuality: 70);
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      await prefs.setString(_bgKey, base64Encode(bytes));
+      if (mounted) setState(() => _bgBytes = bytes);
+    } catch (_) {
+      _toast('تعذّر تغيير الخلفية');
+    }
   }
 
   @override
@@ -173,6 +269,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final typing = _typing;
     if (typing != null) Supabase.instance.client.removeChannel(typing);
     _typingTimer?.cancel();
+    _recSeenTimer?.cancel();
+    _tick?.cancel();
     _recTimer?.cancel();
     final rc = _reactCh;
     if (rc != null) Supabase.instance.client.removeChannel(rc);
@@ -339,10 +437,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _jumpTo(String? id) async {
-    final ctx = id == null ? null : _tileKeys[id]?.currentContext;
+    if (id == null) return;
+    var ctx = _tileKeys[id]?.currentContext;
     if (ctx == null) {
-      _toast('الرسالة الأصلية بعيدة أو محذوفة');
-      return;
+      // الرسالة بعيدة ولم تُبنَ بعد: قفزة تقريبية بحسب ترتيبها ثم إعادة المحاولة.
+      final all = _all;
+      final i = all.indexWhere((m) => m.id == id);
+      if (i < 0 || !_scroll.hasClients) {
+        _toast('الرسالة الأصلية بعيدة أو محذوفة');
+        return;
+      }
+      for (var k = 0; k < 4 && ctx == null; k++) {
+        final max = _scroll.position.maxScrollExtent;
+        _scroll.jumpTo((max * i / math.max(1, all.length - 1))
+            .clamp(0.0, max)
+            .toDouble());
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        ctx = _tileKeys[id]?.currentContext;
+      }
+      if (ctx == null) {
+        _toast('الرسالة الأصلية بعيدة أو محذوفة');
+        return;
+      }
     }
     await Scrollable.ensureVisible(ctx,
         alignment: 0.35, duration: const Duration(milliseconds: 350));
@@ -390,7 +506,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _load() async {
     try {
       final social = ref.read(socialRepositoryProvider);
-      final list = await social.thread(widget.user.id);
+      final list = [
+        for (final m in await social.thread(widget.user.id))
+          if (!m.isExpired) m
+      ];
       if (!mounted) return;
       setState(() {
         _msgs = list;
@@ -407,8 +526,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _refreshOnly() async {
     try {
-      final list =
-          await ref.read(socialRepositoryProvider).thread(widget.user.id);
+      final list = [
+        for (final m
+            in await ref.read(socialRepositoryProvider).thread(widget.user.id))
+          if (!m.isExpired) m
+      ];
       if (mounted) setState(() => _msgs = list);
       _loadReacts();
     } catch (_) {}
@@ -458,10 +580,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   /// تظهر الرسالة في المحادثة فوراً بمؤشر تحميل، ويكمل الإرسال في الخلفية.
   void _enqueue(_Pend p) {
+    final t = _ttl;
+    p.expiresAt = t == null ? null : DateTime.now().add(t);
     setState(() {
       _pend.add(p);
       _replyTo = null;
       _whisper = false;
+      _ttl = null;
     });
     _toBottom();
     _sendSound();
@@ -474,13 +599,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final repo = ref.read(socialRepositoryProvider);
       if (p.kind == 'text') {
         await repo.sendMessage(widget.user.id, p.text,
-            replyTo: p.replyTo, whisper: p.whisper);
+            replyTo: p.replyTo,
+            whisper: p.whisper,
+            expiresAt: p.expiresAt);
       } else {
         await repo.sendMedia(widget.user.id, p.bytes!, p.mime,
             type: p.kind,
             secs: p.secs,
             replyTo: p.replyTo,
-            whisper: p.whisper);
+            whisper: p.whisper,
+            expiresAt: p.expiresAt);
       }
       await _load();
       if (!mounted) return;
@@ -523,20 +651,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         imageQuality: 85,
       );
       if (x == null) return;
-      final bytes = await x.readAsBytes();
+      final raw = await x.readAsBytes();
+      if (raw.length > 8 * 1024 * 1024) {
+        _toast('الصورة كبيرة (الحد الأقصى ٨ ميجا)');
+        return;
+      }
+      if (!mounted) return;
+      // محرر قبل الإرسال: لا تُرسل الصورة إلا بعد الضغط على «تم».
+      final bytes = await openImageEditor(context, raw,
+          allowRatio: true,
+          allowDraw: true,
+          initialBackground: AppStudio.config.value.uiColor('editorBg'),
+          initialBlurBackground:
+              AppStudio.config.value.flag('editorBlurBgDefault'),
+          title: 'تعديل الصورة قبل الإرسال');
+      if (bytes == null || !mounted) return;
       if (bytes.length > 8 * 1024 * 1024) {
         _toast('الصورة كبيرة (الحد الأقصى ٨ ميجا)');
         return;
       }
-      final path = x.path.toLowerCase();
-      final mime = x.mimeType ??
-          (path.endsWith('.png')
-              ? 'image/png'
-              : path.endsWith('.webp')
-                  ? 'image/webp'
-                  : path.endsWith('.gif')
-                      ? 'image/gif'
-                      : 'image/jpeg');
+      const mime = 'image/png';
       await _sendMedia(bytes, mime, 'image');
     } catch (_) {
       _toast('تعذّر اختيار الصورة');
@@ -567,6 +701,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
         setState(() => _recSecs++);
+        if (_recSecs % 2 == 1) {
+          _typing?.sendBroadcastMessage(
+              event: 'rec',
+              payload: {'from': ref.read(currentUserProvider).id});
+        }
         if (_recSecs >= 300) _finishRecord(send: true); // أقصى مدة ٥ دقائق
       });
     } catch (_) {
@@ -725,6 +864,341 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return out;
   }
 
+  // ===================== التثبيت والبحث والردود السريعة =====================
+  List<ChatMessage> get _pinned => [
+        for (final m in _msgs)
+          if (m.pinned) m
+      ]..sort((a, b) => b.pinnedAt!.compareTo(a.pinnedAt!));
+
+  Widget _pinnedBar(BuildContext context) {
+    final pins = _pinned;
+    final i = _pinIdx % pins.length;
+    final m = pins[i];
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surface.withAlpha(235),
+      child: InkWell(
+        onTap: () {
+          _jumpTo(m.id);
+          setState(() => _pinIdx = (i + 1) % pins.length);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: cs.outlineVariant))),
+          child: Row(
+            children: [
+              Icon(Icons.push_pin_rounded, size: 16, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(_previewOf(m),
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              if (pins.length > 1)
+                Text(toArabicDigits('${i + 1}/${pins.length}'),
+                    style: TextStyle(fontSize: 12, color: context.muted)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _togglePin(ChatMessage m) async {
+    try {
+      await ref.read(socialRepositoryProvider).pinMessage(m.id, !m.pinned);
+      await _refreshOnly();
+    } catch (_) {
+      _toast('تعذّر التثبيت. تأكد من تشغيل update35.sql');
+    }
+  }
+
+  Future<void> _shareImage(ChatMessage m) async {
+    final url = m.mediaUrl;
+    if (url == null || kIsWeb) return;
+    try {
+      final r = await http.get(Uri.parse(url));
+      final d = await getTemporaryDirectory();
+      final f = '${d.path}/nadim_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await XFile.fromData(r.bodyBytes, mimeType: 'image/jpeg').saveTo(f);
+      await Share.shareXFiles([XFile(f)]);
+    } catch (_) {
+      _toast('تعذّر حفظ الصورة');
+    }
+  }
+
+  Future<void> _loadQuick() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final l = p.getStringList('quick_replies');
+      if (mounted) setState(() => _quick = l ?? _defaultQuick);
+    } catch (_) {
+      _quick = _defaultQuick;
+    }
+  }
+
+  Future<void> _saveQuick(List<String> l) async {
+    setState(() => _quick = l);
+    try {
+      await (await SharedPreferences.getInstance())
+          .setStringList('quick_replies', l);
+    } catch (_) {}
+  }
+
+  Future<void> _quickSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+                bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('ردود سريعة',
+                    style: ctx.textStyles.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final q in _quick)
+                        ListTile(
+                          title: Text(q),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _ctrl.text = q;
+                            _ctrl.selection =
+                                TextSelection.collapsed(offset: q.length);
+                            _focus.requestFocus();
+                          },
+                          trailing: IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                            onPressed: () {
+                              _saveQuick([
+                                for (final x in _quick)
+                                  if (x != q) x
+                              ]);
+                              setS(() {});
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.add_rounded),
+                  title: const Text('إضافة رد سريع'),
+                  onTap: () async {
+                    final c = TextEditingController();
+                    final t = await showDialog<String>(
+                      context: ctx,
+                      builder: (dctx) => AlertDialog(
+                        title: const Text('رد سريع جديد'),
+                        content: TextField(
+                            controller: c, autofocus: true, maxLength: 80),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(dctx),
+                              child: const Text('إلغاء')),
+                          FilledButton(
+                              onPressed: () =>
+                                  Navigator.pop(dctx, c.text.trim()),
+                              child: const Text('حفظ')),
+                        ],
+                      ),
+                    );
+                    if (t == null || t.isEmpty) return;
+                    _saveQuick([..._quick, t]);
+                    setS(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _searchSheet() async {
+    final q = TextEditingController();
+    var kind = 'all';
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final term = q.text.trim().toLowerCase();
+          final res = [
+            for (final m in _msgs.reversed)
+              if (!m.whisper &&
+                  switch (kind) {
+                    'img' => m.isImage,
+                    'aud' => m.isAudio,
+                    'link' => firstUrlIn(m.text) != null,
+                    _ => true,
+                  } &&
+                  (term.isEmpty
+                      ? kind != 'all'
+                      : m.text.toLowerCase().contains(term)))
+                m
+          ];
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.7,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                    16, 0, 16, MediaQuery.of(ctx).viewInsets.bottom),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: q,
+                      autofocus: true,
+                      onChanged: (_) => setS(() {}),
+                      decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search_rounded),
+                          hintText: 'ابحث في المحادثة'),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          for (final e in const {
+                            'all': 'الكل',
+                            'img': 'صور',
+                            'aud': 'صوت',
+                            'link': 'روابط',
+                          }.entries)
+                            Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(end: 8),
+                              child: ChoiceChip(
+                                label: Text(e.value),
+                                selected: kind == e.key,
+                                onSelected: (_) => setS(() => kind = e.key),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: res.isEmpty
+                          ? Center(
+                              child: Text(
+                                  term.isEmpty && kind == 'all'
+                                      ? 'اكتب للبحث'
+                                      : 'لا توجد نتائج',
+                                  style: TextStyle(color: ctx.muted)))
+                          : ListView.builder(
+                              itemCount: res.length,
+                              itemBuilder: (_, i) {
+                                final m = res[i];
+                                return ListTile(
+                                  leading: Icon(m.isImage
+                                      ? Icons.image_outlined
+                                      : m.isAudio
+                                          ? Icons.mic_none_rounded
+                                          : Icons.chat_bubble_outline_rounded),
+                                  title: Text(_previewOf(m),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
+                                  subtitle: Text(
+                                      '${_nameOf(m)} · ${_dayLabel(m.createdAt)}'),
+                                  onTap: () => Navigator.pop(ctx, m.id),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (id != null) await _jumpTo(id);
+  }
+
+  String _ttlLabel(Duration d) => d.inDays >= 7
+      ? 'أسبوع'
+      : d.inDays >= 1
+          ? 'يوم'
+          : d.inHours >= 1
+              ? 'ساعة'
+              : 'دقيقة';
+
+  Future<void> _sendOptions() async {
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.timer_outlined),
+              title: const Text('رسالة مؤقتة'),
+              subtitle: Text(_ttl == null
+                  ? 'تختفي بعد مدة تختارها'
+                  : 'تختفي بعد ${_ttlLabel(_ttl!)}'),
+              onTap: () => Navigator.pop(ctx, 'ttl'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.bolt_rounded),
+              title: const Text('ردود سريعة'),
+              onTap: () => Navigator.pop(ctx, 'quick'),
+            ),
+            if (_ttl != null)
+              ListTile(
+                leading: const Icon(Icons.clear_rounded),
+                title: const Text('إلغاء الخيارات'),
+                onTap: () => Navigator.pop(ctx, 'clear'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || act == null) return;
+    switch (act) {
+      case 'clear':
+        setState(() {
+          _ttl = null;
+        });
+      case 'quick':
+        await _quickSheet();
+      case 'ttl':
+        final d = await showModalBottomSheet<Duration>(
+          context: context,
+          showDragHandle: true,
+          builder: (ctx) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final e in const {
+                'دقيقة': Duration(minutes: 1),
+                'ساعة': Duration(hours: 1),
+                'يوم': Duration(days: 1),
+                'أسبوع': Duration(days: 7),
+              }.entries)
+                ListTile(
+                  leading: const Icon(Icons.timer_outlined),
+                  title: Text('تختفي بعد ${e.key}'),
+                  onTap: () => Navigator.pop(ctx, e.value),
+                ),
+            ]),
+          ),
+        );
+        if (d != null && mounted) setState(() => _ttl = d);
+    }
+  }
+
   Future<void> _openOptions(ChatMessage m, {required Offset start}) async {
     if (_opt != null) return;
     final ro = _tileKeys[m.id]?.currentContext?.findRenderObject();
@@ -745,8 +1219,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           Clipboard.setData(ClipboardData(text: m.text));
           _toast('تم نسخ الرسالة');
         }),
-      if (!m.whisper)
+      if (!m.whisper) ...[
         OptionItem(Icons.add_reaction_outlined, 'تفاعل', () => _pickReaction(m)),
+        OptionItem(Icons.mic_none_rounded, 'رد بصوت', () {
+          _startReply(m);
+          _startRecord();
+        }),
+        OptionItem(Icons.add_photo_alternate_outlined, 'رد بصورة', () {
+          _startReply(m);
+          _pickImage();
+        }),
+        OptionItem(
+            m.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+            m.pinned ? 'إلغاء التثبيت' : 'تثبيت',
+            () => _togglePin(m)),
+        if (m.isImage)
+          OptionItem(Icons.ios_share_rounded, 'حفظ / مشاركة', () => _shareImage(m)),
+      ],
       if (m.mine) ...[
         if (!m.hasMedia && !m.whisper) ...[
           OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(m)),
@@ -812,8 +1301,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _onMenu(String v) async {
     switch (v) {
-      case 'profile':
-        openUserProfile(context, widget.user);
+      case 'bg':
+        await _changeBg();
       case 'theme':
         await showChatThemeSheet(context,
             current: _themeId, onPick: _pickTheme);
@@ -890,6 +1379,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'بحث في المحادثة',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: _searchSheet,
+          ),
+          IconButton(
             tooltip: 'اتصال صوتي',
             icon: const Icon(Icons.call_outlined),
             onPressed: () => _toast('الاتصال الصوتي: قريباً في المرحلة القادمة'),
@@ -899,7 +1393,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             icon: const Icon(Icons.more_vert_rounded),
             onSelected: _onMenu,
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'profile', child: Text('عرض الملف الشخصي')),
+              PopupMenuItem(value: 'bg', child: Text('تغيير الخلفية')),
               PopupMenuItem(value: 'theme', child: Text('ثيم المحادثة')),
               PopupMenuItem(value: 'archive', child: Text('أرشفة المحادثة')),
               PopupMenuItem(value: 'block', child: Text('حظر')),
@@ -907,11 +1401,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
+          if (_bgBytes != null)
+            Positioned.fill(
+              child: Stack(fit: StackFit.expand, children: [
+                Image.memory(_bgBytes!, fit: BoxFit.cover, gaplessPlayback: true),
+                ColoredBox(color: Colors.black.withAlpha(dark ? 90 : 25)),
+              ]),
+            ),
+          if (!th.isDefault)
+            Positioned.fill(
+                child: ChatBackdrop(themeId: _themeId, accent: th.accent)),
+          Column(
+        children: [
+          if (_pinned.isNotEmpty) _pinnedBar(context),
           Expanded(
             child: _loading
-                ? const SkeletonList()
+                ? const Center(child: LoadingBadge())
                 : _all.isEmpty
                     ? chatHint(context, cfg.str('chEmptyText'))
                     : ListView.builder(
@@ -965,6 +1472,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 ? null
                                 : () => _jumpTo(m.replyToId),
                             highlight: _flash == m.id,
+                            expiresAt: m.expiresAt,
+                            pinned: m.pinned,
+                            animateIn: DateTime.now()
+                                    .difference(m.createdAt)
+                                    .inSeconds <
+                                3,
                             metaVisible: _timeFor == m.id,
                             onTap: () => setState(
                                 () => _timeFor = _timeFor == m.id ? null : m.id),
@@ -1037,12 +1550,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         },
                       ),
           ),
-          if (_otherTyping && cfg.flag('chShowTyping'))
+          if (_otherRecording)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.mic_rounded, size: 16, color: context.muted),
+                    const SizedBox(width: 4),
+                    Text('يسجّل صوتاً الآن…',
+                        style: TextStyle(color: context.muted, fontSize: 12)),
+                  ],
+                ),
+              ),
+            )
+          else if (_otherTyping && cfg.flag('chShowTyping'))
             const Align(
               alignment: AlignmentDirectional.centerEnd,
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
                 child: TypingDrops(),
+              ),
+            ),
+          if (_ttl != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Row(
+                children: [
+                  Icon(Icons.timer_outlined,
+                      size: 14,
+                      color: context.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      [
+                        if (_ttl != null) 'مؤقتة: تختفي بعد ${_ttlLabel(_ttl!)}',
+                      ].join(' · '),
+                      style: TextStyle(fontSize: 12, color: context.muted),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      _ttl = null;
+                    }),
+                    child: Icon(Icons.close_rounded,
+                        size: 16, color: context.muted),
+                  ),
+                ],
               ),
             ),
           if (_editing != null)
@@ -1070,6 +1627,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onToggleWhisper: () => setState(() => _whisper = !_whisper),
               accent: th.isDefault ? null : th.accent,
               onPickImage: _pickImage,
+              onOptions: _sendOptions,
+              optionsActive: _ttl != null,
               onStartRecord: _startRecord,
               recording: _recording,
               recordSecs: _recSecs,
@@ -1077,6 +1636,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onSendRecord: () => _finishRecord(send: true),
             ),
           ),
+        ],
+      ),
         ],
       ),
     );

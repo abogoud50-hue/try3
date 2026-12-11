@@ -1,3 +1,4 @@
+import '../../../core/widgets/loading_badge.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:ui' as ui;
 
@@ -36,7 +37,7 @@ class ProfileCover extends StatelessWidget {
       errorBuilder: (_, __, ___) => const ProfileCoverPlaceholder(),
       loadingBuilder: (_, child, progress) => progress == null
           ? child
-          : const ProfileCoverPlaceholder(showLabel: false),
+          : const LoadingBox(),
     );
   }
 }
@@ -916,7 +917,7 @@ class ProfileImagesGrid extends StatelessWidget {
               ),
               loadingBuilder: (_, child, progress) => progress == null
                   ? child
-                  : ColoredBox(color: context.hairline),
+                  : const LoadingBox(badge: 28),
             ),
           ),
         ),

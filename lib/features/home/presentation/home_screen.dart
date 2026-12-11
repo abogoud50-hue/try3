@@ -1,3 +1,4 @@
+import '../../../core/widgets/loading_badge.dart';
 import '../../../app_studio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,7 +91,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             feed.when(
  skipLoadingOnReload: true,
               loading: () => const SliverToBoxAdapter(
-                child: PostSkeletonList(),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: LoadingBadge()),
+                ),
               ),
               error: (e, _) => SliverToBoxAdapter(
                 child: Padding(
