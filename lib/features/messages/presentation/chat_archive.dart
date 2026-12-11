@@ -94,6 +94,7 @@ class _ArchivedChatsScreenState extends ConsumerState<ArchivedChatsScreen> {
       body: ValueListenableBuilder<Set<String>>(
         valueListenable: ChatArchive.ids,
         builder: (context, archived, _) => conversations.when(
+ skipLoadingOnReload: true,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => const Center(child: Text('تعذّر تحميل المحادثات')),
           data: (all) {

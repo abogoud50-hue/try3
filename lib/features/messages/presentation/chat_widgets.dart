@@ -1,4 +1,7 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:audioplayers/audioplayers.dart';
@@ -125,7 +128,8 @@ class ChatQuote {
 }
 
 /// حالة القراءة للرسائل المرسلة منّي.
-enum ChatReadState { none, sent, read }
+/// sending = قيد الإرسال (مؤشر تحميل)، failed = فشل (اضغط لإعادة المحاولة).
+enum ChatReadState { none, sending, failed, sent, read }
 
 /// فقاعة رسالة واحدة. عند تمرير [onReply] يصبح الرد بالسحب أو بالضغط المزدوج:
 /// رسائل الطرف الآخر تُسحب نحو اليمين، ورسائلي نحو اليسار.
@@ -145,6 +149,11 @@ class ChatBubble extends StatelessWidget {
     this.mediaUrl,
     this.mediaType,
     this.mediaSecs,
+    this.metaVisible = false,
+    this.onTap,
+    this.localImage,
+    this.pending = false,
+    this.onRetry,
     this.reactions = const [],
     this.myReaction,
     this.onDoubleTap,
@@ -188,6 +197,15 @@ class ChatBubble extends StatelessWidget {
   final String? mediaType;
   final int? mediaSecs;
 
+  /// ضغطة واحدة تُظهر الوقت أسفل الرسالة (يتحكم بها chat_screen).
+  final bool metaVisible;
+  final VoidCallback? onTap;
+
+  /// صورة محلية أثناء الرفع، وحالة الإرسال، وإعادة المحاولة عند الفشل.
+  final Uint8List? localImage;
+  final bool pending;
+  final VoidCallback? onRetry;
+
   /// تفاعلات الرسالة (معرّفات heart/laugh/...) وتفاعلي أنا.
   final List<String> reactions;
   final String? myReaction;
@@ -220,6 +238,18 @@ class ChatBubble extends StatelessWidget {
 
   Widget _ticks(Color bg, Color fg) {
     if (readState == ChatReadState.none) return const SizedBox.shrink();
+    if (readState == ChatReadState.sending) {
+      return SizedBox(
+        width: 12,
+        height: 12,
+        child: CircularProgressIndicator(
+            strokeWidth: 1.6, color: fg.withAlpha(190)),
+      );
+    }
+    if (readState == ChatReadState.failed) {
+      return const Icon(Icons.error_outline_rounded,
+          size: 15, color: Color(0xFFE53935));
+    }
     final read = readState == ChatReadState.read;
     final readColor = bg.computeLuminance() < 0.6
         ? const Color(0xFF4FC3F7)
@@ -257,12 +287,14 @@ class ChatBubble extends StatelessWidget {
         final w = (maxWidth ??
                 MediaQuery.of(context).size.width * cfg.dbl('chMaxWidth')) -
             (hasAvatarSlot ? _avatarSlot : 0);
-        final showTime = cfg.flag('chShowTime') && time != null;
-        final showMeta =
-            showTime || edited || readState != ChatReadState.none;
+        // الوقت مخفي افتراضياً ويظهر أسفل الرسالة بضغطة واحدة (metaVisible).
+        // داخل الفقاعة يبقى فقط مؤشر الإرسال/الفشل.
+        final showTime = time != null;
+        final showMeta = readState == ChatReadState.sending ||
+            readState == ChatReadState.failed;
 
         // رموز تعبيرية فقط (حتى ٥): تُعرض كبيرة بلا فقاعة.
-        final bigEmoji = !whisper && quote == null && mediaUrl == null &&
+        final bigEmoji = !whisper && quote == null && mediaType == null &&
             _isEmojiOnly(text);
         final bodyFg = bigEmoji ? cs.onSurface : fg;
         final textStyle = TextStyle(
@@ -273,12 +305,15 @@ class ChatBubble extends StatelessWidget {
         final metaStyle = TextStyle(
             color: bodyFg.withAlpha(150), fontSize: cfg.dbl('chTimeSize'));
 
-        Widget metaRow() => Row(
+        Widget metaRow({bool full = false}) => Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (edited) Text(showTime ? 'معدّلة · ' : 'معدّلة', style: metaStyle),
-                if (showTime) Text(_hm(time!), style: metaStyle),
-                if ((showTime || edited) && readState != ChatReadState.none)
+                if (full && edited)
+                  Text(showTime ? 'معدّلة · ' : 'معدّلة', style: metaStyle),
+                if (full && showTime) Text(_hm(time!), style: metaStyle),
+                if (full &&
+                    (showTime || edited) &&
+                    readState != ChatReadState.none)
                   const SizedBox(width: 4),
                 _ticks(bigEmoji ? cs.surface : bg, bodyFg),
               ],
@@ -297,7 +332,16 @@ class ChatBubble extends StatelessWidget {
             : const TextSpan();
         Widget bodyText(String t, {TextStyle? style}) =>
             Text.rich(TextSpan(text: t, style: style ?? textStyle, children: [trailing]));
-        final hasTextBody = whisperGone || whisper || text.isNotEmpty;
+        final hasTextBody = whisperGone || text.isNotEmpty;
+        final hasImage = !whisperGone &&
+            mediaType == 'image' &&
+            (mediaUrl != null || localImage != null);
+        final hasAudio = !whisperGone &&
+            mediaType == 'audio' &&
+            (mediaUrl != null || pending);
+        // وقت الرسالة الصوتية في آخر نفس السطر فلا يزيد الحشو السفلي.
+        final audioInline = hasAudio && text.isEmpty;
+        final hideWhisper = whisper && !mine && !whisperRevealed;
 
         Widget bubble = Container(
           padding: bigEmoji
@@ -326,36 +370,63 @@ class ChatBubble extends StatelessWidget {
                             color: fg.withAlpha(170),
                             fontStyle: FontStyle.italic,
                             fontSize: cfg.dbl('chTextSize') - 1))
-                  else if (whisper) ...[
-                    Text(
-                      mine
-                          ? 'رسالة همس'
-                          : (whisperRevealed
-                              ? 'رسالة همس · اترك ليختفي'
-                              : 'رسالة همس · اضغط مطوّلاً لقراءتها'),
-                      style: TextStyle(color: fg.withAlpha(170), fontSize: 11),
-                    ),
-                    const SizedBox(height: 2),
-                    if (!mine && !whisperRevealed)
-                      ImageFiltered(
-                        imageFilter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                        child: bodyText(text),
-                      )
-                    else
-                      bodyText(text),
+                  else ...[
+                    if (whisper)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          mine
+                              ? 'رسالة همس'
+                              : (whisperRevealed
+                                  ? 'رسالة همس · اترك ليختفي'
+                                  : 'رسالة همس · اضغط مطوّلاً لعرضها'),
+                          style: TextStyle(
+                              color: fg.withAlpha(170), fontSize: 11),
+                        ),
+                      ),
+                    if (hasImage)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: text.isEmpty ? 0 : 6),
+                        child: hideWhisper
+                            ? ImageFiltered(
+                                imageFilter:
+                                    ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                                child: ChatImage(
+                                    url: mediaUrl ?? '', tappable: false),
+                              )
+                            : ChatImage(
+                                url: mediaUrl ?? '',
+                                bytes: localImage,
+                                loading: pending,
+                                tappable: !whisper && !pending,
+                              ),
+                      ),
+                    if (hasAudio)
+                      hideWhisper
+                          ? LockedVoice(
+                              secs: mediaSecs, fg: fg, trailing: metaRow())
+                          : VoiceBubble(
+                              url: mediaUrl ?? '',
+                              secs: mediaSecs,
+                              fg: fg,
+                              pending: pending,
+                              autoPlay: whisper && !mine,
+                              trailing: metaRow(),
+                            ),
+                    if (text.isNotEmpty)
+                      (whisper && !mine && !whisperRevealed)
+                          ? ImageFiltered(
+                              imageFilter:
+                                  ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                              child: bodyText(text),
+                            )
+                          : bodyText(text),
                   ],
-                  if (!whisper && mediaUrl != null && mediaType == 'image')
-                    Padding(
-                      padding: EdgeInsets.only(bottom: text.isEmpty ? 0 : 6),
-                      child: ChatImage(url: mediaUrl!),
-                    ),
-                  if (!whisper && mediaUrl != null && mediaType == 'audio')
-                    VoiceBubble(url: mediaUrl!, secs: mediaSecs, fg: fg),
-                  if (!whisper && text.isNotEmpty) bodyText(text),
-                  if (!hasTextBody && showMeta) const SizedBox(height: 16),
+                  if (!hasTextBody && !audioInline && showMeta)
+                    const SizedBox(height: 16),
                 ],
               ),
-              if (showMeta)
+              if (showMeta && !audioInline)
                 PositionedDirectional(end: 0, bottom: 0, child: metaRow()),
             ],
           ),
@@ -364,9 +435,13 @@ class ChatBubble extends StatelessWidget {
         if (bubbleKey != null) {
           bubble = RepaintBoundary(key: bubbleKey, child: bubble);
         }
-        if (onLongPressStart != null || onDoubleTap != null) {
+        if (onLongPressStart != null ||
+            onDoubleTap != null ||
+            onTap != null ||
+            readState == ChatReadState.failed) {
           bubble = GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTap: readState == ChatReadState.failed ? onRetry : onTap,
             onDoubleTap: onDoubleTap,
             onLongPressStart: onLongPressStart,
             onLongPressMoveUpdate: onLongPressMoveUpdate,
@@ -377,7 +452,7 @@ class ChatBubble extends StatelessWidget {
         }
         bubble = Padding(
           padding: EdgeInsets.symmetric(vertical: cfg.dbl('chBubbleGap')),
-          child: reactions.isEmpty
+          child: (reactions.isEmpty && !metaVisible)
               ? bubble
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -385,11 +460,18 @@ class ChatBubble extends StatelessWidget {
                       mine ? CrossAxisAlignment.start : CrossAxisAlignment.end,
                   children: [
                     bubble,
-                    Transform.translate(
-                      offset: const Offset(0, -6),
-                      child: _ReactionPill(
-                          reactions: reactions, mine: myReaction != null),
-                    ),
+                    if (reactions.isNotEmpty)
+                      Transform.translate(
+                        offset: const Offset(0, -6),
+                        child: _ReactionPill(
+                            reactions: reactions, mine: myReaction != null),
+                      ),
+                    // الوقت أسفل الرسالة عند الضغط عليها.
+                    if (metaVisible)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
+                        child: metaRow(full: true),
+                      ),
                   ],
                 ),
         );
@@ -799,7 +881,7 @@ class ChatInputBar extends StatelessWidget {
           );
         }
 
-        return Padding(
+        final row = Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
           child: Row(
             children: [
@@ -829,19 +911,6 @@ class ChatInputBar extends StatelessWidget {
                   onSubmitted: (_) => onSend(),
                 ),
               ),
-              if (onToggleWhisper != null)
-                IconButton(
-                  tooltip: whisper ? 'إلغاء وضع الهمس' : 'رسالة همس',
-                  onPressed: onToggleWhisper,
-                  icon: Icon(whisper
-                      ? Icons.visibility_off_rounded
-                      : Icons.visibility_off_outlined),
-                  color: whisper ? sendColor : cs.onSurface.withAlpha(140),
-                  style: whisper
-                      ? IconButton.styleFrom(
-                          backgroundColor: sendColor.withAlpha(30))
-                      : null,
-                ),
               if (onStartRecord != null)
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: controller,
@@ -854,58 +923,176 @@ class ChatInputBar extends StatelessWidget {
                           color: sendColor,
                         ),
                 ),
-              FlyingSendButton(
-                controller: controller,
-                onPressed: sending || !enabled ? null : onSend,
-                color: sendColor,
-                size: cfg.dbl('chSendIconSize'),
+              // زر الإرسال: الضغط يرسل، والضغط المطوّل أو شارة العين يشغّل الهمس
+              // (يشمل النص والصورة والصوت).
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  GestureDetector(
+                    onLongPress: onToggleWhisper == null
+                        ? null
+                        : () {
+                            HapticFeedback.mediumImpact();
+                            onToggleWhisper!();
+                          },
+                    child: FlyingSendButton(
+                      controller: controller,
+                      onPressed: sending || !enabled ? null : onSend,
+                      color: sendColor,
+                      size: cfg.dbl('chSendIconSize'),
+                    ),
+                  ),
+                  if (onToggleWhisper != null)
+                    PositionedDirectional(
+                      top: 0,
+                      start: 0,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onToggleWhisper,
+                        child: Padding(
+                          padding: const EdgeInsets.all(5),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            width: 17,
+                            height: 17,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: whisper ? sendColor : cs.surface,
+                              border: Border.all(
+                                  color: whisper
+                                      ? sendColor
+                                      : cs.onSurface.withAlpha(90),
+                                  width: 1),
+                            ),
+                            child: Icon(
+                              Icons.visibility_off_rounded,
+                              size: 11,
+                              color: whisper
+                                  ? readableOn(sendColor)
+                                  : cs.onSurface.withAlpha(150),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
+        );
+        if (!whisper) return row;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Row(
+                children: [
+                  Icon(Icons.visibility_off_rounded, size: 14, color: sendColor),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'وضع الهمس: ما ترسله (نص أو صورة أو صوت) يختفي بعد قراءته',
+                      style: TextStyle(
+                          fontSize: 12, color: cs.onSurface.withAlpha(170)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            row,
+          ],
         );
       });
 }
 
 /// صورة داخل فقاعة؛ الضغط يفتحها بحجم كامل.
 class ChatImage extends StatelessWidget {
-  const ChatImage({super.key, required this.url});
+  const ChatImage({
+    super.key,
+    required this.url,
+    this.bytes,
+    this.loading = false,
+    this.tappable = true,
+  });
 
   final String url;
 
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: () => Navigator.of(context, rootNavigator: true).push(
-          MaterialPageRoute(
-            builder: (_) => Scaffold(
+  /// صورة محلية أثناء الرفع (تُعرض فوراً قبل أن تصل للخادم).
+  final Uint8List? bytes;
+  final bool loading, tappable;
+
+  Widget _img({BoxFit? fit}) => bytes != null
+      ? Image.memory(bytes!, fit: fit)
+      : Image(image: CachedNetworkImageProvider(url),
+          fit: fit,
+          loadingBuilder: (_, child, p) => p == null
+              ? child
+              : const SizedBox(
+                  width: 160,
+                  height: 160,
+                  child: Center(child: CircularProgressIndicator())),
+          errorBuilder: (_, __, ___) => const SizedBox(
+              width: 160,
+              height: 100,
+              child: Center(child: Icon(Icons.broken_image_outlined))),
+        );
+
+  void _open(BuildContext context) =>
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            backgroundColor: Colors.black,
+            appBar: AppBar(
               backgroundColor: Colors.black,
-              appBar: AppBar(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
-              ),
-              body: Center(
-                child: InteractiveViewer(child: Image.network(url)),
-              ),
+              foregroundColor: Colors.white,
             ),
+            body: Center(child: InteractiveViewer(child: _img())),
           ),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 230, maxHeight: 280),
-            child: Image.network(
-              url,
-              fit: BoxFit.cover,
-              loadingBuilder: (_, child, p) => p == null
-                  ? child
-                  : const SizedBox(
-                      width: 160,
-                      height: 160,
-                      child: Center(child: CircularProgressIndicator())),
-              errorBuilder: (_, __, ___) => const SizedBox(
-                  width: 160,
-                  height: 100,
-                  child: Center(child: Icon(Icons.broken_image_outlined))),
-            ),
+      );
+
+  // الضغط على الصورة يُظهر الوقت (من الفقاعة)؛ زر التكبير يفتحها.
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 230, maxHeight: 280),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              _img(fit: BoxFit.cover),
+              if (loading)
+                Positioned.fill(
+                  child: Container(
+                    color: Colors.black38,
+                    child: const Center(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 3, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              if (tappable && !loading)
+                PositionedDirectional(
+                  top: 6,
+                  end: 6,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _open(context),
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: const BoxDecoration(
+                          shape: BoxShape.circle, color: Colors.black45),
+                      child: const Icon(Icons.open_in_full_rounded,
+                          size: 14, color: Colors.white),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       );
@@ -913,18 +1100,45 @@ class ChatImage extends StatelessWidget {
 
 /// مشغّل رسالة صوتية: تشغيل/إيقاف وشريط تقدّم ومدة.
 class VoiceBubble extends StatefulWidget {
-  const VoiceBubble({super.key, required this.url, this.secs, required this.fg});
+  const VoiceBubble({
+    super.key,
+    required this.url,
+    this.secs,
+    required this.fg,
+    this.pending = false,
+    this.autoPlay = false,
+    this.trailing,
+  });
 
   final String url;
   final int? secs;
   final Color fg;
+
+  /// قيد الرفع: مؤشر تحميل بدل زر التشغيل.
+  final bool pending;
+
+  /// يبدأ التشغيل فور ظهوره (همس يُسمع أثناء الضغط).
+  final bool autoPlay;
+
+  /// الوقت وعلامات القراءة في آخر السطر نفسه.
+  final Widget? trailing;
 
   @override
   State<VoiceBubble> createState() => _VoiceBubbleState();
 }
 
 class _VoiceBubbleState extends State<VoiceBubble> {
-  static const _bars = 20;
+  static const _bars = 16;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoPlay) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _toggle();
+      });
+    }
+  }
+
   AudioPlayer? _p;
   bool _playing = false;
   Duration _pos = Duration.zero;
@@ -955,6 +1169,7 @@ class _VoiceBubbleState extends State<VoiceBubble> {
   }
 
   Future<void> _toggle() async {
+    if (widget.pending || widget.url.isEmpty) return;
     try {
       final p = _p ??= _player();
       if (_playing) {
@@ -985,70 +1200,126 @@ class _VoiceBubbleState extends State<VoiceBubble> {
     final shown = _playing || _pos > Duration.zero
         ? _pos.inSeconds
         : (widget.secs ?? _dur?.inSeconds ?? 0);
-    return SizedBox(
-      width: 232,
-      child: Row(
-        children: [
-          InkWell(
-            onTap: _toggle,
-            customBorder: const CircleBorder(),
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                  shape: BoxShape.circle, color: widget.fg.withAlpha(40)),
-              child: Icon(
-                  _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  color: widget.fg),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SizedBox(
-              height: 26,
-              child: Row(
-                children: [
-                  for (var i = 0; i < _bars; i++)
-                    Expanded(
-                      child: Center(
-                        child: Container(
-                          height: 6.0 + ((widget.url.hashCode.abs() + i * 37) * (i + 3)) % 18,
-                          margin: const EdgeInsets.symmetric(horizontal: 1),
-                          decoration: BoxDecoration(
-                            color: widget.fg
-                                .withAlpha(i / _bars < progress ? 255 : 85),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+    return LayoutBuilder(
+      builder: (context, box) => SizedBox(
+        width: box.maxWidth.isFinite ? math.min(262.0, box.maxWidth) : 262,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            InkWell(
+              onTap: widget.pending ? null : _toggle,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle, color: widget.fg.withAlpha(40)),
+                child: widget.pending
+                    ? Padding(
+                        padding: const EdgeInsets.all(9),
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: widget.fg),
+                      )
+                    : Icon(
+                        _playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: widget.fg),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(ChatInputBar._mmss(shown),
-              style: TextStyle(color: widget.fg.withAlpha(200), fontSize: 12)),
-          const SizedBox(width: 6),
-          InkWell(
-            onTap: _cycleRate,
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(
-                color: widget.fg.withAlpha(36),
+            const SizedBox(width: 8),
+            Expanded(
+                child: _waveBars(widget.url, progress, widget.fg, _bars)),
+            const SizedBox(width: 8),
+            Text(ChatInputBar._mmss(shown),
+                style:
+                    TextStyle(color: widget.fg.withAlpha(200), fontSize: 12)),
+            if (_playing || _pos > Duration.zero) ...[
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: _cycleRate,
                 borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: widget.fg.withAlpha(36),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                      toArabicDigits(
+                          _rate == 1 ? '1×' : (_rate == 1.5 ? '1.5×' : '2×')),
+                      style: TextStyle(color: widget.fg, fontSize: 11)),
+                ),
               ),
-              child: Text(
-                  toArabicDigits(
-                      _rate == 1 ? '1×' : (_rate == 1.5 ? '1.5×' : '2×')),
-                  style: TextStyle(color: widget.fg, fontSize: 11)),
-            ),
-          ),
-        ],
+            ],
+            if (widget.trailing != null) ...[
+              const SizedBox(width: 8),
+              widget.trailing!,
+            ],
+          ],
+        ),
       ),
     );
   }
+}
+
+/// أعمدة الموجة (ثابتة الأطوال بحسب النص المصدر).
+Widget _waveBars(String seed, double progress, Color fg, int n) => SizedBox(
+      height: 26,
+      child: Row(
+        children: [
+          for (var i = 0; i < n; i++)
+            Expanded(
+              child: Center(
+                child: Container(
+                  height: 6.0 + ((seed.hashCode.abs() + i * 37) * (i + 3)) % 18,
+                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                  decoration: BoxDecoration(
+                    color: fg.withAlpha(i / n < progress ? 255 : 85),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+/// رسالة صوتية همس لم تُفتح بعد: قفل وموجة ثابتة حتى الضغط المطوّل.
+class LockedVoice extends StatelessWidget {
+  const LockedVoice({super.key, this.secs, required this.fg, this.trailing});
+
+  final int? secs;
+  final Color fg;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => SizedBox(
+          width: box.maxWidth.isFinite ? math.min(262.0, box.maxWidth) : 262,
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle, color: fg.withAlpha(40)),
+                child: Icon(Icons.lock_outline_rounded, color: fg, size: 18),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: _waveBars('lock', 0, fg, 16)),
+              const SizedBox(width: 8),
+              Text(ChatInputBar._mmss(secs ?? 0),
+                  style: TextStyle(color: fg.withAlpha(200), fontSize: 12)),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
+            ],
+          ),
+        ),
+      );
 }
 
 /// أيقونة زر «محادثة جديدة» بحسب اختيار الاستوديو.

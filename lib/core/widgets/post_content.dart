@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -149,8 +150,7 @@ class PostImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final aspect = imageAspect(ratio);
 
-    Widget image = Image.network(
-      url,
+    Widget image = Image(image: CachedNetworkImageProvider(url),
       width: double.infinity,
       height: aspect != null ? double.infinity : null,
       fit: BoxFit.cover,
@@ -196,7 +196,7 @@ void showImageViewer(BuildContext context, String url) {
             child: InteractiveViewer(
               minScale: 1,
               maxScale: 5,
-              child: Center(child: Image.network(url, fit: BoxFit.contain)),
+              child: Center(child: Image(image: CachedNetworkImageProvider(url), fit: BoxFit.contain)),
             ),
           ),
           PositionedDirectional(

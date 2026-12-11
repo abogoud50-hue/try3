@@ -112,6 +112,7 @@ class _FollowersListState extends ConsumerState<_FollowersList> {
         ref.watch(followingIdsProvider).valueOrNull ?? const <String>{};
 
     return async.when(
+ skipLoadingOnReload: true,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => Center(
         child: TextButton(

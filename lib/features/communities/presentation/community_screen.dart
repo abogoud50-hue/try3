@@ -115,6 +115,7 @@ class CommunityScreen extends ConsumerWidget {
               ),
             const SizedBox(height: 8),
             groups.when(
+ skipLoadingOnReload: true,
               loading: () => const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),
                 child: Center(child: CircularProgressIndicator()),

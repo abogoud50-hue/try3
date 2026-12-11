@@ -143,6 +143,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               child: ValueListenableBuilder<Set<String>>(
                 valueListenable: ChatArchive.ids,
                 builder: (context, archived, _) => conversations.when(
+ skipLoadingOnReload: true,
                   loading: () => const SkeletonList(),
                   error: (e, _) =>
                       const Center(child: Text('تعذّر تحميل المحادثات')),

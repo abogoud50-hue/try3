@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -220,37 +221,45 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
     if (!_canPublish) return;
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context);
     setState(() => _busy = true);
     try {
-      final repo = ref.read(socialRepositoryProvider);
-      String? url;
+      // التجهيز المحلي فقط (سريع)، ثم تُغلق الشاشة ويكمل الرفع في الخلفية.
+      Uint8List? bytes;
+      var mime = _mime;
       if (_image != null) {
         final identity = _imgOff == Offset.zero && _imgScale == 1;
-        final bytes =
+        bytes =
             identity ? _image! : await _bakeImage(MediaQuery.sizeOf(context));
-        url = await repo.uploadPostImage(
-            bytes, identity ? _mime : 'image/png');
+        mime = identity ? _mime : 'image/png';
       }
-      final hasText = _text.text.trim().isNotEmpty;
-      await repo.addStory(
-        _text.text.trim(),
-        imageUrl: url,
-        // الصورة وحدها تُرسل أيضاً بموضع كي تُعرض بنفس التخطيط
-        textDx: (hasText || _image != null) ? _ax : null,
-        textDy: (hasText || _image != null) ? _ay : null,
-        textScale: hasText ? _scale : null,
-        textFont: hasText ? _font : null,
-        textColor: hasText ? _textColor?.value : null,
-        // ignore: deprecated_member_use
-        bgColor: _blur && _image != null ? storyBlurBg : null,
-      );
-      ref.invalidate(storiesProvider);
+      final text = _text.text.trim();
+      final hasText = text.isNotEmpty;
+      final hasImage = _image != null;
+      final ax = _ax, ay = _ay, scale = _scale, font = _font;
+      final color = _textColor?.value;
+      // ignore: deprecated_member_use
+      final bg = _blur && hasImage ? storyBlurBg : null;
+
+      container.read(pendingStoryProvider.notifier).state =
+          PendingStory(image: bytes, text: text);
       navigator.pop();
-      messenger.showSnackBar(const SnackBar(content: Text('تمت إضافة قصتك')));
+      unawaited(_uploadStory(
+        container,
+        messenger,
+        bytes: bytes,
+        mime: mime,
+        text: text,
+        textDx: (hasText || hasImage) ? ax : null,
+        textDy: (hasText || hasImage) ? ay : null,
+        textScale: hasText ? scale : null,
+        textFont: hasText ? font : null,
+        textColor: hasText ? color : null,
+        bgColor: bg,
+      ));
     } catch (_) {
       if (mounted) setState(() => _busy = false);
-      messenger.showSnackBar(const SnackBar(
-          content: Text('تعذّر نشر القصة. تأكد من تشغيل update14.sql وupdate15.sql')));
+      messenger.showSnackBar(const SnackBar(content: Text('تعذّر تجهيز القصة')));
     }
   }
 
@@ -638,5 +647,48 @@ class _StoryComposerScreenState extends ConsumerState<StoryComposerScreen> {
         ],
       ),
     );
+  }
+}
+
+/// يرفع القصة بعد إغلاق الشاشة؛ المؤشر في دائرة «قصتك» يدلّ على التقدّم.
+Future<void> _uploadStory(
+  ProviderContainer c,
+  ScaffoldMessengerState messenger, {
+  Uint8List? bytes,
+  required String mime,
+  required String text,
+  double? textDx,
+  double? textDy,
+  double? textScale,
+  String? textFont,
+  int? textColor,
+  int? bgColor,
+}) async {
+  try {
+    final repo = c.read(socialRepositoryProvider);
+    String? url;
+    if (bytes != null) url = await repo.uploadPostImage(bytes, mime);
+    await repo.addStory(
+      text,
+      imageUrl: url,
+      textDx: textDx,
+      textDy: textDy,
+      textScale: textScale,
+      textFont: textFont,
+      textColor: textColor,
+      bgColor: bgColor,
+    );
+    c.invalidate(storiesProvider);
+    // نبقي المؤشر حتى تصل القصة الجديدة إلى القائمة.
+    try {
+      await c.read(storiesProvider.future);
+    } catch (_) {}
+    c.read(pendingStoryProvider.notifier).state = null;
+    messenger.showSnackBar(const SnackBar(content: Text('تمت إضافة قصتك')));
+  } catch (_) {
+    c.read(pendingStoryProvider.notifier).state = null;
+    messenger.showSnackBar(const SnackBar(
+        content:
+            Text('تعذّر نشر القصة. تأكد من الاتصال وتشغيل update14.sql وupdate15.sql')));
   }
 }

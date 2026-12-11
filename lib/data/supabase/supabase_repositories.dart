@@ -575,7 +575,7 @@ class SupabaseSocialRepository implements SocialRepository {
 
   @override
   Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
-      {required String type, int? secs, String? replyTo}) async {
+      {required String type, int? secs, String? replyTo, bool whisper = false}) async {
     final me = _myId;
     if (me == null) throw Exception('not signed in');
     final ext = switch (mimeType) {
@@ -601,6 +601,7 @@ class SupabaseSocialRepository implements SocialRepository {
       'media_type': type,
       if (secs != null) 'media_secs': secs,
       if (replyTo != null) 'reply_to': replyTo,
+      if (whisper) 'whisper': true,
     });
   }
 

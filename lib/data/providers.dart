@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/supabase_config.dart';
@@ -55,7 +57,7 @@ final communityRepositoryProvider = Provider<CommunityRepository>((ref) {
 });
 
 /// مجموعات مجتمع معيّن.
-final communityGroupsProvider = FutureProvider.autoDispose
+final communityGroupsProvider = FutureProvider
     .family<List<CommunityGroup>, String>(
   (ref, communityId) =>
       ref.watch(communityRepositoryProvider).groups(communityId),
@@ -106,7 +108,7 @@ final suggestedUsersProvider = FutureProvider<List<AppUser>>((ref) {
 });
 
 /// الاستكشاف: مستخدمو التطبيق بترتيب عشوائي في كل تحميل.
-final explorePeopleProvider = FutureProvider.autoDispose<List<AppUser>>((ref) async {
+final explorePeopleProvider = FutureProvider<List<AppUser>>((ref) async {
   ref.watch(currentUserProvider);
   final list = [...await ref.watch(userRepositoryProvider).suggestedUsers()];
   list.shuffle();
@@ -115,7 +117,7 @@ final explorePeopleProvider = FutureProvider.autoDispose<List<AppUser>>((ref) as
 
 /// الاستكشاف: المجتمعات المتاحة.
 final exploreCommunitiesProvider =
-    FutureProvider.autoDispose<List<Community>>((ref) {
+    FutureProvider<List<Community>>((ref) {
   ref.watch(currentUserProvider);
   return ref.watch(searchRepositoryProvider).allCommunities();
 });
@@ -135,6 +137,16 @@ final notificationsProvider = FutureProvider<List<AppNotification>>(
 final followingIdsProvider = FutureProvider<Set<String>>(
   (ref) => ref.watch(socialRepositoryProvider).followingIds(),
 );
+
+/// قصة قيد الرفع: تظهر فوراً في دائرة «قصتك» مع مؤشر تحميل.
+class PendingStory {
+  const PendingStory({this.image, this.text = ''});
+
+  final Uint8List? image;
+  final String text;
+}
+
+final pendingStoryProvider = StateProvider<PendingStory?>((ref) => null);
 
 final storiesProvider = FutureProvider<List<StoryGroup>>(
   (ref) => ref.watch(socialRepositoryProvider).stories(),

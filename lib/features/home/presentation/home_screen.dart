@@ -88,6 +88,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SliverToBoxAdapter(child: ComposerCard()),
             const SliverToBoxAdapter(child: StoriesRow()),
             feed.when(
+ skipLoadingOnReload: true,
               loading: () => const SliverToBoxAdapter(
                 child: PostSkeletonList(),
               ),

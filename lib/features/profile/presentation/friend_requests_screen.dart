@@ -48,6 +48,7 @@ class FriendRequestsList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(incomingRequestsProvider);
     return async.when(
+ skipLoadingOnReload: true,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => Center(
         child: TextButton(

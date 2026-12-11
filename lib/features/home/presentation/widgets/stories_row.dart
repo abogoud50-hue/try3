@@ -31,6 +31,7 @@ class StoriesRow extends ConsumerWidget {
 
   Widget _body(BuildContext context, WidgetRef ref) {
     final me = ref.watch(currentUserProvider);
+    final pending = ref.watch(pendingStoryProvider);
     final groups =
         ref.watch(storiesProvider).valueOrNull ?? const <StoryGroup>[];
     StoryGroup? mine;
@@ -60,8 +61,11 @@ class StoriesRow extends ConsumerWidget {
               label: 'قصتك',
               user: me,
               isOwn: true,
-              hasStory: mine != null,
-              onTap: () => mine == null
+              hasStory: mine != null || pending != null,
+              pending: pending,
+              onTap: () => pending != null
+                  ? null
+                  : mine == null
                   ? showStoryComposer(context)
                   : openStories(context, ref, ordered, 0),
               // ضغط مزدوج: قائمة حول دائرة القصة. ضغط مطوّل + سحب + إفلات:
@@ -145,8 +149,11 @@ class _StoryBubble extends StatefulWidget {
     this.hasStory = false,
     this.seen = false,
     this.menuItems,
+    this.pending,
   });
 
+  /// قصة قيد الرفع (تظهر بمؤشر تحميل).
+  final PendingStory? pending;
   final String label;
   final AppUser user;
   final VoidCallback onTap;
@@ -190,8 +197,9 @@ class _StoryBubbleState extends State<_StoryBubble>
         isOwn: widget.isOwn,
         hasStory: widget.hasStory,
         seen: widget.seen,
-        showPlus: showPlus,
+        showPlus: showPlus && widget.pending == null,
         spin: _spin,
+        pending: widget.pending,
       );
 
   void _openMenu({bool drag = false}) {
@@ -338,8 +346,10 @@ class _StoryCircle extends StatelessWidget {
     required this.seen,
     required this.showPlus,
     required this.spin,
+    this.pending,
   });
 
+  final PendingStory? pending;
   final Animation<double> spin;
 
   final AppUser user;
@@ -384,7 +394,30 @@ class _StoryCircle extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             decoration:
                 BoxDecoration(shape: BoxShape.circle, color: background),
-            child: UserAvatar(user: user, radius: 24),
+            child: pending == null
+                ? UserAvatar(user: user, radius: 24)
+                : Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      pending!.image != null
+                          ? CircleAvatar(
+                              radius: 24,
+                              backgroundImage: MemoryImage(pending!.image!))
+                          : UserAvatar(user: user, radius: 24),
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: const BoxDecoration(
+                            shape: BoxShape.circle, color: Colors.black38),
+                      ),
+                      const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.5, color: Colors.white),
+                      ),
+                    ],
+                  ),
           ),
         ),
         if (showPlus)

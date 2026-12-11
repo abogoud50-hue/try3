@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -397,8 +398,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(dsL),
-                  child: Image.network(
-                    s.imageUrl!,
+                  child: Image(image: CachedNetworkImageProvider(s.imageUrl!),
                     fit: BoxFit.contain,
                     width: double.infinity,
                     errorBuilder: (_, __, ___) => const AppIcon(
@@ -762,7 +762,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
         children: [
           // خلفية ضبابية اختيارية (bg_color == storyBlurBg)
           if (s.bgColor == storyBlurBg && s.hasImage)
-            Positioned.fill(child: storyBlur(NetworkImage(s.imageUrl!), theme)),
+            Positioned.fill(child: storyBlur(CachedNetworkImageProvider(s.imageUrl!), theme)),
           // المحتوى + اللمس
           Positioned.fill(
             child: GestureDetector(
@@ -787,8 +787,7 @@ class _GroupPageState extends ConsumerState<_GroupPage>
                           Flexible(
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(dsL),
-                              child: Image.network(
-                                s.imageUrl!,
+                              child: Image(image: CachedNetworkImageProvider(s.imageUrl!),
                                 fit: BoxFit.contain,
                                 errorBuilder: (_, __, ___) => const AppIcon(
                                     Icons.broken_image_outlined,

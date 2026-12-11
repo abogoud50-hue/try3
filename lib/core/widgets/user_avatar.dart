@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -48,8 +49,7 @@ class UserAvatar extends StatelessWidget {
       width: size,
       height: size,
       child: ClipOval(
-        child: Image.network(
-          url,
+        child: Image(image: CachedNetworkImageProvider(url),
           width: size,
           height: size,
           fit: BoxFit.cover,

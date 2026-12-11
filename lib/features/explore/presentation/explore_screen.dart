@@ -335,6 +335,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   List<Widget> _peopleSlivers(
       AsyncValue<List<AppUser>> people, Set<String> following) {
     return people.when(
+ skipLoadingOnReload: true,
       loading: () => [_loading()],
       error: (e, _) => [_empty('تعذّر تحميل الأشخاص')],
       data: (list) => list.isEmpty
@@ -350,6 +351,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
 
   List<Widget> _communitySlivers(AsyncValue<List<Community>> communities) {
     return communities.when(
+ skipLoadingOnReload: true,
       loading: () => [_loading()],
       error: (e, _) => [_empty('تعذّر تحميل المجتمعات')],
       data: (list) => list.isEmpty

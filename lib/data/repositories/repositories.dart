@@ -109,7 +109,7 @@ abstract class SocialRepository {
   Future<String?> chatTheme(String otherId);
   Future<void> setChatTheme(String otherId, String theme);
   Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
-      {required String type, int? secs, String? replyTo});
+      {required String type, int? secs, String? replyTo, bool whisper = false});
   Future<void> editMessage(String id, String text);
   Future<void> deleteMessage(String id);
   Future<void> markThreadRead(String otherId);
@@ -230,7 +230,7 @@ class NoopSocialRepository implements SocialRepository {
   Future<void> setChatTheme(String otherId, String theme) async {}
   @override
   Future<void> sendMedia(String toId, Uint8List bytes, String mimeType,
-      {required String type, int? secs, String? replyTo}) async {}
+      {required String type, int? secs, String? replyTo, bool whisper = false}) async {}
   @override
   Future<void> editMessage(String id, String text) async {}
   @override

@@ -79,6 +79,7 @@ class _GroupThreadScreenState extends ConsumerState<GroupThreadScreen> {
                 inThread: true,
               ),
               ...replies.when(
+ skipLoadingOnReload: true,
                 loading: () => const [
                   Center(child: CircularProgressIndicator()),
                 ],

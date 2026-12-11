@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/config/features.dart';
 import 'dart:typed_data';
 
@@ -348,7 +349,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (_cover != null) return Image.memory(_cover!, fit: BoxFit.cover);
     final url = orig.coverUrl;
     if (_removeCover || url == null) return fallback;
-    return Image.network(url,
+    return Image(image: CachedNetworkImageProvider(url),
         fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback);
   }
 

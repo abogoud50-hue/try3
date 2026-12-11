@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -30,8 +31,7 @@ class ProfileCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final u = url;
     if (u == null || u.isEmpty) return const ProfileCoverPlaceholder();
-    return Image.network(
-      u,
+    return Image(image: CachedNetworkImageProvider(u),
       fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => const ProfileCoverPlaceholder(),
       loadingBuilder: (_, child, progress) => progress == null
@@ -907,8 +907,7 @@ class ProfileImagesGrid extends StatelessWidget {
           child: SizedBox(
             width: w,
             height: h,
-            child: Image.network(
-              url,
+            child: Image(image: CachedNetworkImageProvider(url),
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => ColoredBox(
                 color: context.hairline,

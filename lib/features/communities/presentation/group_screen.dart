@@ -135,6 +135,7 @@ class GroupScreen extends ConsumerWidget {
               _message(context, 'هذه مجموعة خاصة، منشوراتها تظهر للأعضاء فقط')
             else
               ref.watch(groupPostsProvider(g.id)).when(
+ skipLoadingOnReload: true,
                     loading: () => const Padding(
                       padding: EdgeInsets.all(32),
                       child: Center(child: CircularProgressIndicator()),

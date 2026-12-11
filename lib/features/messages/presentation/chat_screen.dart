@@ -29,6 +29,40 @@ import 'chat_archive.dart';
 import 'chat_theme.dart';
 import 'chat_widgets.dart';
 
+/// رسالة قيد الإرسال: تظهر فوراً بمؤشر تحميل ثم تُستبدل بالرسالة الحقيقية.
+class _Pend {
+  _Pend(this.id, this.kind,
+      {this.text = '',
+      this.bytes,
+      this.mime = '',
+      this.secs,
+      this.replyTo,
+      this.whisper = false});
+
+  final String id;
+
+  /// text | image | audio
+  final String kind;
+  final String text, mime;
+  final Uint8List? bytes;
+  final int? secs;
+  final String? replyTo;
+  final bool whisper;
+  final DateTime createdAt = DateTime.now();
+  bool failed = false;
+
+  ChatMessage toMessage() => ChatMessage(
+        id: id,
+        mine: true,
+        text: text,
+        createdAt: createdAt,
+        replyToId: replyTo,
+        mediaType: kind == 'text' ? null : kind,
+        mediaSecs: secs,
+        whisper: whisper,
+      );
+}
+
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.user});
 
@@ -53,6 +87,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   List<ChatMessage> _msgs = const [];
   bool _loading = true;
   bool _sending = false;
+  final List<_Pend> _pend = [];
+  int _pendSeq = 0;
+
+  List<ChatMessage> get _all => [..._msgs, for (final p in _pend) p.toMessage()];
+  _Pend? _pendOf(String id) {
+    for (final p in _pend) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
   RealtimeChannel? _channel;
   RealtimeChannel? _typing;
   Timer? _typingTimer;
@@ -75,6 +119,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Map<String, List<MessageReaction>> _reacts = const {};
   RealtimeChannel? _reactCh;
   String? _flash;
+  String? _timeFor; // الرسالة التي ظهر وقتها بالضغط
   static const _reactionIds = ['heart', 'laugh', 'wow', 'sad', 'angry'];
 
   void _subscribeTyping(String me) {
@@ -404,64 +449,70 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
+  void _sendSound() {
+    final c = AppStudio.config.value;
+    if (c.flag('msgSoundOn')) {
+      AppSounds.play(c.str('msgSendSound'), volume: c.dbl('msgVolume'));
+    }
+  }
+
+  /// تظهر الرسالة في المحادثة فوراً بمؤشر تحميل، ويكمل الإرسال في الخلفية.
+  void _enqueue(_Pend p) {
+    setState(() {
+      _pend.add(p);
+      _replyTo = null;
+      _whisper = false;
+    });
+    _toBottom();
+    _sendSound();
+    unawaited(_deliver(p));
+  }
+
+  Future<void> _deliver(_Pend p) async {
+    if (mounted) setState(() => p.failed = false);
+    try {
+      final repo = ref.read(socialRepositoryProvider);
+      if (p.kind == 'text') {
+        await repo.sendMessage(widget.user.id, p.text,
+            replyTo: p.replyTo, whisper: p.whisper);
+      } else {
+        await repo.sendMedia(widget.user.id, p.bytes!, p.mime,
+            type: p.kind,
+            secs: p.secs,
+            replyTo: p.replyTo,
+            whisper: p.whisper);
+      }
+      await _load();
+      if (!mounted) return;
+      setState(() => _pend.remove(p));
+      ref.invalidate(conversationsProvider);
+    } catch (_) {
+      if (mounted) setState(() => p.failed = true);
+    }
+  }
+
   Future<void> _send() async {
     final text = _ctrl.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty) return;
     final editing = _editing;
     if (editing != null) {
+      if (_sending) return;
       await _saveEdit(editing, text);
       return;
     }
-    setState(() => _sending = true);
-    try {
-      await ref
-          .read(socialRepositoryProvider)
-          .sendMessage(widget.user.id, text,
-              replyTo: _replyTo?.id, whisper: _whisper);
-      final c = AppStudio.config.value;
-      if (c.flag('msgSoundOn')) {
-        AppSounds.play(c.str('msgSendSound'), volume: c.dbl('msgVolume'));
-      }
-      _ctrl.clear();
-      if (mounted) {
-        setState(() {
-          _replyTo = null;
-          _whisper = false;
-        });
-      }
-      await _load();
-      if (mounted) ref.invalidate(conversationsProvider);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذّر إرسال الرسالة')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+    _ctrl.clear();
+    _enqueue(_Pend('p${_pendSeq++}', 'text',
+        text: text, replyTo: _replyTo?.id, whisper: _whisper));
   }
 
   Future<void> _sendMedia(Uint8List bytes, String mime, String type,
       {int? secs}) async {
-    if (_sending) return;
-    setState(() => _sending = true);
-    try {
-      await ref.read(socialRepositoryProvider).sendMedia(
-          widget.user.id, bytes, mime,
-          type: type, secs: secs, replyTo: _replyTo?.id);
-      final c = AppStudio.config.value;
-      if (c.flag('msgSoundOn')) {
-        AppSounds.play(c.str('msgSendSound'), volume: c.dbl('msgVolume'));
-      }
-      if (mounted) setState(() => _replyTo = null);
-      await _load();
-      if (mounted) ref.invalidate(conversationsProvider);
-    } catch (_) {
-      _toast('تعذّر الإرسال. تأكد من تشغيل update31.sql');
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+    _enqueue(_Pend('p${_pendSeq++}', type,
+        bytes: bytes,
+        mime: mime,
+        secs: secs,
+        replyTo: _replyTo?.id,
+        whisper: _whisper));
   }
 
   Future<void> _pickImage() async {
@@ -861,18 +912,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           Expanded(
             child: _loading
                 ? const SkeletonList()
-                : _msgs.isEmpty
+                : _all.isEmpty
                     ? chatHint(context, cfg.str('chEmptyText'))
                     : ListView.builder(
                         controller: _scroll,
                         padding: EdgeInsets.all(pad),
-                        itemCount: _msgs.length,
+                        itemCount: _all.length,
                         itemBuilder: (context, i) {
-                          final m = _msgs[i];
+                          final all = _all;
+                          final m = all[i];
+                          final pend = _pendOf(m.id);
+                          final isPend = pend != null;
                           final myId = ref.read(currentUserProvider).id;
                           final rs = _reacts[m.id] ?? const <MessageReaction>[];
                           final newDay = i == 0 ||
-                              _dayLabel(_msgs[i - 1].createdAt) !=
+                              _dayLabel(all[i - 1].createdAt) !=
                                   _dayLabel(m.createdAt);
                           // الصورة تظهر مع كل رسالة، لي وللطرف الآخر.
                           final bubble = ChatBubble(
@@ -882,16 +936,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             quote: _quoteFor(m),
                             readState: !m.mine
                                 ? ChatReadState.none
-                                : (m.isRead
+                                : pend != null
+                                    ? (pend.failed
+                                        ? ChatReadState.failed
+                                        : ChatReadState.sending)
+                                    : (m.isRead
                                     ? ChatReadState.read
                                     : ChatReadState.sent),
                             avatar: UserAvatar(
                                 user: m.mine ? me : widget.user,
                                 radius: 14,
                                 openProfile: true),
-                            onReply: m.whisper ? null : () => _startReply(m),
+                            onReply: (m.whisper || isPend) ? null : () => _startReply(m),
                             edited: m.editedAt != null,
                             mediaUrl: m.mediaUrl,
+                            localImage: pend != null && pend.kind == 'image' ? pend.bytes : null,
+                            pending: pend != null && !pend.failed,
+                            onRetry: pend != null ? () => _deliver(pend) : null,
                             mediaType: m.mediaType,
                             mediaSecs: m.mediaSecs,
                             reactions: [for (final r in rs) r.reaction],
@@ -899,11 +960,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 .where((r) => r.userId == myId)
                                 .map((r) => r.reaction)
                                 .firstOrNull,
-                            onDoubleTap: m.whisper ? null : () => _react(m, 'heart'),
+                            onDoubleTap: (m.whisper || isPend) ? null : () => _react(m, 'heart'),
                             onQuoteTap: m.replyToId == null
                                 ? null
                                 : () => _jumpTo(m.replyToId),
                             highlight: _flash == m.id,
+                            metaVisible: _timeFor == m.id,
+                            onTap: () => setState(
+                                () => _timeFor = _timeFor == m.id ? null : m.id),
                             whisper: m.whisper,
                             whisperGone: m.whisperGone,
                             whisperRevealed: _revealed == m.id,
@@ -914,6 +978,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 th.isDefault ? null : th.otherFg(dark),
                             bubbleKey: _tileKey(m.id),
                             onLongPressStart: (d) {
+                              if (isPend) return;
                               if (m.whisper && !m.mine && !m.whisperGone) {
                                 HapticFeedback.selectionClick();
                                 setState(() => _revealed = m.id);
@@ -928,6 +993,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               _opt?.move(d.globalPosition);
                             },
                             onLongPressEnd: (d) {
+                              if (isPend) return;
                               if (_revealed == m.id) {
                                 _endWhisper(m);
                                 return;

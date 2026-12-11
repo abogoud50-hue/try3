@@ -15,6 +15,11 @@ Future<void> main() async {
   await AppStudio.init();
   await ThemeController.init();
   _registerFontLicense();
+  // ذاكرة الصور: ٤٠٠ ميجا و٢٠٠٠ صورة (الافتراضي ١٠٠ ميجا و١٠٠٠).
+  WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache
+    ..maximumSizeBytes = 400 << 20
+    ..maximumSize = 2000;
   runApp(const ProviderScope(child: SocialApp()));
 }
 
