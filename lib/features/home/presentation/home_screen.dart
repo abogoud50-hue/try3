@@ -195,6 +195,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 context.push(AppRoutes.bawh);
               },
             ),
+            ListTile(
+              leading: const Icon(Icons.send_rounded),
+              title: const Text('مرسال'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                context.push(AppRoutes.mursal);
+              },
+            ),
             const SizedBox(height: 8),
           ],
         ),

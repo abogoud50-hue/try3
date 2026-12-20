@@ -6,6 +6,7 @@ import '../config/supabase_config.dart';
 import '../../data/models/app_user.dart';
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/bawh/presentation/bawh_screen.dart';
+import '../../features/mursal/presentation/mursal_screen.dart';
 import '../../features/messages/presentation/chat_screen.dart';
 
 import '../../features/explore/presentation/explore_screen.dart';
@@ -46,6 +47,7 @@ class AppRoutes {
   static const chat = '/chat';
   static const post = '/p';
   static const bawh = '/bawh';
+  static const mursal = '/mursal';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -91,6 +93,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.bawh,
         builder: (context, state) => const BawhScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.mursal,
+        builder: (context, state) => const MursalScreen(),
       ),
       GoRoute(
         path: AppRoutes.notifications,

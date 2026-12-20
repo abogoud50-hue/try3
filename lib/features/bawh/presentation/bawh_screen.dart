@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/services/push_service.dart';
 import '../../../core/theme/theme_x.dart';
+import '../../../core/widgets/platform_drawer.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/providers.dart';
@@ -169,6 +170,7 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
     final cs = context.colors;
     return Scaffold(
       appBar: AppBar(title: const Text('بوح')),
+      drawer: const PlatformDrawer(current: AppPlatform.bawh),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
