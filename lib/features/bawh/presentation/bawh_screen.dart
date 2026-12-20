@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:go_router/go_router.dart';
 
+import '../../../app_studio.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/elastic_nav.dart';
@@ -481,14 +482,19 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            BawhLogo(size: 32),
-            SizedBox(width: 10),
-            Text('بوح'),
-          ],
+        // نفس تنسيق شريط نديم: الشعار والاسم بنفس الحجم، وتحت «بوح» اسم NADIM.
+        leading: Builder(
+          builder: (ctx) => IconButton(
+            tooltip: 'القائمة',
+            icon: const Icon(Icons.menu_rounded),
+            onPressed: () => Scaffold.of(ctx).openDrawer(),
+          ),
         ),
+        leadingWidth: 48,
+        titleSpacing: 4,
+        toolbarHeight: AppLogo.barHeight(AppStudio.config.value),
+        title: const BawhLogo(
+            size: AppLogo.barSize, showWordmark: true, studio: true),
       ),
       drawer: const PlatformDrawer(current: AppPlatform.bawh),
       body: IndexedStack(

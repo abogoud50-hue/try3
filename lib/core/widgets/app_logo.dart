@@ -7,24 +7,28 @@ import '../../app_studio.dart';
 import '../theme/app_fonts.dart';
 import 'logo_data.dart';
 
-/// الشعاران مفكوكا الترميز مرة واحدة ومحفوظان في الذاكرة: لا شبكة ولا أصول.
+/// الشعارات مفكوكة الترميز مرة واحدة ومحفوظة في الذاكرة: لا شبكة ولا أصول.
 class AppLogos {
   AppLogos._();
 
-  static final Uint8List nadimBytes = base64Decode(kNadimLogoB64);
-  static final Uint8List bawhBytes = base64Decode(kBawhLogoB64);
+  static final MemoryImage nadim = MemoryImage(base64Decode(kNadimLogoB64));
+  static final MemoryImage bawh = MemoryImage(base64Decode(kBawhLogoB64));
 
-  static final MemoryImage nadim = MemoryImage(nadimBytes);
-  static final MemoryImage bawh = MemoryImage(bawhBytes);
+  /// الشكل وحده بلا خلفية (يُلوَّن وقت العرض).
+  static final MemoryImage nadimGlyph =
+      MemoryImage(base64Decode(kNadimGlyphB64));
+  static final MemoryImage bawhGlyph =
+      MemoryImage(base64Decode(kBawhGlyphB64));
 
   static bool _done = false;
 
-  /// يفك ترميز الشعارين مسبقاً عند الإقلاع ليظهرا في أول إطار.
+  /// يفك ترميز الشعارات مسبقاً عند الإقلاع ليظهر كل شيء في أول إطار.
   static void precache(BuildContext context) {
     if (_done) return;
     _done = true;
-    precacheImage(nadim, context);
-    precacheImage(bawh, context);
+    for (final i in [nadim, bawh, nadimGlyph, bawhGlyph]) {
+      precacheImage(i, context);
+    }
   }
 }
 
@@ -40,14 +44,14 @@ class AppLogo extends StatelessWidget {
     this.useDx = true,
   });
 
-  /// حجم الشعار الموحّد في الشريط العلوي (الرئيسية والاستكشاف والرسائل).
+  /// حجم الشعار الموحّد في الشريط العلوي (الرئيسية والاستكشاف والرسائل وبوح).
   static const double barSize = 38;
 
   /// المسافة الثابتة بين الشعار والاسم (لا تتأثر بإزاحات الاستوديو).
-  static const double wordmarkGap = 10;
+  static const double wordmarkGap = 8;
 
   /// ارتفاع الشريط العلوي: يكبر مع تكبير الشعار من الاستوديو، ومشترك بين
-  /// الصفحات الثلاث لتبقى أيقونة نديم بنفس الحجم والارتفاع عند التنقل.
+  /// الصفحات لتبقى أيقونة نديم بنفس الحجم والارتفاع عند التنقل.
   static double barHeight(AppCfg cfg) {
     final h = barSize * cfg.dbl('logoScale') + 26;
     return h > 64 ? h : 64;
@@ -59,8 +63,7 @@ class AppLogo extends StatelessWidget {
   /// نسخة للاستخدام فوق الخلفيات الملوّنة (يصير نص الاسم أبيض).
   final bool light;
 
-  /// يطبّق حجم/موضع الشعار من الاستوديو. القائمة الجانبية تعطّله فيبقى
-  /// شعارها ثابتاً ولا يتأثر بإعدادات الواجهة.
+  /// يطبّق حجم/موضع الشعار من الاستوديو.
   final bool studio;
 
   /// يطبّق الإزاحة الأفقية من الاستوديو (تُعطَّل حيث الشعار في الزاوية).
@@ -69,10 +72,82 @@ class AppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
         valueListenable: AppStudio.config,
-        builder: (context, cfg, _) => _build(context, cfg),
+        builder: (context, cfg, _) => LogoLockup(
+          cfg: cfg,
+          image: AppLogos.nadim,
+          title: cfg.appName,
+          subtitle: cfg.appNameEn,
+          size: size,
+          showWordmark: showWordmark,
+          light: light,
+          studio: studio,
+          useDx: useDx,
+        ),
       );
+}
 
-  Widget _build(BuildContext context, AppCfg cfg) {
+/// شعار منصة بوح (القلب وصدى الصوت). مع الاسم يظهر بنفس تنسيق شعار نديم:
+/// «بوح» وتحته «NADIM».
+class BawhLogo extends StatelessWidget {
+  const BawhLogo({
+    super.key,
+    this.size = 32,
+    this.showWordmark = false,
+    this.studio = false,
+    this.useDx = true,
+  });
+
+  final double size;
+  final bool showWordmark;
+  final bool studio;
+  final bool useDx;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!showWordmark) return LogoMark(image: AppLogos.bawh, size: size);
+    return ValueListenableBuilder<AppCfg>(
+      valueListenable: AppStudio.config,
+      builder: (context, cfg, _) => LogoLockup(
+        cfg: cfg,
+        image: AppLogos.bawh,
+        title: 'بوح',
+        subtitle: cfg.appNameEn,
+        size: size,
+        showWordmark: true,
+        studio: studio,
+        useDx: useDx,
+      ),
+    );
+  }
+}
+
+/// الشعار + الاسم (عربي كبير وتحته الاسم اللاتيني) بمسافة ثابتة بينهما.
+class LogoLockup extends StatelessWidget {
+  const LogoLockup({
+    super.key,
+    required this.cfg,
+    required this.image,
+    required this.title,
+    required this.subtitle,
+    required this.size,
+    this.showWordmark = true,
+    this.light = false,
+    this.studio = true,
+    this.useDx = true,
+  });
+
+  final AppCfg cfg;
+  final MemoryImage image;
+  final String title;
+  final String subtitle;
+  final double size;
+  final bool showWordmark;
+  final bool light;
+  final bool studio;
+  final bool useDx;
+
+  @override
+  Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     final custom = cfg.flag('logoCustomColors') && !light;
@@ -90,27 +165,26 @@ class AppLogo extends StatelessWidget {
     final nameScale = cfg.dbl('logoNameScale');
     final nameFont = cfg.str('logoNameFont');
 
-    final mark = LogoMark(image: AppLogos.nadim, size: sz);
+    final mark = LogoMark(image: image, size: sz);
     final offset = studio
         ? Offset(useDx ? cfg.dbl('logoDx') : 0, cfg.dbl('logoDy'))
         : Offset.zero;
 
     if (!showWordmark) return Transform.translate(offset: offset, child: mark);
 
-    // الشعار والاسم يتحركان معاً بمسافة ثابتة بينهما.
     return Transform.translate(
       offset: offset,
       child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        mark,
-        const SizedBox(width: wordmarkGap),
-        Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          mark,
+          const SizedBox(width: AppLogo.wordmarkGap),
+          Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                cfg.appName,
+                title,
                 style: AppFonts.style(
                   nameFont,
                   TextStyle(
@@ -122,7 +196,7 @@ class AppLogo extends StatelessWidget {
                 ),
               ),
               Text(
-                cfg.appNameEn,
+                subtitle,
                 style: AppFonts.style(
                   nameFont,
                   TextStyle(
@@ -136,21 +210,10 @@ class AppLogo extends StatelessWidget {
               ),
             ],
           ),
-      ],
+        ],
       ),
     );
   }
-}
-
-/// شعار منصة بوح (القلب وصدى الصوت).
-class BawhLogo extends StatelessWidget {
-  const BawhLogo({super.key, this.size = 32});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) =>
-      LogoMark(image: AppLogos.bawh, size: size);
 }
 
 /// صورة الشعار من الذاكرة: بلا انتظار، وتُفكّ بدقة الشاشة فقط.
@@ -168,6 +231,31 @@ class LogoMark extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      gaplessPlayback: true,
+      isAntiAlias: true,
+    );
+  }
+}
+
+/// شكل الشعار بلا خلفية: أسود في الوضع الفاتح وأبيض في الداكن.
+class LogoGlyph extends StatelessWidget {
+  const LogoGlyph({super.key, required this.image, required this.size});
+
+  final MemoryImage image;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return Image(
+      image: ResizeImage(image, width: px > 160 ? 160 : px),
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      color: dark ? Colors.white : Colors.black,
+      colorBlendMode: BlendMode.srcIn,
       filterQuality: FilterQuality.high,
       gaplessPlayback: true,
       isAntiAlias: true,

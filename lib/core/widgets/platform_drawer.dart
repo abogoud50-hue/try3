@@ -10,7 +10,7 @@ import 'app_logo.dart';
 import 'user_avatar.dart';
 
 /// حجم شعاري نديم وبوح في القائمة الجانبية (واحد للاثنين).
-const double kDrawerLogoSize = 28;
+const double kDrawerLogoSize = 22;
 
 /// منصات القائمة الجانبية.
 enum AppPlatform { nadim, mursal, bawh }
@@ -129,13 +129,22 @@ class PlatformDrawer extends ConsumerWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-              child: Text(
-                '${AppConstants.appNameEn} · v${AppConstants.version}',
-                maxLines: 1,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: context.textStyles.labelSmall
-                    ?.copyWith(color: context.muted),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      '${AppConstants.appNameEn} · v${AppConstants.version}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textStyles.labelSmall
+                          ?.copyWith(color: context.muted),
+                    ),
+                  ),
+                  // أيقونة التوثيق على يسار NADIM
+                  const SizedBox(width: 4),
+                  Icon(Icons.verified_rounded, size: 14, color: cs.primary),
+                ],
               ),
             ),
           ],
@@ -164,9 +173,10 @@ class _Item extends StatelessWidget {
     const size = kDrawerLogoSize;
     final Widget logo = switch (platform) {
       AppPlatform.nadim =>
-        const AppLogo(size: size, showWordmark: false, studio: false),
+        LogoGlyph(image: AppLogos.nadimGlyph, size: size),
       AppPlatform.mursal => Icon(Icons.send_rounded, size: size, color: cs.primary),
-      AppPlatform.bawh => const BawhLogo(size: size),
+      AppPlatform.bawh =>
+        LogoGlyph(image: AppLogos.bawhGlyph, size: size),
     };
     return Material(
       color: selected ? cs.primary.withAlpha(26) : Colors.transparent,
@@ -192,11 +202,6 @@ class _Item extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // أيقونة التوثيق على يسار اسم نديم
-                    if (platform == AppPlatform.nadim) ...[
-                      const SizedBox(width: 4),
-                      Icon(Icons.verified_rounded, size: 16, color: cs.primary),
-                    ],
                   ],
                 ),
               ),
