@@ -31,12 +31,16 @@ class AuthScreen extends ConsumerStatefulWidget {
     super.key,
     this.startInLogin = false,
     this.preAccepted = false,
+    this.bawh = false,
   });
 
   final bool startInLogin;
 
   /// وافق المستخدم على الشروط وأكّد عمره في صفحة البداية.
   final bool preAccepted;
+
+  /// قادم من رابط بوح: يُسجَّل الحساب كزائر مؤقت.
+  final bool bawh;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -220,6 +224,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'birth_date': '$y-$mm-$dd',
           'terms_accepted': true,
           'age_confirmed': true,
+          if (widget.bawh) 'bawh': 'true',
         },
       );
 

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_config.dart';
 import '../../data/models/app_user.dart';
 import '../../features/auth/presentation/auth_screen.dart';
+import '../../features/bawh/presentation/bawh_screen.dart';
 import '../../features/messages/presentation/chat_screen.dart';
 
 import '../../features/explore/presentation/explore_screen.dart';
@@ -44,6 +45,7 @@ class AppRoutes {
   static const auth = '/auth';
   static const chat = '/chat';
   static const post = '/p';
+  static const bawh = '/bawh';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -55,6 +57,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       final open = loc == AppRoutes.welcome || loc == AppRoutes.auth;
       final isPostLink = loc.startsWith('${AppRoutes.post}/');
+      // رابط بوح للزوار: يسجّلون من المتصفح ثم يعودون لبوح
+      if (!loggedIn && loc == AppRoutes.bawh) {
+        PendingLink.value = AppRoutes.bawh;
+        return '${AppRoutes.auth}?consent=1&bawh=1';
+      }
       if (!loggedIn && !open && !isPostLink) return AppRoutes.welcome;
       if (loggedIn && open) return PendingLink.value ?? AppRoutes.home;
       return null;
@@ -69,6 +76,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => AuthScreen(
           startInLogin: state.uri.queryParameters['login'] == '1',
           preAccepted: state.uri.queryParameters['consent'] == '1',
+          bawh: state.uri.queryParameters['bawh'] == '1',
         ),
       ),
       GoRoute(
@@ -79,6 +87,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.chat,
         builder: (context, state) => ChatScreen(user: state.extra! as AppUser),
+      ),
+      GoRoute(
+        path: AppRoutes.bawh,
+        builder: (context, state) => const BawhScreen(),
       ),
       GoRoute(
         path: AppRoutes.notifications,

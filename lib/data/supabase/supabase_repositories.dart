@@ -225,7 +225,7 @@ class SupabaseChatRepository implements ChatRepository {
           lastMessage: '${mine ? 'أنت: ' : ''}${r['whisper'] == true ? '🤫 رسالة همس' : switch (r['media_type']) {
             'image' => '📷 صورة',
             'audio' => '🎤 رسالة صوتية',
-            _ => r['text'],
+            _ => bawhLabel(r['text'] as String),
           }}',
           time: timeAgoAr(_time(r['created_at'])),
         ),
@@ -507,7 +507,7 @@ class SupabaseSocialRepository implements SocialRepository {
         ChatMessage(
           id: r['id'] as String,
           mine: r['sender_id'] == me,
-          text: r['text'] as String,
+          text: bawhLabel(r['text'] as String),
           createdAt: _time(r['created_at']),
           readAt: r['read_at'] == null ? null : _time(r['read_at']),
           replyToId: r['reply_to'] as String?,

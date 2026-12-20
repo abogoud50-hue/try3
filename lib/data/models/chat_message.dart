@@ -80,3 +80,15 @@ class MessageReaction {
   final String userId;
   final String reaction;
 }
+
+
+/// رسالة افتتاح محادثة «بوح» تُخزَّن كرمز (bawh:talk ...) ونعرضها بنص عربي.
+String bawhLabel(String text) {
+  if (!text.startsWith('bawh:')) return text;
+  return switch (text.substring(5)) {
+    'confess' => '💌 بوح: تطابق اعتراف متبادل بينكما، الدردشة مفتوحة الآن',
+    'friend' => '💌 بوح: تطابق رغبة صداقة متبادلة، الدردشة مفتوحة الآن',
+    'apology' => '💌 بوح: تطابق رغبة صلح متبادلة، الدردشة مفتوحة الآن',
+    _ => '💌 بوح: تطابق رغبة تواصل متبادلة، الدردشة مفتوحة الآن',
+  };
+}

@@ -79,6 +79,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               floating: true,
               snap: true,
               toolbarHeight: _barHeight(cfg),
+              // زر القائمة (ثلاثة خطوط) بجانب الشعار؛ الشعار يتأخر قليلاً لليسار
+              leading: IconButton(
+                tooltip: 'القائمة',
+                icon: const Icon(Icons.menu_rounded),
+                onPressed: () => _openMenu(context),
+              ),
+              leadingWidth: 48,
+              titleSpacing: 4,
               title: const AppLogo(size: 38),
               actions: [
                 TopBarActions(cfg: cfg),
@@ -129,6 +137,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               },
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 96)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openMenu(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.favorite_border_rounded),
+              title: const Text('بوح'),
+              subtitle: const Text('أرسل رغبة تواصل أو اعتراف بسرية'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                context.push(AppRoutes.bawh);
+              },
+            ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
