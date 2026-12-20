@@ -326,7 +326,8 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
   Widget _profileTab(BuildContext context) {
     final cs = context.colors;
     final profile = ref.watch(myProfileProvider).valueOrNull;
-    final me = profile?.user ?? ref.watch(currentUserProvider);
+    final AppUser fallback = ref.watch(currentUserProvider);
+    final AppUser me = profile != null ? profile.user : fallback;
     final cover = profile?.coverUrl;
     return ListView(
       padding: EdgeInsets.zero,
