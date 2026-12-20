@@ -12,6 +12,7 @@ import '../../../core/widgets/elastic_nav.dart';
 import '../../../core/services/push_service.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/time_ago.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/platform_drawer.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
@@ -479,7 +480,16 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بوح')),
+      appBar: AppBar(
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BawhLogo(size: 32),
+            SizedBox(width: 10),
+            Text('بوح'),
+          ],
+        ),
+      ),
       drawer: const PlatformDrawer(current: AppPlatform.bawh),
       body: IndexedStack(
         index: _tab,

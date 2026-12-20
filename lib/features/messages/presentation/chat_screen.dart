@@ -27,6 +27,7 @@ import '../../../core/services/sound_service.dart';
 import '../../../core/services/voice_cache.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/arabic_numbers.dart';
+import '../../../core/widgets/app_logo.dart' show BawhLogo;
 import '../../../core/widgets/open_profile.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
@@ -1963,7 +1964,7 @@ class _BawhCardState extends State<_BawhCard> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.favorite_rounded, color: Colors.white, size: 34),
+            const BawhLogo(size: 44),
             const SizedBox(height: 8),
             const Text(
               'منصة بوح',

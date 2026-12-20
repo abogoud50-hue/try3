@@ -1,10 +1,35 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../app_studio.dart';
 import '../theme/app_fonts.dart';
+import 'logo_data.dart';
 
-/// الشعار. كل إعداداته (الحجم، الموضع، خط الاسم وحجمه وموضعه) تأتي من
-/// استوديو التخصيص ← تبويب «الشعار»، وتنطبق على كل الواجهات التي تعرضه.
+/// الشعاران مفكوكا الترميز مرة واحدة ومحفوظان في الذاكرة: لا شبكة ولا أصول.
+class AppLogos {
+  AppLogos._();
+
+  static final Uint8List nadimBytes = base64Decode(kNadimLogoB64);
+  static final Uint8List bawhBytes = base64Decode(kBawhLogoB64);
+
+  static final MemoryImage nadim = MemoryImage(nadimBytes);
+  static final MemoryImage bawh = MemoryImage(bawhBytes);
+
+  static bool _done = false;
+
+  /// يفك ترميز الشعارين مسبقاً عند الإقلاع ليظهرا في أول إطار.
+  static void precache(BuildContext context) {
+    if (_done) return;
+    _done = true;
+    precacheImage(nadim, context);
+    precacheImage(bawh, context);
+  }
+}
+
+/// شعار نديم. الحجم والموضع (logoScale / logoDx / logoDy) وخط الاسم تأتي من
+/// استوديو التخصيص ← تبويب «الشعار».
 class AppLogo extends StatelessWidget {
   const AppLogo({
     super.key,
@@ -16,7 +41,7 @@ class AppLogo extends StatelessWidget {
   final double size;
   final bool showWordmark;
 
-  /// نسخة فاتحة للاستخدام فوق الخلفيات الملوّنة.
+  /// نسخة للاستخدام فوق الخلفيات الملوّنة (يصير نص الاسم أبيض).
   final bool light;
 
   @override
@@ -33,12 +58,6 @@ class AppLogo extends StatelessWidget {
     final brandPrimary = custom
         ? cfg.uiColor(pick('logoBgA', 'logoDarkBgA'))
         : cfg.brandPrimary(brightness);
-    final brandSecondary = custom
-        ? cfg.uiColor(pick('logoBgB', 'logoDarkBgB'))
-        : cfg.brandSecondary(brightness);
-    final letterColor = custom
-        ? cfg.uiColor(pick('logoLetterColor', 'logoDarkLetterColor'))
-        : Colors.white;
     final nameColor = custom
         ? cfg.uiColor(pick('logoNameColor', 'logoDarkNameColor'))
         : null;
@@ -49,42 +68,9 @@ class AppLogo extends StatelessWidget {
     final nameScale = cfg.dbl('logoNameScale');
     final nameFont = cfg.str('logoNameFont');
 
-    final name = cfg.appName.trim();
-    final letter = name.isEmpty ? '' : String.fromCharCode(name.runes.first);
     final mark = Transform.translate(
       offset: Offset(cfg.dbl('logoDx'), cfg.dbl('logoDy')),
-      child: Container(
-        width: sz,
-        height: sz,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(sz * 0.32),
-          gradient: light
-              ? null
-              : LinearGradient(
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                  colors: [brandPrimary, brandSecondary],
-                ),
-          color: light ? Colors.white : nameColor,
-          boxShadow: [
-            BoxShadow(
-              color: brandPrimary.withAlpha(light ? 60 : 90),
-              blurRadius: sz * 0.4,
-              offset: Offset(0, sz * 0.12),
-            ),
-          ],
-        ),
-        child: Text(
-          letter,
-          style: TextStyle(
-            fontSize: sz * 0.66,
-            fontWeight: FontWeight.w900,
-            height: 1,
-            color: light ? brandPrimary : letterColor,
-          ),
-        ),
-      ),
+      child: LogoMark(image: AppLogos.nadim, size: sz),
     );
 
     if (!showWordmark) return mark;
@@ -108,7 +94,7 @@ class AppLogo extends StatelessWidget {
                     fontSize: sz * 0.5 * nameScale,
                     fontWeight: FontWeight.w900,
                     height: 1.1,
-                    color: light ? Colors.white : null,
+                    color: light ? Colors.white : nameColor,
                   ),
                 ),
               ),
@@ -129,6 +115,39 @@ class AppLogo extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// شعار منصة بوح (القلب وصدى الصوت).
+class BawhLogo extends StatelessWidget {
+  const BawhLogo({super.key, this.size = 32});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      LogoMark(image: AppLogos.bawh, size: size);
+}
+
+/// صورة الشعار من الذاكرة: بلا انتظار، وتُفكّ بدقة الشاشة فقط.
+class LogoMark extends StatelessWidget {
+  const LogoMark({super.key, required this.image, required this.size});
+
+  final MemoryImage image;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return Image(
+      image: ResizeImage(image, width: px > 256 ? 256 : px),
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      gaplessPlayback: true,
+      isAntiAlias: true,
     );
   }
 }

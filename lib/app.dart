@@ -10,6 +10,7 @@ import 'core/services/live_notifications.dart';
 import 'core/services/owner_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/widgets/app_logo.dart';
 import 'core/widgets/motion.dart';
 
 class SocialApp extends ConsumerWidget {
@@ -45,11 +46,13 @@ class SocialApp extends ConsumerWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         scaffoldMessengerKey: rootMessengerKey,
-        builder: (context, child) =>
-            ThemeReveal(
+        builder: (context, child) {
+          AppLogos.precache(context);
+          return ThemeReveal(
                 child: OwnerAlerts(
                     child: LiveNotifications(
-                        child: child ?? const SizedBox.shrink()))),
+                        child: child ?? const SizedBox.shrink())));
+        },
         routerConfig: router,
       ),
       ),

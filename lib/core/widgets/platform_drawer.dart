@@ -181,7 +181,7 @@ class _Item extends StatelessWidget {
     final Widget logo = switch (platform) {
       AppPlatform.nadim => const AppLogo(size: size, showWordmark: false),
       AppPlatform.mursal => Icon(Icons.send_rounded, size: size, color: cs.primary),
-      AppPlatform.bawh => Icon(Icons.favorite_rounded, size: size, color: cs.primary),
+      AppPlatform.bawh => const BawhLogo(size: size),
     };
     return Material(
       color: selected ? cs.primary.withAlpha(26) : Colors.transparent,
