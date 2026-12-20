@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../data/supabase/account_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -475,6 +476,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         email = r;
       }
       await sb.auth.signInWithPassword(email: email, password: pass);
+      if (await AccountStore.isDeactivated()) {
+        await AccountStore.remove(sb.auth.currentUser?.id);
+        await sb.auth.signOut();
+        ref.invalidate(currentUserProvider);
+        return _err('حسابك موقوف مؤقتاً، حاول الدخول بعد انتهاء المدة');
+      }
       ref.invalidate(currentUserProvider);
       if (mounted) context.go(PendingLink.take() ?? AppRoutes.home);
     } on AuthException catch (e) {

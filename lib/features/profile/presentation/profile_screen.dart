@@ -1,5 +1,8 @@
 import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import '../../../data/supabase/account_store.dart';
+import '../../../core/widgets/platform_drawer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -411,6 +414,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   title: 'تسجيل الخروج',
                   onTap: () async {
                     Navigator.pop(sheetContext);
+                    await AccountStore.remove(
+                        Supabase.instance.client.auth.currentUser?.id);
                     await signOutAndReset(ref);
                     if (mounted) context.go(AppRoutes.welcome);
                   },
@@ -518,6 +523,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   onCoverLongPressMove: (p) => _menu?.move(p),
                   onCoverLongPressEnd: () => _menu?.release(),
                   startButtons: [
+                    ProfileRoundButton(
+                      icon: Icons.menu_rounded,
+                      size: bs * 0.72,
+                      iconSize: cfg.dbl('pfBtnIconSize') * 0.77,
+                      onTap: () => openAppDrawer(context),
+                    ),
                     if (kShowHandle && cfg.flag('pfBtnShare'))
                       ProfileRoundButton(
                         icon: Icons.share_outlined,

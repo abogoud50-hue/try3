@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/platform_drawer.dart';
 import '../../../core/widgets/open_profile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -406,7 +407,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     floating: true,
                     pinned: _searching,
                     automaticallyImplyLeading: false,
-                    titleSpacing: 16,
+                    leading: _searching ? null : const DrawerButton2(),
+                    titleSpacing: _searching ? 16 : 4,
                     title: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
                       switchInCurve: Curves.easeOutCubic,

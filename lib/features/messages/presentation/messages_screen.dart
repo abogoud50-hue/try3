@@ -1,5 +1,6 @@
 import '../../../core/widgets/loading_badge.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/platform_drawer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -116,6 +117,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         key: _scaffoldKey,
         endDrawer: const ChatSettingsDrawer(),
         appBar: AppBar(
+          leading: const DrawerButton2(),
           centerTitle: false,
           toolbarHeight: logoH > kToolbarHeight ? logoH : kToolbarHeight,
           title: Row(

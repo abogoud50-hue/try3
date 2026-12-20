@@ -51,6 +51,30 @@ AppUser _user(Map<String, dynamic> m) => AppUser(
 
 String? get _myId => _sb.auth.currentUser?.id;
 
+/// معرّفات الحسابات الموقوفة مؤقتاً من بين [ids] (تفشل بصمت إن لم يُنفَّذ update40.sql).
+Future<Set<String>> _inactiveIds(Iterable<String> ids) async {
+  final list = ids.toSet().toList();
+  if (list.isEmpty) return {};
+  try {
+    final rows = await _sb
+        .from('profiles')
+        .select('id')
+        .filter('id', 'in', '(${list.join(',')})')
+        .gt('deactivated_until', DateTime.now().toUtc().toIso8601String());
+    return {for (final r in rows) r['id'] as String};
+  } catch (_) {
+    return {};
+  }
+}
+
+Future<List<AppUser>> _dropInactive(List<AppUser> users) async {
+  final off = await _inactiveIds(users.map((u) => u.id));
+  return off.isEmpty ? users : [for (final u in users) if (!off.contains(u.id)) u];
+}
+
+AppUser _asInactive(AppUser u) => AppUser(
+    id: u.id, name: 'حساب غير نشط', handle: '', colorValue: u.colorValue, inactive: true);
+
 class SupabaseUserRepository implements UserRepository {
   @override
   AppUser get currentUser {
@@ -73,7 +97,7 @@ class SupabaseUserRepository implements UserRepository {
         .select(_profileCols)
         .neq('id', _myId ?? '')
         .limit(30);
-    return rows.map(_user).toList();
+    return _dropInactive(rows.map(_user).toList());
   }
 }
 
@@ -231,11 +255,12 @@ class SupabaseChatRepository implements ChatRepository {
         ),
       );
     }
+    final off = await _inactiveIds(last.keys);
     return [
       for (final c in last.values)
         Conversation(
           id: c.id,
-          user: c.user,
+          user: off.contains(c.id) ? _asInactive(c.user) : c.user,
           lastMessage: c.lastMessage,
           time: c.time,
           unread: unread[c.id] ?? 0,
@@ -1009,7 +1034,7 @@ class SupabaseSocialRepository implements SocialRepository {
         .neq('id', _myId ?? '')
         .ilike('handle', '$q%')
         .limit(15);
-    return rows.map(_user).toList();
+    return _dropInactive(rows.map(_user).toList());
   }
 }
 
@@ -1259,7 +1284,7 @@ class SupabaseProfileRepository implements ProfileRepository {
     final r = await _sb.rpc('profile_connections',
         params: {'p_user': userId, 'p_kind': kind});
     if (r is! List) return const [];
-    return [
+    final list = [
       for (final e in r)
         if (e is Map)
           AppUser(
@@ -1271,6 +1296,10 @@ class SupabaseProfileRepository implements ProfileRepository {
             avatarUrl: _nz(e['avatar_url']),
           ),
     ];
+    final off = await _inactiveIds(list.map((u) => u.id));
+    return off.isEmpty
+        ? list
+        : [for (final u in list) off.contains(u.id) ? _asInactive(u) : u];
   }
 
   @override
@@ -1441,7 +1470,7 @@ class SupabaseSearchRepository implements SearchRepository {
                 u.name.toLowerCase().startsWith(low)
             ? 0
             : 1;
-    final users = rows.map(_user).toList();
+    final users = await _dropInactive(rows.map(_user).toList());
     users.sort((a, b) => rank(a).compareTo(rank(b)));
     return users;
   }

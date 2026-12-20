@@ -5,11 +5,30 @@ import '../router/app_router.dart';
 import '../theme/theme_x.dart';
 import 'app_logo.dart';
 
-/// المنصات الثلاث التي يتنقّل بينها المستخدم.
-enum AppPlatform { nadim, mursal, bawh }
+/// وجهات القائمة الجانبية الرئيسية.
+enum AppPlatform { nadim, explore, messages, profile, mursal, bawh }
 
-/// قائمة جانبية بعرض ثلث الشاشة تقريباً: اسم كل منصة بخط عريض وبجانبه شعارها.
-/// الترتيب: نديم في الأعلى، ثم مرسال، ثم بوح. الضغط ينقل إلى المنصة.
+/// مفتاح القائمة الجانبية الدائمة (يملكه MainShell).
+final GlobalKey<ScaffoldState> appDrawerKey = GlobalKey<ScaffoldState>();
+
+void openAppDrawer(BuildContext context) {
+  final s = appDrawerKey.currentState ?? Scaffold.maybeOf(context);
+  s?.openDrawer();
+}
+
+/// زر القائمة الموحّد للشريط العلوي.
+class DrawerButton2 extends StatelessWidget {
+  const DrawerButton2({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'القائمة',
+        icon: const Icon(Icons.menu_rounded),
+        onPressed: () => openAppDrawer(context),
+      );
+}
+
+/// القائمة الرئيسية الدائمة للتطبيق: حواف مستقيمة وزر الإعدادات أسفلها.
 class PlatformDrawer extends StatelessWidget {
   const PlatformDrawer({super.key, required this.current});
 
@@ -17,37 +36,75 @@ class PlatformDrawer extends StatelessWidget {
 
   static const _route = {
     AppPlatform.nadim: AppRoutes.home,
+    AppPlatform.explore: AppRoutes.explore,
+    AppPlatform.messages: AppRoutes.messages,
+    AppPlatform.profile: AppRoutes.profile,
     AppPlatform.mursal: AppRoutes.mursal,
     AppPlatform.bawh: AppRoutes.bawh,
   };
 
+  static const _names = {
+    AppPlatform.nadim: 'نديم',
+    AppPlatform.explore: 'استكشف',
+    AppPlatform.messages: 'الرسائل',
+    AppPlatform.profile: 'حسابي',
+    AppPlatform.mursal: 'مرسال',
+    AppPlatform.bawh: 'بوح',
+  };
+
+  static const _icons = {
+    AppPlatform.explore: Icons.explore_rounded,
+    AppPlatform.messages: Icons.chat_bubble_rounded,
+    AppPlatform.profile: Icons.person_rounded,
+    AppPlatform.mursal: Icons.send_rounded,
+    AppPlatform.bawh: Icons.favorite_rounded,
+  };
+
   void _open(BuildContext context, AppPlatform p) {
-    Navigator.of(context).pop(); // يغلق القائمة
+    Navigator.of(context).pop();
     if (p == current) return;
     context.go(_route[p]!);
   }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width / 3;
+    final cs = context.colors;
+    final width = MediaQuery.sizeOf(context).width * 0.6;
     return Drawer(
-      width: width < 130 ? 130 : width,
+      width: width < 200 ? 200 : (width > 300 ? 300 : width),
+      shape: const RoundedRectangleBorder(),
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 20, 8, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final p in AppPlatform.values) ...[
-                _Item(
-                  platform: p,
-                  selected: p == current,
-                  onTap: () => _open(context, p),
-                ),
-                const SizedBox(height: 6),
-              ],
-            ],
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+                children: [
+                  for (final p in AppPlatform.values)
+                    _Item(
+                      name: _names[p]!,
+                      leading: p == AppPlatform.nadim
+                          ? const AppLogo(size: 26, showWordmark: false)
+                          : Icon(_icons[p], size: 24, color: cs.primary),
+                      selected: p == current,
+                      onTap: () => _open(context, p),
+                    ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            _Item(
+              name: 'الإعدادات',
+              leading: Icon(Icons.settings_rounded, size: 24, color: cs.primary),
+              selected: false,
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push(AppRoutes.settings);
+              },
+            ),
+            const SizedBox(height: 4),
+          ],
         ),
       ),
     );
@@ -56,39 +113,33 @@ class PlatformDrawer extends StatelessWidget {
 
 class _Item extends StatelessWidget {
   const _Item({
-    required this.platform,
+    required this.name,
+    required this.leading,
     required this.selected,
     required this.onTap,
   });
 
-  final AppPlatform platform;
+  final String name;
+  final Widget leading;
   final bool selected;
   final VoidCallback onTap;
-
-  static const _names = {
-    AppPlatform.nadim: 'نديم',
-    AppPlatform.mursal: 'مرسال',
-    AppPlatform.bawh: 'بوح',
-  };
 
   @override
   Widget build(BuildContext context) {
     final cs = context.colors;
     return Material(
       color: selected ? cs.primary.withAlpha(26) : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              _PlatformLogo(platform: platform),
-              const SizedBox(width: 8),
+              SizedBox(width: 28, child: Center(child: leading)),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  _names[platform]!,
+                  name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.textStyles.titleSmall?.copyWith(
@@ -101,32 +152,6 @@ class _Item extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PlatformLogo extends StatelessWidget {
-  const _PlatformLogo({required this.platform});
-
-  final AppPlatform platform;
-
-  @override
-  Widget build(BuildContext context) {
-    const size = 28.0;
-    if (platform == AppPlatform.nadim) {
-      return const AppLogo(size: size, showWordmark: false);
-    }
-    final icon = platform == AppPlatform.mursal
-        ? Icons.send_rounded
-        : Icons.favorite_rounded;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: context.brand,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Icon(icon, size: 16, color: context.colors.onPrimary),
     );
   }
 }

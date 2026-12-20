@@ -6,6 +6,7 @@ class AppUser {
     required this.colorValue,
     this.bio = '',
     this.avatarUrl,
+    this.inactive = false,
   });
 
   final String id;
@@ -14,6 +15,9 @@ class AppUser {
   final int colorValue;
   final String bio;
   final String? avatarUrl;
+
+  /// حساب موقوف مؤقتاً: يظهر باسم «حساب غير نشط» بلا مدة.
+  final bool inactive;
 
   String get initial => name.isEmpty ? '؟' : name.substring(0, 1);
   String get firstName => name.split(' ').first;

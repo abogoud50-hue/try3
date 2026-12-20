@@ -17,6 +17,7 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/requests/presentation/requests_screen.dart';
 import '../../features/search/presentation/search_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/shell/presentation/main_shell.dart';
 import '../../features/welcome/presentation/welcome_screen.dart';
 
@@ -48,6 +49,7 @@ class AppRoutes {
   static const post = '/p';
   static const bawh = '/bawh';
   static const mursal = '/mursal';
+  static const settings = '/settings';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -65,7 +67,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '${AppRoutes.auth}?consent=1&bawh=1';
       }
       if (!loggedIn && !open && !isPostLink) return AppRoutes.welcome;
-      if (loggedIn && open) return PendingLink.value ?? AppRoutes.home;
+      if (loggedIn && open && state.uri.queryParameters['add'] != '1') return PendingLink.value ?? AppRoutes.home;
       return null;
     },
     routes: [
@@ -97,6 +99,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.mursal,
         builder: (context, state) => const MursalScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.settings,
+        builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.notifications,

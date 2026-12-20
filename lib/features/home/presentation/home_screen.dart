@@ -12,6 +12,7 @@ import '../../../core/icons/app_icons.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/utils/tab_refresh.dart';
+import '../../../core/widgets/platform_drawer.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../data/providers.dart';
 import '../../../data/models/post.dart';
@@ -118,7 +119,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               leading: IconButton(
                 tooltip: 'القائمة',
                 icon: const Icon(Icons.menu_rounded),
-                onPressed: () => _openMenu(context),
+                onPressed: () => openAppDrawer(context),
               ),
               leadingWidth: 48,
               titleSpacing: 4,
@@ -172,38 +173,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               },
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 96)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _openMenu(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.favorite_border_rounded),
-              title: const Text('بوح'),
-              subtitle: const Text('أرسل رغبة تواصل أو اعتراف بسرية'),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                context.push(AppRoutes.bawh);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.send_rounded),
-              title: const Text('مرسال'),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                context.push(AppRoutes.mursal);
-              },
-            ),
-            const SizedBox(height: 8),
           ],
         ),
       ),
