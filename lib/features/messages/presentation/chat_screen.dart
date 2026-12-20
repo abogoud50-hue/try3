@@ -94,6 +94,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   // زر النزول لآخر رسالة وعدّاد غير المقروء أثناء التصفح للأعلى.
   bool _showDown = false;
   int _seenCount = 0;
+  // المستخدم يسحب/يمرّر بنفسه: لا نعيده للأسفل تلقائياً.
+  bool _userScrolling = false;
+  // تحميل الرسائل الأقدم عند الوصول لأعلى المحادثة.
+  static const int _pageSize = 60;
+  bool _hasMore = true;
+  bool _loadingOlder = false;
   // رسائل قيد حركة الحذف.
   final Set<String> _goneIds = {};
   ChatMessage? _replyTo;
@@ -178,7 +184,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               _otherTyping = true;
               _otherRecording = false;
             });
-            _toBottom();
+            if (_stick) _toBottom();
           },
         )
         .onBroadcast(
@@ -190,7 +196,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               if (mounted) setState(() => _otherRecording = false);
             });
             setState(() => _otherRecording = true);
-            _toBottom();
+            if (_stick) _toBottom();
           },
         )
         .subscribe();
@@ -528,13 +534,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _load() async {
     try {
       final social = ref.read(socialRepositoryProvider);
+      final raw = await social.thread(widget.user.id, limit: _pageSize);
       final list = [
-        for (final m in await social.thread(widget.user.id))
+        for (final m in raw)
           if (!m.isExpired) m
       ];
       if (!mounted) return;
       setState(() {
         _msgs = list;
+        _hasMore = raw.length >= _pageSize;
         _loading = false;
       });
       _toBottom();
@@ -548,14 +556,55 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _refreshOnly() async {
     try {
-      final list = [
-        for (final m
-            in await ref.read(socialRepositoryProvider).thread(widget.user.id))
+      final raw = await ref
+          .read(socialRepositoryProvider)
+          .thread(widget.user.id, limit: _pageSize);
+      final fresh = [
+        for (final m in raw)
           if (!m.isExpired) m
       ];
-      if (mounted) setState(() => _msgs = list);
+      if (!mounted) return;
+      setState(() {
+        // نحتفظ بالرسائل الأقدم التي حمّلها المستخدم بالتمرير للأعلى.
+        final full = raw.length >= _pageSize && raw.isNotEmpty;
+        final cut = raw.isEmpty ? null : raw.first.createdAt;
+        final older = !full || cut == null
+            ? const <ChatMessage>[]
+            : [
+                for (final m in _msgs)
+                  if (m.createdAt.isBefore(cut)) m
+              ];
+        if (!full) _hasMore = false;
+        _msgs = [...older, ...fresh];
+      });
       _loadReacts();
     } catch (_) {}
+  }
+
+  /// يجلب صفحة من الرسائل الأقدم ويضيفها أعلى المحادثة دون تحريك الموضع الحالي.
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || !_hasMore || _loading || _msgs.isEmpty) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final raw = await ref.read(socialRepositoryProvider).thread(
+          widget.user.id,
+          before: _msgs.first.createdAt,
+          limit: _pageSize);
+      if (!mounted) return;
+      final have = {for (final m in _msgs) m.id};
+      final older = [
+        for (final m in raw)
+          if (!m.isExpired && !have.contains(m.id)) m
+      ];
+      setState(() {
+        _msgs = [...older, ..._msgs];
+        _hasMore = raw.length >= _pageSize;
+        _loadingOlder = false;
+      });
+      if (older.isNotEmpty) _loadReacts();
+    } catch (_) {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
   }
 
   void _startReply(ChatMessage m) {
@@ -610,6 +659,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _whisper = false;
       _ttl = null;
     });
+    _stick = true;
     _toBottom();
     _sendSound();
     unawaited(_deliver(p));
@@ -981,6 +1031,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  // ignore: unused_element
   Future<void> _togglePin(ChatMessage m) async {
     try {
       await ref.read(socialRepositoryProvider).pinMessage(m.id, !m.pinned);
@@ -1311,34 +1362,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           Clipboard.setData(ClipboardData(text: m.text));
           _toast('تم نسخ الرسالة');
         }),
-      if (!m.whisper) ...[
+      if (!m.whisper)
         OptionItem(Icons.add_reaction_outlined, 'تفاعل', () => _pickReaction(m)),
-        OptionItem(Icons.mic_none_rounded, 'رد بصوت', () {
-          _startReply(m);
-          _holdRec = false; // بلا إصبع على المايك: أزرار حذف وإرسال
-          _startRecord();
-        }),
-        OptionItem(Icons.add_photo_alternate_outlined, 'رد بصورة', () {
-          _startReply(m);
-          _pickImage();
-        }),
-        OptionItem(
-            m.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
-            m.pinned ? 'إلغاء التثبيت' : 'تثبيت',
-            () => _togglePin(m)),
+      if (m.mine && !m.hasMedia && !m.whisper) ...[
+        OptionItem(Icons.refresh_rounded, 'إعادة إرسال', () => _resend(m)),
+        OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(m)),
+      ],
+      if (!m.whisper) ...[
         if (m.isImage)
           OptionItem(Icons.ios_share_rounded, 'حفظ / مشاركة', () => _shareImage(m)),
         if (m.isAudio)
           OptionItem(Icons.download_rounded, 'حفظ / مشاركة الصوت', () => _shareAudio(m)),
       ],
-      if (m.mine) ...[
-        if (!m.hasMedia && !m.whisper) ...[
-          OptionItem(Icons.edit_outlined, 'تعديل', () => _startEdit(m)),
-          OptionItem(Icons.refresh_rounded, 'إعادة إرسال', () => _resend(m)),
-        ],
+      if (m.mine)
         OptionItem(Icons.delete_outline_rounded, 'حذف', () => _delete(m),
             danger: true),
-      ],
     ];
     if (items.isEmpty) {
       img?.dispose();
@@ -1520,8 +1558,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ? chatHint(context, cfg.str('chEmptyText'))
                     : NotificationListener<ScrollMetricsNotification>(
                         onNotification: (n) {
+                          // تغيّر أبعاد المحتوى (صور/كيبورد): نبقى في الأسفل
+                          // فقط إن لم يكن المستخدم يتصفح الرسائل القديمة.
                           if (n.depth == 0 &&
                               _stick &&
+                              !_userScrolling &&
                               n.metrics.extentAfter > 0.5) {
                             _toBottom();
                           }
@@ -1529,10 +1570,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         },
                         child: NotificationListener<ScrollNotification>(
                           onNotification: (n) {
-                            if (n.depth == 0 &&
-                                (n is ScrollUpdateNotification ||
-                                    n is ScrollEndNotification)) {
-                              _stick = n.metrics.extentAfter < 80;
+                            if (n.depth != 0) return false;
+                            if (n is UserScrollNotification) {
+                              // بدء السحب يلغي الالتصاق بالأسفل فوراً، وإلا كانت
+                              // الشاشة تُعاد للأسفل مع كل تغيّر في الأبعاد أثناء التمرير.
+                              _userScrolling =
+                                  n.direction != ScrollDirection.idle;
+                              _stick = _userScrolling
+                                  ? false
+                                  : n.metrics.extentAfter < 80;
+                            }
+                            if (n is ScrollUpdateNotification &&
+                                _userScrolling &&
+                                n.metrics.extentBefore < 600) {
+                              _loadOlder();
+                            }
+                            if (n is ScrollUpdateNotification ||
+                                n is ScrollEndNotification) {
+                              if (!_userScrolling) {
+                                _stick = n.metrics.extentAfter < 80;
+                              }
                               final down = n.metrics.extentAfter > 240;
                               if (down != _showDown) {
                                 setState(() => _showDown = down);
@@ -1544,6 +1601,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         controller: _scroll,
                         padding: EdgeInsets.fromLTRB(pad, pad, pad, pad + 20),
                         itemCount: _all.length,
+                        // تتبّع كل رسالة بمفتاحها حتى لا يقفز الموضع عند إضافة
+                        // الرسائل الأقدم في الأعلى.
+                        findChildIndexCallback: (key) {
+                          if (key is! ValueKey<String>) return null;
+                          final i = _all.indexWhere(
+                              (m) => 'row-${m.id}' == key.value);
+                          return i < 0 ? null : i;
+                        },
                         itemBuilder: (context, i) {
                           final all = _all;
                           final m = all[i];
@@ -1643,8 +1708,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             },
                           );
                           final gone = _goneIds.contains(m.id);
+                          final rowKey = ValueKey<String>('row-${m.id}');
                           if (!newDay) {
-                            return gone ? CollapseOut(child: bubble) : bubble;
+                            return KeyedSubtree(
+                                key: rowKey,
+                                child: gone
+                                    ? CollapseOut(child: bubble)
+                                    : bubble);
                           }
                           final col = Column(
                             children: [
@@ -1670,12 +1740,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               bubble,
                             ],
                           );
-                          return gone ? CollapseOut(child: col) : col;
+                          return KeyedSubtree(
+                              key: rowKey,
+                              child: gone ? CollapseOut(child: col) : col);
                         },
                           ),
                         ),
                       ),
             ),
+            if (_loadingOlder)
+              const Positioned(
+                top: 8,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.4),
+                  ),
+                ),
+              ),
             PositionedDirectional(
               end: 14,
               bottom: 12,

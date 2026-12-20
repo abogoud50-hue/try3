@@ -100,7 +100,9 @@ abstract class SocialRepository {
   Future<Post?> publicPost(String id);
   Future<void> reactToComment(String commentId, int value,
       {String reaction = 'heart'});
-  Future<List<ChatMessage>> thread(String otherId);
+  /// آخر [limit] رسالة (من الأقدم للأحدث). مع [before] تُجلب الرسائل الأقدم من هذا الوقت.
+  Future<List<ChatMessage>> thread(String otherId,
+      {DateTime? before, int limit = 60});
   Future<void> sendMessage(String toId, String text,
       {String? replyTo,
       bool whisper = false,
@@ -219,7 +221,9 @@ class NoopSocialRepository implements SocialRepository {
   @override
   Future<Post?> publicPost(String id) async => null;
   @override
-  Future<List<ChatMessage>> thread(String otherId) async => const [];
+  Future<List<ChatMessage>> thread(String otherId,
+          {DateTime? before, int limit = 60}) async =>
+      const [];
   @override
   Future<void> sendMessage(String toId, String text,
       {String? replyTo,

@@ -465,7 +465,8 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<List<ChatMessage>> thread(String otherId) async {
+  Future<List<ChatMessage>> thread(String otherId,
+      {DateTime? before, int limit = 60}) async {
     final me = _myId;
     if (me == null) return const [];
     final pair = 'and(sender_id.eq.$me,receiver_id.eq.$otherId),'
@@ -487,12 +488,14 @@ class SupabaseSocialRepository implements SocialRepository {
     Object? lastError;
     for (final c in cols) {
       try {
-        rows = await _sb
-            .from('messages')
-            .select(c)
-            .or(pair)
-            .order('created_at', ascending: true)
-            .limit(200);
+        var q = _sb.from('messages').select(c).or(pair);
+        if (before != null) {
+          q = q.lt('created_at', before.toUtc().toIso8601String());
+        }
+        // نجلب الأحدث أولاً ثم نعكس الترتيب، حتى تظهر آخر الرسائل دائماً
+        // (سابقاً كانت تُجلب أقدم 200 رسالة فقط).
+        final got = await q.order('created_at', ascending: false).limit(limit);
+        rows = got.reversed.toList();
         break;
       } catch (e) {
         lastError = e;
