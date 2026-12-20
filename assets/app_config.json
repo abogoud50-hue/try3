@@ -17,30 +17,10 @@
   "bodySize": 14,
   "titleSize": 22,
   "sections": [
-    {
-      "id": "home",
-      "title": "الرئيسية",
-      "icon": "home",
-      "visible": true
-    },
-    {
-      "id": "explore",
-      "title": "استكشاف",
-      "icon": "explore",
-      "visible": true
-    },
-    {
-      "id": "messages",
-      "title": "الرسائل",
-      "icon": "chat",
-      "visible": true
-    },
-    {
-      "id": "profile",
-      "title": "حسابي",
-      "icon": "person",
-      "visible": true
-    }
+    {"id": "home", "title": "الرئيسية", "icon": "home", "visible": true},
+    {"id": "explore", "title": "استكشاف", "icon": "explore", "visible": true},
+    {"id": "messages", "title": "الرسائل", "icon": "chat", "visible": true},
+    {"id": "profile", "title": "حسابي", "icon": "person", "visible": true}
   ],
   "ui": {
     "showFab": false,
@@ -67,9 +47,9 @@
     "avatarMaleBg": "#4C6FFF",
     "avatarFemaleBg": "#E0457B",
     "postFlat": false,
-    "logoScale": 0.854331947085962,
-    "logoDx": -3.5630933868290953,
-    "logoDy": -0.44749769745647683,
+    "logoScale": 0.6971926828012622,
+    "logoDx": 15.417435515439252,
+    "logoDy": 0.47245556934709043,
     "topBarOrder": "search,theme,requests",
     "topIconSize": 26,
     "requestsIcon": "group_add",
@@ -172,7 +152,7 @@
     "logoSubColor": "#000000",
     "logoDarkBgA": "#FFFFFF",
     "logoDarkLetterColor": "#000000",
-    "logoNameColor": "#FFFFFF",
+    "logoNameColor": "#000000",
     "logoDarkSubColor": "#FFFFFF",
     "logoDarkBgB": "#FFFFFF",
     "logoDarkNameColor": "#FFFFFF",
@@ -206,6 +186,10 @@
     "nfMaxWidth": 240,
     "chImgLoadSize": 150,
     "chImgBorder": 1,
-    "chImgMinW": 60
+    "chImgMinW": 60,
+    "msNewIcon": "edit",
+    "nfSound": "sent",
+    "latinDigits": true,
+    "logoNameDx": 18.80782397589671
   }
 }

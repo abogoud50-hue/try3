@@ -1,6 +1,5 @@
 import '../../../core/widgets/loading_badge.dart';
 import 'package:flutter/material.dart';
-import '../../../core/widgets/platform_drawer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -112,19 +111,20 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
           .firstWhere((s) => s.id == 'messages',
               orElse: () => SectionCfg('messages', 'الرسائل', 'chat'))
           .title;
-      final logoH = 30 * cfg.dbl('logoScale') + 20;
       return Scaffold(
         key: _scaffoldKey,
         endDrawer: const ChatSettingsDrawer(),
         appBar: AppBar(
-          leading: const DrawerButton2(),
+          automaticallyImplyLeading: false,
           centerTitle: false,
-          toolbarHeight: logoH > kToolbarHeight ? logoH : kToolbarHeight,
+          titleSpacing: 12,
+          toolbarHeight: AppLogo.barHeight(cfg),
           title: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const AppLogo(size: 30, showWordmark: false),
-              const SizedBox(width: 10),
+              const AppLogo(
+                  size: AppLogo.barSize, showWordmark: false, useDx: false),
+              const SizedBox(width: AppLogo.wordmarkGap),
               Flexible(
                 child: Text(sectionTitle, overflow: TextOverflow.ellipsis),
               ),

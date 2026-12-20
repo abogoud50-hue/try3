@@ -36,13 +36,35 @@ class AppLogo extends StatelessWidget {
     this.size = 44,
     this.showWordmark = true,
     this.light = false,
+    this.studio = true,
+    this.useDx = true,
   });
+
+  /// حجم الشعار الموحّد في الشريط العلوي (الرئيسية والاستكشاف والرسائل).
+  static const double barSize = 38;
+
+  /// المسافة الثابتة بين الشعار والاسم (لا تتأثر بإزاحات الاستوديو).
+  static const double wordmarkGap = 10;
+
+  /// ارتفاع الشريط العلوي: يكبر مع تكبير الشعار من الاستوديو، ومشترك بين
+  /// الصفحات الثلاث لتبقى أيقونة نديم بنفس الحجم والارتفاع عند التنقل.
+  static double barHeight(AppCfg cfg) {
+    final h = barSize * cfg.dbl('logoScale') + 26;
+    return h > 64 ? h : 64;
+  }
 
   final double size;
   final bool showWordmark;
 
   /// نسخة للاستخدام فوق الخلفيات الملوّنة (يصير نص الاسم أبيض).
   final bool light;
+
+  /// يطبّق حجم/موضع الشعار من الاستوديو. القائمة الجانبية تعطّله فيبقى
+  /// شعارها ثابتاً ولا يتأثر بإعدادات الواجهة.
+  final bool studio;
+
+  /// يطبّق الإزاحة الأفقية من الاستوديو (تُعطَّل حيث الشعار في الزاوية).
+  final bool useDx;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<AppCfg>(
@@ -64,25 +86,26 @@ class AppLogo extends StatelessWidget {
     final subColor = custom
         ? cfg.uiColor(pick('logoSubColor', 'logoDarkSubColor'))
         : null;
-    final sz = size * cfg.dbl('logoScale');
+    final sz = studio ? size * cfg.dbl('logoScale') : size;
     final nameScale = cfg.dbl('logoNameScale');
     final nameFont = cfg.str('logoNameFont');
 
-    final mark = Transform.translate(
-      offset: Offset(cfg.dbl('logoDx'), cfg.dbl('logoDy')),
-      child: LogoMark(image: AppLogos.nadim, size: sz),
-    );
+    final mark = LogoMark(image: AppLogos.nadim, size: sz);
+    final offset = studio
+        ? Offset(useDx ? cfg.dbl('logoDx') : 0, cfg.dbl('logoDy'))
+        : Offset.zero;
 
-    if (!showWordmark) return mark;
+    if (!showWordmark) return Transform.translate(offset: offset, child: mark);
 
-    return Row(
+    // الشعار والاسم يتحركان معاً بمسافة ثابتة بينهما.
+    return Transform.translate(
+      offset: offset,
+      child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         mark,
-        SizedBox(width: sz * 0.28),
-        Transform.translate(
-          offset: Offset(cfg.dbl('logoNameDx'), cfg.dbl('logoNameDy')),
-          child: Column(
+        const SizedBox(width: wordmarkGap),
+        Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -113,8 +136,8 @@ class AppLogo extends StatelessWidget {
               ),
             ],
           ),
-        ),
       ],
+      ),
     );
   }
 }

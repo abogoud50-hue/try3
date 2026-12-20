@@ -9,6 +9,9 @@ import '../theme/theme_x.dart';
 import 'app_logo.dart';
 import 'user_avatar.dart';
 
+/// حجم شعاري نديم وبوح في القائمة الجانبية (واحد للاثنين).
+const double kDrawerLogoSize = 28;
+
 /// منصات القائمة الجانبية.
 enum AppPlatform { nadim, mursal, bawh }
 
@@ -108,8 +111,7 @@ class PlatformDrawer extends ConsumerWidget {
                 context.push(AppRoutes.settings);
               },
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
                 child: Row(
                   children: [
                     Icon(Icons.settings_rounded, size: 24, color: cs.primary),
@@ -126,32 +128,14 @@ class PlatformDrawer extends ConsumerWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.verified_rounded, size: 14, color: cs.primary),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text('التطبيق الرسمي',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textStyles.labelSmall
-                                ?.copyWith(fontWeight: FontWeight.w700)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${AppConstants.appNameEn} · v${AppConstants.version}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textStyles.labelSmall
-                        ?.copyWith(color: context.muted),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+              child: Text(
+                '${AppConstants.appNameEn} · v${AppConstants.version}',
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: context.textStyles.labelSmall
+                    ?.copyWith(color: context.muted),
               ),
             ),
           ],
@@ -177,9 +161,10 @@ class _Item extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.colors;
-    const size = 26.0;
+    const size = kDrawerLogoSize;
     final Widget logo = switch (platform) {
-      AppPlatform.nadim => const AppLogo(size: size, showWordmark: false),
+      AppPlatform.nadim =>
+        const AppLogo(size: size, showWordmark: false, studio: false),
       AppPlatform.mursal => Icon(Icons.send_rounded, size: size, color: cs.primary),
       AppPlatform.bawh => const BawhLogo(size: size),
     };
@@ -194,14 +179,25 @@ class _Item extends StatelessWidget {
               logo,
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textStyles.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: selected ? cs.primary : cs.onSurface,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textStyles.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: selected ? cs.primary : cs.onSurface,
+                        ),
+                      ),
+                    ),
+                    // أيقونة التوثيق على يسار اسم نديم
+                    if (platform == AppPlatform.nadim) ...[
+                      const SizedBox(width: 4),
+                      Icon(Icons.verified_rounded, size: 16, color: cs.primary),
+                    ],
+                  ],
                 ),
               ),
             ],

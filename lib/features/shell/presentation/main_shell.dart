@@ -79,6 +79,8 @@ class MainShell extends ConsumerWidget {
       child: Scaffold(
       key: appDrawerKey,
       drawer: const PlatformDrawer(current: AppPlatform.nadim),
+      // القائمة الجانبية للرئيسية فقط (لا سحب لها من بقية الأقسام).
+      drawerEnableOpenDragGesture: index == 0,
       body: _SwipeSections(
         onSwipe: (step) {
           final b = _kBranchIds.indexOf(secs[(selected + step) % secs.length].id);

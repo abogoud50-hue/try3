@@ -2,7 +2,6 @@ import 'dart:async';
 
 import '../../../core/config/features.dart';
 import 'package:flutter/material.dart';
-import '../../../core/widgets/platform_drawer.dart';
 import '../../../core/widgets/open_profile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -407,8 +406,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     floating: true,
                     pinned: _searching,
                     automaticallyImplyLeading: false,
-                    leading: _searching ? null : const DrawerButton2(),
-                    titleSpacing: _searching ? 16 : 4,
+                    toolbarHeight: AppLogo.barHeight(cfg),
+                    titleSpacing: 12,
                     title: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
                       switchInCurve: Curves.easeOutCubic,
@@ -422,8 +421,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 // شعار التطبيق (الرمز فقط) بجانب عنوان الصفحة.
-                                AppLogo(size: 32, showWordmark: false),
-                                SizedBox(width: 10),
+                                AppLogo(
+                                    size: AppLogo.barSize,
+                                    showWordmark: false,
+                                    useDx: false),
+                                SizedBox(width: AppLogo.wordmarkGap),
                                 Text('استكشف'),
                               ],
                             ),

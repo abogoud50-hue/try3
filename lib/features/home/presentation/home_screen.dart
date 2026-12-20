@@ -89,10 +89,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   /// يكبر شريط العنوان تلقائياً مع تكبير الشعار من الاستوديو.
-  static double _barHeight(AppCfg cfg) {
-    final h = 38 * cfg.dbl('logoScale') + 26;
-    return h > 64 ? h : 64;
-  }
+  static double _barHeight(AppCfg cfg) => AppLogo.barHeight(cfg);
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +120,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               leadingWidth: 48,
               titleSpacing: 4,
-              title: const AppLogo(size: 38),
+              title: const AppLogo(size: AppLogo.barSize),
               actions: [
                 TopBarActions(cfg: cfg),
                 const SizedBox(width: 8),
