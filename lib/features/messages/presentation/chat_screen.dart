@@ -1628,7 +1628,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           if (m.bawh) {
                             return KeyedSubtree(
                               key: ValueKey<String>('row-${m.id}'),
-                              child: _BawhCard(text: m.text, time: m.createdAt),
+                              child: _BawhCard(
+                                  text: m.text,
+                                  time: m.createdAt,
+                                  peerId: widget.user.id),
                             );
                           }
                           final pend = _pendOf(m.id);
@@ -1898,14 +1901,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
 
 /// رسالة افتتاح دردشة «بوح»: بطاقة مميّزة من المنصة وسط الشاشة.
-class _BawhCard extends StatelessWidget {
-  const _BawhCard({required this.text, required this.time});
+class _BawhCard extends StatefulWidget {
+  const _BawhCard(
+      {required this.text, required this.time, required this.peerId});
 
   final String text;
   final DateTime time;
+  final String peerId;
+
+  @override
+  State<_BawhCard> createState() => _BawhCardState();
+}
+
+class _BawhCardState extends State<_BawhCard> {
+  String _alias = '';
+  String _bio = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPeer();
+  }
+
+  /// الاسم المستعار والنبذة في بوح: يراها فقط من تطابق معه.
+  Future<void> _loadPeer() async {
+    try {
+      final r = await Supabase.instance.client
+          .rpc('bawh_peer', params: {'p_other': widget.peerId});
+      if (r is List && r.isNotEmpty && mounted) {
+        final m = r.first as Map;
+        setState(() {
+          _alias = (m['alias'] as String?) ?? '';
+          _bio = (m['bio'] as String?) ?? '';
+        });
+      }
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
+    final text = widget.text;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       child: Container(
@@ -1943,6 +1978,21 @@ class _BawhCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white, height: 1.5),
             ),
+            if (_alias.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(_alias,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15)),
+            ],
+            if (_bio.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(_bio,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, height: 1.5)),
+            ],
             const SizedBox(height: 6),
             const Text(
               'ابدآ الحديث بكل راحة، فكلاكما أراد هذا.',

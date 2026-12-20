@@ -90,6 +90,7 @@ class MessageReaction {
 String bawhLabel(String text) {
   if (!text.startsWith('bawh:')) return text;
   return switch (text.substring(5)) {
+    'miss' => '💌 بوح: تطابق «اشتقت لك» متبادل بينكما، الدردشة مفتوحة الآن',
     'confess' => '💌 بوح: تطابق اعتراف متبادل بينكما، الدردشة مفتوحة الآن',
     'friend' => '💌 بوح: تطابق رغبة صداقة متبادلة، الدردشة مفتوحة الآن',
     'apology' => '💌 بوح: تطابق رغبة صلح متبادلة، الدردشة مفتوحة الآن',
