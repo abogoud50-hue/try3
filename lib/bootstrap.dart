@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/supabase_config.dart';
+import 'core/services/push_service.dart';
 
 /// نقطة التهيئة الوحيدة قبل تشغيل التطبيق.
 Future<void> bootstrap() async {
@@ -10,4 +11,7 @@ Future<void> bootstrap() async {
       anonKey: SupabaseConfig.anonKey,
     );
   }
+  try {
+    await initPush();
+  } catch (_) {}
 }

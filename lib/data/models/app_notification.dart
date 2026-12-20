@@ -9,12 +9,14 @@ enum NotificationType {
   friendRequest,
   friendAccept,
   storyReaction,
+  bawhMatch,
 }
 
 NotificationType notificationTypeFrom(Object? v) => switch (v) {
       'friend_request' => NotificationType.friendRequest,
       'friend_accept' => NotificationType.friendAccept,
       'story_reaction' => NotificationType.storyReaction,
+      'bawh_match' => NotificationType.bawhMatch,
       _ => NotificationType.values.firstWhere((t) => t.name == v,
           orElse: () => NotificationType.like),
     };
@@ -34,6 +36,7 @@ String notificationSentence(NotificationType t, String name,
     NotificationType.friendRequest => 'أرسل$ta $name لك طلب صداقة',
     NotificationType.friendAccept => 'قبل$ta $name طلب صداقتك',
     NotificationType.storyReaction => 'تفاعل$ta $name مع قصتك',
+    NotificationType.bawhMatch => 'تطابقت رغبتك في بوح مع $name، الدردشة مفتوحة الآن 💌',
   };
 }
 

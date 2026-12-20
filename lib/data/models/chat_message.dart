@@ -14,6 +14,7 @@ class ChatMessage {
     this.whisperSeenAt,
     this.expiresAt,
     this.pinnedAt,
+    this.bawh = false,
   });
 
   final String id;
@@ -44,6 +45,9 @@ class ChatMessage {
 
   /// وقت التثبيت (null = غير مثبّتة).
   final DateTime? pinnedAt;
+
+  /// رسالة افتتاح من منصة «بوح» (ليست من أي مستخدم).
+  final bool bawh;
 
   bool get isExpired =>
       expiresAt != null && !expiresAt!.isAfter(DateTime.now());

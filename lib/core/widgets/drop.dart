@@ -190,6 +190,7 @@ IconData notificationTypeIcon(NotificationType t) => switch (t) {
       NotificationType.friendRequest => Icons.group_add_rounded,
       NotificationType.friendAccept => Icons.how_to_reg_rounded,
       NotificationType.storyReaction => Icons.auto_stories_rounded,
+      NotificationType.bawhMatch => Icons.favorite_rounded,
     };
 
 /// ألوان اللافتة حسب وضع الألوان المختار في الاستوديو.

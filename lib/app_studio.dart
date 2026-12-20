@@ -231,6 +231,7 @@ const Map<String, dynamic> kUiDefaults = {
   'nfSound_friendRequest': 'default',
   'nfSound_friendAccept': 'default',
   'nfSound_storyReaction': 'default',
+  'nfSound_bawhMatch': 'default',
   'nfPosition': 'top', // top | center | bottom
   'nfOffset': 0.0, // مسافة إضافية عن الحافة
   'nfAnim': 'drop', // drop = قطرة | slide = انزلاق | fade = ظهور

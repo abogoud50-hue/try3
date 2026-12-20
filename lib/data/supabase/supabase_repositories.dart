@@ -508,6 +508,7 @@ class SupabaseSocialRepository implements SocialRepository {
           id: r['id'] as String,
           mine: r['sender_id'] == me,
           text: bawhLabel(r['text'] as String),
+          bawh: (r['text'] as String).startsWith('bawh:'),
           createdAt: _time(r['created_at']),
           readAt: r['read_at'] == null ? null : _time(r['read_at']),
           replyToId: r['reply_to'] as String?,

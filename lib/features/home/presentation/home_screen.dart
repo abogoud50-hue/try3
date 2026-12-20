@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/services/push_service.dart';
 
 import '../../../core/icons/app_icons.dart';
 import '../../../core/router/app_router.dart';
@@ -34,6 +37,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     homeReselect.addListener(_onReselect);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _askPush());
+  }
+
+  /// مرة واحدة: نشرح فائدة الإشعارات ثم نطلب الإذن من المستخدم.
+  Future<void> _askPush() async {
+    try {
+      final svc = ref.read(pushServiceProvider);
+      if (await svc.isGranted()) {
+        await svc.registerToken();
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('push_asked') == true || !mounted) return;
+      await prefs.setBool('push_asked', true);
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('تفعيل الإشعارات؟'),
+          content: const Text(
+              'لتصلك إشعارات الرسائل والتطابقات في بوح حتى والتطبيق مغلق.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(d, false),
+                child: const Text('لاحقاً')),
+            FilledButton(
+                onPressed: () => Navigator.pop(d, true),
+                child: const Text('تفعيل')),
+          ],
+        ),
+      );
+      if (yes == true) await svc.requestPermission();
+    } catch (_) {}
   }
 
   @override

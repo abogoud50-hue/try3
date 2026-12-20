@@ -283,6 +283,7 @@ class _NotifTabState extends State<_NotifTab> {
     NotificationType.friendRequest: 'طلب صداقة',
     NotificationType.friendAccept: 'قبول صداقة',
     NotificationType.storyReaction: 'تفاعل مع القصة',
+    NotificationType.bawhMatch: 'تطابق بوح',
   };
 
   @override

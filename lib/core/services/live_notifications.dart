@@ -105,9 +105,11 @@ class _LiveNotificationsState extends ConsumerState<LiveNotifications> {
             column: 'receiver_id',
             value: uid,
           ),
-          callback: (_) {
+          callback: (p) {
             if (!mounted) return;
             ref.invalidate(conversationsProvider);
+            // رسالة افتتاح بوح لها إشعار التطابق الخاص بها: بلا صوت رسالة عادي
+            if ('${p.newRecord['text']}'.startsWith('bawh:')) return;
             final c = AppStudio.config.value;
             if (c.flag('msgSoundOn')) {
               AppSounds.play(c.str('msgInSound'), volume: c.dbl('msgVolume'));

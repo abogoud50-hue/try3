@@ -1490,6 +1490,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               : null),
       appBar: AppBar(
         // الصورة والاسم يلتصقان بالسهم؛ الإعدادات والاتصال في الزاوية الأخرى.
+        // دردشة بوح: شريط متدرّج مميز أسفل الشريط العلوي
+        bottom: _msgs.any((m) => m.bawh)
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(3),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        colors: [Color(0xFFFF6FA5), Color(0xFFFFB36B)]),
+                  ),
+                  child: SizedBox(height: 3, width: double.infinity),
+                ),
+              )
+            : null,
         centerTitle: false,
         titleSpacing: 0,
         title: Row(
@@ -1612,6 +1625,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         itemBuilder: (context, i) {
                           final all = _all;
                           final m = all[i];
+                          if (m.bawh) {
+                            return KeyedSubtree(
+                              key: ValueKey<String>('row-${m.id}'),
+                              child: _BawhCard(text: m.text, time: m.createdAt),
+                            );
+                          }
                           final pend = _pendOf(m.id);
                           final isPend = pend != null;
                           final myId = ref.read(currentUserProvider).id;
@@ -1872,6 +1891,66 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// رسالة افتتاح دردشة «بوح»: بطاقة مميّزة من المنصة وسط الشاشة.
+class _BawhCard extends StatelessWidget {
+  const _BawhCard({required this.text, required this.time});
+
+  final String text;
+  final DateTime time;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [Color(0xFFFF6FA5), Color(0xFFFFB36B)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFF6FA5).withAlpha(70),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.favorite_rounded, color: Colors.white, size: 34),
+            const SizedBox(height: 8),
+            const Text(
+              'منصة بوح',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              text.replaceFirst('💌 بوح: ', ''),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, height: 1.5),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'ابدآ الحديث بكل راحة، فكلاكما أراد هذا.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 12.5),
+            ),
+          ],
+        ),
       ),
     );
   }

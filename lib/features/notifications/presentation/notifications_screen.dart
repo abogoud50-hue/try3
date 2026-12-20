@@ -382,6 +382,8 @@ class _NotificationTileState extends ConsumerState<_NotificationTile> {
         ),
         onTap: item.type == NotificationType.like && item.postId != null
             ? () => context.push('${AppRoutes.post}/${item.postId}')
+            : item.type == NotificationType.bawhMatch
+            ? () => context.push(AppRoutes.chat, extra: item.user)
             : item.type == NotificationType.storyReaction
             ? () => _openMyStory(context, ref)
             : item.type == NotificationType.friendRequest

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/supabase_config.dart';
+import '../../../core/services/push_service.dart';
 import '../../../core/theme/theme_x.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/models/app_user.dart';
@@ -37,6 +38,8 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
   bool _sending = false;
   int? _left;
   bool _hidden = false;
+  bool _email = false;
+  bool _push = false;
   String? _done;
 
   SupabaseClient get _sb => Supabase.instance.client;
@@ -59,6 +62,10 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
     try {
       // يحوّل حساب الزائر القادم من الويب إلى مؤقت (يُحذف تلقائياً إن لم يتطابق)
       await _sb.rpc('bawh_mark_guest');
+    } catch (_) {}
+    try {
+      final granted = await ref.read(pushServiceProvider).isGranted();
+      if (mounted) setState(() => _push = granted);
     } catch (_) {}
     try {
       final left = await _sb.rpc('bawh_left_today');
@@ -107,8 +114,19 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
     setState(() => _sending = true);
     try {
       final r = await _sb
-          .rpc('bawh_send', params: {'p_to': t.id, 'p_kind': _kind});
+          .rpc('bawh_send', params: {
+        'p_to': t.id,
+        'p_kind': _kind,
+        'p_email': _email,
+      });
       final left = await _sb.rpc('bawh_left_today');
+      if (!mounted) return;
+      // نطلب إذن إشعارات الهاتف ليصله التطابق
+      final svc = ref.read(pushServiceProvider);
+      if (!await svc.isGranted()) {
+        final ok = await svc.requestPermission();
+        if (mounted) setState(() => _push = ok);
+      }
       if (!mounted) return;
       setState(() {
         _done = r == 'matched'
@@ -225,6 +243,13 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
               subtitle: Text('@${_target!.handle}'),
             ),
             const SizedBox(height: 6),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _email,
+              onChanged: (v) => setState(() => _email = v ?? false),
+              title: const Text('أبلغني أيضاً عبر الإيميل عند التطابق'),
+            ),
             FilledButton(
               onPressed: _sending ? null : _send,
               child: _sending
@@ -242,6 +267,31 @@ class _BawhScreenState extends ConsumerState<BawhScreen> {
                 style: context.textStyles.bodySmall),
           ],
           const Divider(height: 36),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(_push
+                ? Icons.notifications_active_rounded
+                : Icons.notifications_off_outlined),
+            title: Text(_push ? 'إشعارات الهاتف مفعّلة' : 'إشعارات الهاتف غير مفعّلة'),
+            subtitle: _push
+                ? null
+                : const Text('فعّلها ليصلك إشعار عند التطابق'),
+            trailing: _push
+                ? null
+                : TextButton(
+                    onPressed: () async {
+                      final ok =
+                          await ref.read(pushServiceProvider).requestPermission();
+                      if (mounted) {
+                        setState(() => _push = ok);
+                        if (!ok) {
+                          _snack('الإشعارات غير متاحة: فعّلها من إعدادات الجهاز');
+                        }
+                      }
+                    },
+                    child: const Text('تفعيل'),
+                  ),
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('لا أريد أن يُدرجني أحد في بوح'),
