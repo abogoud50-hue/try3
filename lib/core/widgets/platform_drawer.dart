@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/providers.dart';
+import '../constants/app_constants.dart';
 import '../router/app_router.dart';
 import '../theme/theme_x.dart';
 import 'app_logo.dart';
+import 'user_avatar.dart';
 
-/// وجهات القائمة الجانبية الرئيسية.
-enum AppPlatform { nadim, explore, messages, profile, mursal, bawh }
+/// منصات القائمة الجانبية.
+enum AppPlatform { nadim, mursal, bawh }
 
-/// مفتاح القائمة الجانبية الدائمة (يملكه MainShell).
+/// مفتاح القائمة الجانبية (يملكه MainShell).
 final GlobalKey<ScaffoldState> appDrawerKey = GlobalKey<ScaffoldState>();
 
 void openAppDrawer(BuildContext context) {
@@ -28,36 +32,23 @@ class DrawerButton2 extends StatelessWidget {
       );
 }
 
-/// القائمة الرئيسية الدائمة للتطبيق: حواف مستقيمة وزر الإعدادات أسفلها.
-class PlatformDrawer extends StatelessWidget {
+/// قائمة جانبية بعرض ثلث الشاشة وحواف مستقيمة:
+/// الحساب في الأعلى، ثم نديم ومرسال وبوح، والإعدادات ومعلومات الإصدار بالأسفل.
+class PlatformDrawer extends ConsumerWidget {
   const PlatformDrawer({super.key, required this.current});
 
   final AppPlatform current;
 
   static const _route = {
     AppPlatform.nadim: AppRoutes.home,
-    AppPlatform.explore: AppRoutes.explore,
-    AppPlatform.messages: AppRoutes.messages,
-    AppPlatform.profile: AppRoutes.profile,
     AppPlatform.mursal: AppRoutes.mursal,
     AppPlatform.bawh: AppRoutes.bawh,
   };
 
   static const _names = {
     AppPlatform.nadim: 'نديم',
-    AppPlatform.explore: 'استكشف',
-    AppPlatform.messages: 'الرسائل',
-    AppPlatform.profile: 'حسابي',
     AppPlatform.mursal: 'مرسال',
     AppPlatform.bawh: 'بوح',
-  };
-
-  static const _icons = {
-    AppPlatform.explore: Icons.explore_rounded,
-    AppPlatform.messages: Icons.chat_bubble_rounded,
-    AppPlatform.profile: Icons.person_rounded,
-    AppPlatform.mursal: Icons.send_rounded,
-    AppPlatform.bawh: Icons.favorite_rounded,
   };
 
   void _open(BuildContext context, AppPlatform p) {
@@ -67,43 +58,102 @@ class PlatformDrawer extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.colors;
-    final width = MediaQuery.sizeOf(context).width * 0.6;
+    final me = ref.watch(currentUserProvider);
     return Drawer(
-      width: width < 200 ? 200 : (width > 300 ? 300 : width),
+      width: MediaQuery.sizeOf(context).width / 3,
       shape: const RoundedRectangleBorder(),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
-                children: [
-                  for (final p in AppPlatform.values)
-                    _Item(
-                      name: _names[p]!,
-                      leading: p == AppPlatform.nadim
-                          ? const AppLogo(size: 26, showWordmark: false)
-                          : Icon(_icons[p], size: 24, color: cs.primary),
-                      selected: p == current,
-                      onTap: () => _open(context, p),
+            InkWell(
+              onTap: () {
+                Navigator.of(context).pop();
+                context.go(AppRoutes.profile);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 20, 8, 12),
+                child: Column(
+                  children: [
+                    UserAvatar(user: me, radius: 28),
+                    const SizedBox(height: 8),
+                    Text(
+                      me.name,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textStyles.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const Divider(height: 1),
-            _Item(
-              name: 'الإعدادات',
-              leading: Icon(Icons.settings_rounded, size: 24, color: cs.primary),
-              selected: false,
+            const SizedBox(height: 32),
+            for (final p in AppPlatform.values) ...[
+              _Item(
+                platform: p,
+                name: _names[p]!,
+                selected: p == current,
+                onTap: () => _open(context, p),
+              ),
+              const SizedBox(height: 4),
+            ],
+            const Spacer(),
+            InkWell(
               onTap: () {
                 Navigator.of(context).pop();
                 context.push(AppRoutes.settings);
               },
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(Icons.settings_rounded, size: 24, color: cs.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('الإعدادات',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textStyles.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.verified_rounded, size: 14, color: cs.primary),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text('التطبيق الرسمي',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textStyles.labelSmall
+                                ?.copyWith(fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${AppConstants.appNameEn} · v${AppConstants.version}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textStyles.labelSmall
+                        ?.copyWith(color: context.muted),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -113,30 +163,36 @@ class PlatformDrawer extends StatelessWidget {
 
 class _Item extends StatelessWidget {
   const _Item({
+    required this.platform,
     required this.name,
-    required this.leading,
     required this.selected,
     required this.onTap,
   });
 
+  final AppPlatform platform;
   final String name;
-  final Widget leading;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.colors;
+    const size = 26.0;
+    final Widget logo = switch (platform) {
+      AppPlatform.nadim => const AppLogo(size: size, showWordmark: false),
+      AppPlatform.mursal => Icon(Icons.send_rounded, size: size, color: cs.primary),
+      AppPlatform.bawh => Icon(Icons.favorite_rounded, size: size, color: cs.primary),
+    };
     return Material(
       color: selected ? cs.primary.withAlpha(26) : Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           child: Row(
             children: [
-              SizedBox(width: 28, child: Center(child: leading)),
-              const SizedBox(width: 12),
+              logo,
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   name,

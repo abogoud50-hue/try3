@@ -1,5 +1,11 @@
-/// يحوّل الأرقام اللاتينية إلى أرقام عربية (٠١٢٣…).
+import '../../app_studio.dart';
+
+bool get _latin => AppStudio.config.value.flag('latinDigits');
+
+/// يحوّل الأرقام اللاتينية إلى أرقام عربية (٠١٢٣…)، إلا إذا اختير
+/// «أرقام إنكليزية» من استوديو التخصيص.
 String toArabicDigits(Object value) {
+  if (_latin) return value.toString();
   const latin = '0123456789';
   const arabic = '٠١٢٣٤٥٦٧٨٩';
   var s = value.toString();
@@ -19,7 +25,7 @@ String compactCount(int n) {
 String _scaled(double v) {
   final text =
       v >= 10 ? v.round().toString() : v.toStringAsFixed(1).replaceAll('.0', '');
-  return toArabicDigits(text).replaceAll('.', '٫');
+  return _latin ? text : toArabicDigits(text).replaceAll('.', '٫');
 }
 
 /// صياغة عدد المشاهدات لغوياً:

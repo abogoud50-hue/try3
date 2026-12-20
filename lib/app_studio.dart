@@ -125,6 +125,7 @@ class SectionCfg {
 }
 
 const Map<String, dynamic> kUiDefaults = {
+  'latinDigits': false,
   'showFab': true,
   'showStories': true,
   'showComposer': true,
@@ -2116,6 +2117,9 @@ class _UiTab extends StatelessWidget {
   final AppCfg c;
   const _UiTab(this.c);
   static const _groups = <String, List<List<String>>>{
+    'الأرقام': [
+      ['latinDigits', 'أرقام إنكليزية (1 2 3) بدل العربية (١ ٢ ٣)'],
+    ],
     'الصفحة الرئيسية': [
       ['showFab', 'زر إضافة منشور (العائم)'],
       ['showStories', 'القصص'],
